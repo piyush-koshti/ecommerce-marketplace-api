@@ -25,7 +25,7 @@ class OrderController extends Controller
     {
         abort_unless((int) $order->user_id === (int) $request->user()->id, 404);
 
-        return ApiResponse::success($order->load(['sellerOrders.items', 'histories']));
+        return ApiResponse::success($order->load(['sellerOrders.items', 'sellerOrders.shipments', 'histories']));
     }
 
     public function sellerIndex(Request $request, int $sellerAccount): JsonResponse

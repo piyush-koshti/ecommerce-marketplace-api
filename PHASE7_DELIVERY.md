@@ -1,8 +1,0 @@
-# Phase 7 implementation candidate
-Baseline: corrected Phase 0–6 archive. No GitHub comparison performed.
-Added account dashboard, profile editing, address CRUD, separate billing default (legacy is_default remains shipping), password and email change endpoints, account navigation, recent orders preview, shared storefront CSS refresh. Email change resets verification and revokes tokens; sign in again and request verification. Mobile editing is intentionally unavailable until SMS verification exists. City/state/country use text inputs, not geographic datasets. Full order and notification pages remain Phase 9. Account shell is public; personal data and mutations require Sanctum. Existing tab-scoped bearer authentication retained; server session migration and token lifetime policy remain open. No checkout/payment implementation added. Theme is a CSS refresh, not a complete page-by-page visual redesign; browser QA required.
-
-## Local verification
-Back up database and commit existing work. Overlay archive without replacing .env or .git. Run composer install, npm ci, php artisan optimize:clear, php artisan migrate, npm run build, php artisan test. Never run migrate:fresh on existing data. Test login, profile, address create/edit/delete, independent defaults, cross-user denial, password/email changes, verification mail, cart/wishlist and responsive pages. Existing default shipping records are unchanged; billing defaults initially false.
-
-PHP syntax checks and JS syntax check performed; Laravel tests and Vite build not executed in delivery environment (no Composer/vendor/node_modules). New tests are unexecuted. No production readiness claim.

@@ -36,7 +36,7 @@ class DiscoveryController extends Controller
         ]);
         $query=$this->available();
         if(!empty($filters['q'])) $query->where(fn($b)=>$b->where('name','like','%'.$filters['q'].'%')->orWhere('description','like','%'.$filters['q'].'%'));
-        if(!empty($filters['category_id'])) $query->where('category_id',$filters['category_id']);
+        if(!empty($filters['category_id'])) $query->whereHas('category',fn($c)=>$c->where('id',$filters['category_id'])->orWhere('parent_id',$filters['category_id']));
         if(!empty($filters['brand_id'])) $query->where('brand_id',$filters['brand_id']);
         if(isset($filters['min_price'])||isset($filters['max_price'])) $query->whereHas('variants.offers',function($o)use($filters){
             $o->where('status','active')->whereHas('sellerAccount',fn($s)=>$s->where('status','approved'))

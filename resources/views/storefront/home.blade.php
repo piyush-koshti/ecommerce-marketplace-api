@@ -153,10 +153,16 @@
                 </div>
                 <div class="brand-strip">
                     @foreach($brands as $brand)
-                        <span class="brand-pill">{{ $brand->name }}</span>
+                        <a class="brand-pill" href="{{ route('storefront.catalog', ['brand_id' => $brand->id]) }}">{{ $brand->name }}</a>
                     @endforeach
                 </div>
             </div>
         </section>
     @endif
+    @foreach($categoryCollections as $collection)
+        @if($collection['products']->isNotEmpty())
+        <section class="container section-spacing"><div class="section-heading"><div><span class="eyebrow">EXPLORE THE COLLECTION</span><h2>{{ $collection['category']->name }}</h2></div><a class="text-link" href="{{ route('storefront.catalog',['category_id'=>$collection['category']->id]) }}">View all →</a></div><div class="product-grid">@foreach($collection['products'] as $product) @include('storefront.components.product-card',['product'=>$product]) @endforeach</div></section>
+        @endif
+    @endforeach
+    <section class="container section-spacing"><div class="discovery-banner"><div><span class="eyebrow">FIND YOUR NEXT FAVOURITE</span><h2>More to discover, every day.</h2><p>Explore the marketplace by category, brand or price.</p></div><a class="button button-primary" href="{{ route('storefront.catalog') }}">Explore all products</a></div></section>
 @endsection

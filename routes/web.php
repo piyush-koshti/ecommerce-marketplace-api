@@ -12,7 +12,11 @@ Route::get('/account/security', [DiscoveryController::class, 'account'])->name('
 Route::get('/account/addresses/{address}/edit', [DiscoveryController::class, 'account'])->whereNumber('address')->name('storefront.address.edit');
 Route::get('/account/addresses/create', [DiscoveryController::class, 'account'])->name('storefront.address.create');
 Route::get('/account/addresses', [DiscoveryController::class, 'account'])->name('storefront.addresses');
+Route::view('/account/orders', 'storefront.account.orders')->name('storefront.orders');
+Route::view('/account/orders/{order}', 'storefront.account.orders')->whereNumber('order')->name('storefront.order');
 Route::get('/account/{page}', [DiscoveryController::class, 'auth'])->name('storefront.auth');
 Route::get('/account', [DiscoveryController::class, 'account'])->name('storefront.account');
 Route::get('/cart', [DiscoveryController::class, 'cart'])->name('storefront.cart');
 Route::get('/wishlist', [DiscoveryController::class, 'wishlist'])->name('storefront.wishlist');
+
+Route::view('/checkout', 'storefront.shopping.checkout-preview')->name('storefront.checkout');

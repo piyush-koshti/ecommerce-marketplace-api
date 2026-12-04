@@ -26,7 +26,7 @@ async function api(path, options = {}) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
         const message = payload?.message || payload?.error?.message || Object.values(payload?.errors || {}).flat()[0] || 'Something went wrong.';
-        const error = new Error(message); error.status = response.status;
+        const error = new Error(message); error.status = response.status; error.fields = payload?.error?.fields || payload?.errors || {};
         if (response.status === 401) sessionStorage.removeItem(tokenKey);
         throw error;
     }
@@ -46,7 +46,7 @@ async function refreshCartCount() {
     try {
         const cart = await api('/cart');
         const count = (cart?.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-        document.querySelectorAll('[data-cart-count]').forEach(el => el.textContent = count);
+        document.querySelectorAll('[data-cart-count]').forEach(el => el.textContent = count); renderMiniCart(cart);
     } catch { /* Header remains usable if cart is unavailable. */ }
 }
 function setAuth(data) {
@@ -73,6 +73,7 @@ document.querySelectorAll('[data-auth-form]').forEach(form => form.addEventListe
     const message = $('[data-form-message]', form);
     const button = $('button[type="submit"]', form);
     const data = Object.fromEntries(new FormData(form).entries());
+    clearErrors(form);
     button.disabled = true;
     if (message) message.textContent = 'Please wait…';
     try {
@@ -92,7 +93,7 @@ document.querySelectorAll('[data-auth-form]').forEach(form => form.addEventListe
         }
         if (message) message.textContent = result?.message || 'Request completed.';
     } catch (error) {
-        if (message) message.textContent = error.message;
+        showFormErrors(form, error, message);
     } finally { button.disabled = false; }
 }));
 
@@ -110,6 +111,8 @@ document.querySelectorAll('[data-add-cart], [data-detail-add]').forEach(button =
         await api('/cart/items', { method: 'POST', body: JSON.stringify({ seller_offer_id: Number(offerId), quantity }) });
         showToast('Added to your bag.');
         await refreshCartCount();
+        openPanel('cart',true);
+        await loadCartPage();
     } catch (error) { showToast(error.message, 'error'); }
     finally { button.disabled = false; }
 }));
@@ -165,11 +168,11 @@ async function loadAccountPage() {
         $('[data-logout]',root).onclick = async () => { try { await api('/auth/logout',{method:'POST'}); sessionStorage.removeItem(tokenKey); location.href='/'; } catch(e) { showToast(e.message,'error'); } };
         root.querySelectorAll('[data-delete-address]').forEach(btn=>btn.onclick=async()=>{ if(!confirm('Delete this address?'))return; try{await api(`/customer/addresses/${btn.dataset.deleteAddress}`,{method:'DELETE'});await loadAccountPage();}catch(e){showToast(e.message,'error');} });
         root.querySelectorAll('[data-account-form]').forEach(form=>form.onsubmit=async e=>{
-            e.preventDefault(); const msg=$('[data-account-message]',form); const button=$('button[type="submit"]',form); button.disabled=true;
+            e.preventDefault(); clearErrors(form); const msg=$('[data-account-message]',form); const button=$('button[type="submit"]',form); button.disabled=true;
             try { const kind=form.dataset.accountForm; const data=Object.fromEntries(new FormData(form));
                 if(kind==='address'){ for(const key of ['is_default','is_default_billing']) data[key]=form.elements[key].checked; await api('/customer/addresses'+(form.dataset.id?'/'+form.dataset.id:''),{method:form.dataset.id?'PUT':'POST',body:JSON.stringify(data)}); location.href='/account/addresses'; }
                 else { await api(kind==='profile'?'/customer/profile':'/customer/security/'+kind,{method:'PUT',body:JSON.stringify(data)}); if(kind!=='profile'){sessionStorage.removeItem(tokenKey);location.href='/account/login';}else msg.textContent='Profile saved.'; }
-            } catch(err){msg.textContent=err.message;} finally{button.disabled=false;}
+            } catch(err){showFormErrors(form,err,msg);} finally{button.disabled=false;}
         });
     } catch(error) { root.innerHTML = `<div class="empty-state"><p>${esc(error.message)}</p><a class="button button-secondary" href="/account/login">Sign in</a></div>`; }
 }
@@ -184,7 +187,7 @@ async function loadCartPage() {
             const offer = item.offer || {}; const product = offer.variant?.product || {};
             const price = Number(offer.price || 0); const qty = Number(item.quantity || 1);
             return `<article class="cart-line" data-cart-item="${item.id}"><div><strong>${esc(product.name || 'Marketplace product')}</strong><p class="muted">${esc(offer.seller_account?.name || 'Seller offer')} · ${esc(offer.seller_sku || '')}</p><span>${money(price)} each</span></div><div class="cart-line-actions"><input type="number" min="1" max="1000" value="${qty}" aria-label="Quantity" data-cart-quantity><strong>${money(price * qty)}</strong><button class="text-button" data-cart-remove>Remove</button></div></article>`;
-        }).join('')}</div><div class="cart-summary"><strong>Items subtotal (offer prices)</strong><strong>${money(items.reduce((sum,item)=>sum + Number(item.offer?.price || 0)*Number(item.quantity || 0),0))}</strong><p class="fine-print">Shipping, tax and final payable total are calculated by the server during checkout.</p><a class="button button-primary" href="/account/login">Continue to checkout</a></div>`;
+        }).join('')}</div><div class="cart-summary"><strong>Items subtotal (offer prices)</strong><strong>${money(items.reduce((sum,item)=>sum + Number(item.offer?.price || 0)*Number(item.quantity || 0),0))}</strong><p class="fine-print">Shipping, tax and final payable total are calculated by the server during checkout.</p><a class="button button-primary" href="/checkout">Continue to checkout</a></div>`;
         root.querySelectorAll('[data-cart-item]').forEach(line => {
             const id = line.dataset.cartItem;
             $('[data-cart-quantity]', line)?.addEventListener('change', async e => {
@@ -230,8 +233,69 @@ searchInput?.addEventListener('input', () => {
     }, 250);
 });
 document.addEventListener('click', event => { if (!event.target.closest('[data-search-form]')) closeSuggestions(); });
+
+function clearErrors(form) {
+    form.querySelectorAll('[data-field-error]').forEach(e=>e.remove());
+    form.querySelectorAll('[aria-invalid="true"]').forEach(e=>{e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby');});
+    form.querySelectorAll('[data-form-message],[data-account-message]').forEach(e=>e.classList.remove('form-error'));
+}
+function showFormErrors(form,error,message) {
+    let first=null, unmatched=[];
+    for(const [name,errors] of Object.entries(error.fields||{})) {
+        const field=form.elements.namedItem(name);
+        const text=[errors].flat().join(' ');
+        if(!field || !field.insertAdjacentElement){unmatched.push(text);continue;}
+        const note=document.createElement('span'); note.dataset.fieldError=''; note.className='field-error'; note.id='field-error-'+Math.random().toString(36).slice(2); note.textContent=text;
+        field.setAttribute('aria-invalid','true'); field.setAttribute('aria-describedby',note.id); field.insertAdjacentElement('afterend',note); first ||= field;
+    }
+    if(message){message.classList.add('form-error');message.textContent=unmatched.join(' ') || (first?'':error.message);}
+    first?.focus();
+}
+document.addEventListener('input',e=>{const field=e.target;if(field.getAttribute('aria-invalid')==='true'){document.getElementById(field.getAttribute('aria-describedby'))?.remove();field.removeAttribute('aria-invalid');field.removeAttribute('aria-describedby');}});
+const panels=[...document.querySelectorAll('[data-header-panel]')];
+function closePanels(){panels.forEach(w=>{ $('[data-panel]',w).hidden=true; $('[data-panel-toggle]',w).setAttribute('aria-expanded','false');});}
+function openPanel(name,auto=false){clearTimeout(closeTimer);closePanels();const w=panels.find(w=>w.dataset.headerPanel===name);if(w){$('[data-panel]',w).classList.toggle('is-auto',auto);$('[data-panel]',w).hidden=false;$('[data-panel-toggle]',w).setAttribute('aria-expanded','true');}}
+let closeTimer;
+panels.forEach(w=>{const toggle=$('[data-panel-toggle]',w);w.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){clearTimeout(closeTimer);if($('[data-panel]',w).hidden)openPanel(w.dataset.headerPanel);}});w.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')closeTimer=setTimeout(()=>{if(!w.matches(':hover')&&!w.contains(document.activeElement)&&!$('[data-panel]',w).hidden)closePanels();},250);});toggle.addEventListener('click',()=>{clearTimeout(closeTimer);if($('[data-panel]',w).hidden)openPanel(w.dataset.headerPanel);else closePanels();});});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-header-panel]')&&!e.target.closest('[data-add-cart],[data-detail-add]'))closePanels();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const w=panels.find(w=>!$('[data-panel]',w).hidden);closePanels();$('[data-panel-toggle]',w||document)?.focus();}});
+function renderMiniCart(cart){
+ const root=$('[data-mini-items]');if(!root)return;const items=cart?.items||[];
+ root.innerHTML=items.map(item=>{const product=item.offer?.variant?.product||{};const qty=Number(item.quantity);const price=Number(item.offer?.price||0);return `<article class="mini-line" data-mini-id="${Number(item.id)}"><div><a href="/products/${encodeURIComponent(product.slug||'')}"><strong>${esc(product.name||'Product')}</strong></a><small>${money(price)} each</small><div class="mini-controls"><button type="button" data-mini-qty="${qty-1}" ${qty<=1?'disabled':''} aria-label="Decrease quantity">−</button><span>${qty}</span><button type="button" data-mini-qty="${qty+1}" aria-label="Increase quantity" ${qty>=1000?'disabled':''}>+</button><button type="button" data-mini-remove aria-label="Remove ${esc(product.name)}">Remove</button></div></div><strong>${money(price*qty)}</strong></article>`;}).join('')||'<p>Your cart is empty.</p>';
+ $('[data-mini-total]').textContent=money(items.reduce((sum,i)=>sum+Number(i.offer?.price||0)*Number(i.quantity),0));
+}
+$('[data-mini-items]')?.addEventListener('click',async e=>{const b=e.target.closest('button');const line=b?.closest('[data-mini-id]');if(!line||b.disabled)return;const root=$('[data-mini-items]');if(root.dataset.busy)return;root.dataset.busy='1';root.querySelectorAll('button').forEach(x=>x.disabled=true);try{await api('/cart/items/'+line.dataset.miniId,b.hasAttribute('data-mini-remove')?{method:'DELETE'}:{method:'PATCH',body:JSON.stringify({quantity:Number(b.dataset.miniQty)})});await refreshCartCount();await loadCartPage();}catch(error){showToast(error.message,'error');await refreshCartCount();}finally{delete root.dataset.busy;}});
+async function refreshAccountMenu(){const root=$('[data-account-menu]');if(!root||!token())return;try{const user=await api('/user');root.innerHTML=`<strong>Welcome, ${esc(user.name)}</strong><a href="/account">My account</a><a href="/account/profile">My profile</a><a href="/account/orders">My orders</a><a href="/account/addresses">Address book</a><a href="/account/security">Account security</a><a href="/wishlist">Wishlist</a><button type="button" data-header-logout>Sign out</button>`; $('[data-header-logout]',root).onclick=async()=>{try{await api('/auth/logout',{method:'POST'});sessionStorage.removeItem(tokenKey);location.href='/';}catch(e){showToast(e.message,'error');}};}catch(e){if(e.status!==401)showToast(e.message,'error');}}
+refreshAccountMenu();
+
 refreshCartCount();
 loadCartPage();
 loadWishlistPage();
 
 loadAccountPage();
+
+// Phase 8: server-authoritative quote preview. Placement stays unavailable here
+// until the approved shipping, tax and payment policies are implemented.
+async function loadCheckout() {
+ const root=$('[data-checkout]'); if(!root)return;
+ if(!token()){root.innerHTML='<p>Sign in to preview your checkout. Guest order placement is not yet available.</p><a class="button button-primary" href="/account/login">Sign in</a>';return;}
+ try {
+  const [addresses,cart]=await Promise.all([api('/customer/addresses'),api('/cart')]);
+  if(!cart?.items?.length){root.textContent='Your cart is empty.';return;}
+  if(!addresses.length){root.innerHTML='<p>Add a delivery address first.</p><a href="/account/addresses/create">Add address</a>';return;}
+  root.innerHTML=`<form data-quote-form><h2>Delivery address</h2><label for="checkout-address">Select address</label><select id="checkout-address" name="address_id">${addresses.map(a=>`<option value="${Number(a.id)}" ${a.is_default?'selected':''}>${esc([a.recipient_name,a.address_line_1,a.city,a.postal_code].filter(Boolean).join(', '))}</option>`).join('')}</select><p><a href="/account/addresses">Manage addresses</a></p><button class="button button-primary">Review order</button></form><div data-quote-result aria-live="polite"></div>`;
+  const form=$('[data-quote-form]',root), result=$('[data-quote-result]',root);
+  form.addEventListener('change',()=>{result.textContent='';});
+  form.addEventListener('submit',async e=>{e.preventDefault();const button=$('button',form);button.disabled=true;form.elements.address_id.disabled=true;result.textContent='Calculating…';try{const q=await api('/checkout/quote',{method:'POST',body:JSON.stringify({address_id:Number(form.elements.address_id.value)})});result.innerHTML=`<h2>Order review</h2>${q.items.map(i=>`<p>${esc(i.product_name)} · ${esc(i.seller_name)} · Qty ${Number(i.quantity)} · ${money(i.line_total)}</p>`).join('')}<p>Merchandise subtotal: ${money(q.subtotal)}</p><p>Shipping, GST, discounts and payment eligibility are not finalized. Order placement is unavailable on this page.</p>`;}catch(error){result.textContent=error.message;}finally{button.disabled=false;form.elements.address_id.disabled=false;}});
+ }catch(error){root.textContent=error.message;}
+}
+async function loadOrders(){
+ const root=$('[data-orders]');if(!root)return;
+ if(!token()){root.innerHTML='<p>Sign in to view your orders.</p><a href="/account/login">Sign in</a>';return;}
+ const id=root.dataset.orderId;
+ async function page(n=1){try{const data=await api(id?'/orders/'+encodeURIComponent(id):'/orders?page='+n);if(id){root.innerHTML=`<p><a href="/account/orders">All orders</a></p><h2>${esc(data.order_number)}</h2><p>Status: ${esc(data.status)} · Payment: ${esc(data.payment_status)}</p><p>Total: ${money(data.grand_total)}</p>${(data.seller_orders||[]).map(s=>`<article><h3>${esc(s.seller_order_number)} — ${esc(s.status)}</h3>${(s.items||[]).map(i=>`<p>${esc(i.product_name)} × ${Number(i.quantity)} — ${money(i.line_total)}</p>`).join('')}${(s.shipments||[]).map(t=>`<p>Shipment: ${esc(t.carrier_name)} · ${esc(t.tracking_number)} · ${esc(t.status)}</p>`).join('')}</article>`).join('')}<h3>Order history</h3>${(data.histories||[]).map(h=>`<p>${esc(h.to_status)} · ${esc(h.created_at)}</p>`).join('')}`;return;}
+ root.innerHTML=(data.data||[]).map(o=>`<article><h3><a href="/account/orders/${Number(o.id)}">${esc(o.order_number)}</a></h3><p>${esc(o.status)} · ${money(o.grand_total)}</p></article>`).join('')||'<p>No orders yet.</p>';const nav=document.createElement('div');for(const [label,target] of [['Previous',n-1],['Next',n+1]]){if(target<1||target>Number(data.last_page))continue;const b=document.createElement('button');b.textContent=label;b.className='button';b.onclick=()=>page(target);nav.append(b);}root.append(nav);
+ }catch(error){root.textContent=error.message;}}
+ await page();
+}
+loadCheckout();loadOrders();

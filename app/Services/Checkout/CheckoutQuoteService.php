@@ -24,7 +24,7 @@ class CheckoutQuoteService
             foreach ($cart->items as $cartItem) {
                 $offer = SellerOffer::with(['variant.product', 'sellerAccount', 'inventory'])->lockForUpdate()->findOrFail($cartItem->seller_offer_id);
                 $available = $offer->inventory ? $offer->inventory->quantity_on_hand - $offer->inventory->quantity_reserved - $offer->inventory->quantity_damaged : 0;
-                if ($offer->status !== 'active' || $offer->sellerAccount?->status !== 'approved' || $offer->variant?->product?->status !== 'approved' || $available < $cartItem->quantity) {
+                if ($offer->status !== 'active' || $offer->sellerAccount?->status !== 'approved' || ! $offer->variant?->is_active || $offer->variant?->product?->status !== 'approved' || $available < $cartItem->quantity) {
                     throw ValidationException::withMessages(['cart' => 'One or more cart offers are unavailable or have insufficient stock.']);
                 }
                 $line = round((float) $offer->price * $cartItem->quantity, 2);
