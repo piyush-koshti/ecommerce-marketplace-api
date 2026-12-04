@@ -83,6 +83,7 @@ Route::prefix('v1')
             Route::get('/categories', [CatalogController::class, 'categories'])->name('categories');
             Route::get('/brands', [CatalogController::class, 'brands'])->name('brands');
             Route::get('/products', [CatalogController::class, 'products'])->name('products');
+            Route::get('/products/{slug}', [CatalogController::class, 'show'])->name('products.show');
             Route::get('/categories/{category}/attributes', [
                 CatalogController::class, 'categoryAttributes',
             ])->name('category-attributes');
