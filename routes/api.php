@@ -148,6 +148,8 @@ Route::prefix('v1')
                 Route::get('/profile', [CustomerProfileController::class, 'show'])->name('profile.show');
                 Route::put('/profile', [CustomerProfileController::class, 'update'])->name('profile.update');
                 Route::apiResource('addresses', AddressController::class);
+                Route::put('/security/password', [\App\Http\Controllers\Api\V1\Customer\AccountSecurityController::class, 'password'])->middleware('throttle:5,1');
+                Route::put('/security/email', [\App\Http\Controllers\Api\V1\Customer\AccountSecurityController::class, 'email'])->middleware('throttle:5,1');
             });
 
             // Phase 4: Seller-owned catalogue submissions and media.

@@ -50,7 +50,7 @@
         @if($categories->isNotEmpty())
             <div class="category-grid">
                 @foreach($categories as $index => $category)
-                    <a class="category-tile category-tone-{{ $index % 6 }}" href="{{ route('storefront.home', ['category_id' => $category->id]) }}">
+                    <a class="category-tile category-tone-{{ $index % 6 }}" href="{{ route('storefront.catalog', ['category_id' => $category->id]) }}">
                         <span class="category-art" aria-hidden="true">{{ ['✳','◈','✦','⬡','✧','◉'][$index % 6] }}</span>
                         <span class="category-tile-name">{{ $category->name }}</span>
                         <span class="category-tile-meta">{{ $category->children_count }} subcategories</span>

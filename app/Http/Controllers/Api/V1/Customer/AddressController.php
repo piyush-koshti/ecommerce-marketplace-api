@@ -24,6 +24,10 @@ class AddressController extends Controller
         $validated = $this->validatedData($request);
 
         $address = DB::transaction(function () use ($request, $validated): Address {
+            \App\Models\User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            if ($validated['is_default_billing'] ?? false) {
+                $request->user()->addresses()->update(['is_default_billing' => false]);
+            }
             if ($validated['is_default'] ?? false) {
                 $request->user()->addresses()->update(['is_default' => false]);
             }
@@ -45,6 +49,10 @@ class AddressController extends Controller
         $validated = $this->validatedData($request);
 
         DB::transaction(function () use ($request, $record, $validated): void {
+            \App\Models\User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            if ($validated['is_default_billing'] ?? false) {
+                $request->user()->addresses()->update(['is_default_billing' => false]);
+            }
             if ($validated['is_default'] ?? false) {
                 $request->user()->addresses()
                     ->where('id', '!=', $record->id)
@@ -84,6 +92,7 @@ class AddressController extends Controller
             'country_code' => ['required', 'string', 'size:2'],
             'postal_code' => ['required', 'string', 'max:12'],
             'is_default' => ['sometimes', 'boolean'],
+            'is_default_billing' => ['sometimes', 'boolean'],
         ]);
     }
 }

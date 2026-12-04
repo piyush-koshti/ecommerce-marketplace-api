@@ -76,9 +76,9 @@ class HomeController extends Controller
                 'category:id,name,slug',
                 'brand:id,name,slug',
                 'media:id,product_id,disk,path,alt_text,sort_order',
-                'variants' => fn (Builder $variant) => $variant
+                'variants' => fn ($variant) => $variant
                     ->where('is_active', true)
-                    ->with(['offers' => fn (Builder $offer) => $offer
+                    ->with(['offers' => fn ($offer) => $offer
                         ->where('status', 'active')
                         ->whereHas('sellerAccount', fn (Builder $seller) => $seller->where('status', 'approved'))
                         ->whereHas('inventory', fn (Builder $inventory) => $inventory->whereRaw(

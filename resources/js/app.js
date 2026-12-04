@@ -26,7 +26,9 @@ async function api(path, options = {}) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
         const message = payload?.message || payload?.error?.message || Object.values(payload?.errors || {}).flat()[0] || 'Something went wrong.';
-        throw new Error(message);
+        const error = new Error(message); error.status = response.status;
+        if (response.status === 401) sessionStorage.removeItem(tokenKey);
+        throw error;
     }
     return payload?.data;
 }
@@ -137,13 +139,39 @@ async function loadAccountPage() {
     if (!token()) { root.innerHTML = '<div class="empty-state"><h2>Please sign in</h2><a class="button button-primary" href="/account/login">Sign in</a></div>'; return; }
     try {
         const user = await api('/user');
-        const profile = await api('/customer/profile').catch(() => null);
-        root.innerHTML = `<div class="account-overview"><div><p class="eyebrow">SIGNED IN</p><h2>${esc(user?.name || 'Customer')}</h2><p>${esc(user?.email || '')}</p><p>${esc(user?.mobile || '')}</p></div><div class="account-actions"><a class="button button-secondary" href="/account/verify-email">Verify email</a><a class="button button-secondary" href="/account/verify-otp">Verify with OTP</a><a class="button button-secondary" href="/wishlist">My wishlist</a><a class="button button-secondary" href="/cart">My bag</a><button class="button button-primary" data-logout>Sign out</button></div></div>`;
-        $('[data-logout]', root)?.addEventListener('click', async () => {
-            try { await api('/auth/logout', {method:'POST'}); } catch {}
-            sessionStorage.removeItem(tokenKey); window.location.href='/';
+        const profile = await api('/customer/profile');
+        const addresses = await api('/customer/addresses');
+        const path = location.pathname;
+        const nav = [['/account','Dashboard'],['/account/profile','My profile'],['/account/addresses','Address book'],['/account/security','Account security'],['/wishlist','Wishlist'],['/cart','Shopping bag']];
+        const field = (name,label,value='',type='text',required=true) => `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''}></label>`;
+        const submit = label => `<button class="button button-primary" type="submit">${label}</button><p role="status" data-account-message></p>`;
+        const addressText = a => a ? `${esc(a.recipient_name)}<br>${esc(a.address_line_1)}, ${esc(a.city)}, ${esc(a.state)} ${esc(a.postal_code)}` : 'Not set';
+        let content = '';
+        if(path === '/account/profile') {
+            content = `<h2>Personal information</h2><form data-account-form="profile">${field('first_name','First name',profile?.first_name)}${field('last_name','Last name',profile?.last_name,'text',false)}<p>Email: ${esc(user.email)} · ${user.email_verified_at?'Verified':'Not verified'}</p><p>Mobile: ${esc(user.mobile || 'Not set')}</p><p>Mobile changes require a verified SMS service.</p>${submit('Save profile')}</form>`;
+        } else if(path === '/account/security') {
+            content = `<h2>Account security</h2><form data-account-form="password"><h3>Change password</h3>${field('current_password','Current password','','password')}${field('password','New password','','password')}${field('password_confirmation','Confirm password','','password')}${submit('Change password')}</form><form data-account-form="email"><h3>Change email</h3>${field('email','New email',user.email,'email')}${field('current_password','Current password','','password')}${submit('Update email')}</form><a class="button button-secondary" href="/account/verify-email">Verify email</a>`;
+        } else if(path === '/account/addresses/create' || /^\/account\/addresses\/\d+\/edit$/.test(path)) {
+            const id = path.split('/')[3]; const editing = id !== 'create';
+            const a = editing ? await api(`/customer/addresses/${id}`) : {};
+            content = `<h2>${editing?'Edit':'Add'} address</h2><form data-account-form="address" data-id="${editing?esc(id):''}"><label>Address type<select name="label">${['home','work','other'].map(x=>`<option value="${x}" ${a.label===x?'selected':''}>${x}</option>`).join('')}</select></label>${[['recipient_name','Full name'],['mobile','Mobile number'],['address_line_1','Address line 1'],['address_line_2','Address line 2'],['landmark','Landmark'],['city','City'],['state','State'],['country_code','Country code'],['postal_code','PIN / postal code']].map(([k,l])=>field(k,l,a[k]??(k==='country_code'?'IN':''),'text',!['address_line_2','landmark'].includes(k))).join('')}<label class="account-check"><input type="checkbox" name="is_default" ${a.is_default?'checked':''}> Default shipping</label><label class="account-check"><input type="checkbox" name="is_default_billing" ${a.is_default_billing?'checked':''}> Default billing</label>${submit('Save address')}</form>`;
+        } else if(path === '/account/addresses') {
+            content = `<h2>Address book</h2><a class="button button-primary" href="/account/addresses/create">Add address</a><div class="account-cards">${addresses.map(a=>`<article><h3>${esc(a.label)}</h3><p>${addressText(a)}</p><p>${a.is_default?'Default shipping ':''}${a.is_default_billing?'Default billing':''}</p><a class="text-link" href="/account/addresses/${a.id}/edit">Edit</a> <button class="text-button" data-delete-address="${a.id}">Delete</button></article>`).join('') || '<p>No saved addresses.</p>'}</div>`;
+        } else {
+            const orders = await api('/orders');
+            content = `<h2>Welcome, ${esc(profile?.first_name || user.name)}</h2><p>${esc(user.email)} · ${user.email_verified_at?'Email verified':'Email not verified'}</p><div class="account-cards"><article><h3>Shipping address</h3><p>${addressText(addresses.find(a=>a.is_default))}</p></article><article><h3>Billing address</h3><p>${addressText(addresses.find(a=>a.is_default_billing))}</p></article></div><h3>Recent orders</h3>${(orders?.data||[]).slice(0,3).map(o=>`<p>Order ${esc(o.order_number || o.id)} · ${esc(o.status)}</p>`).join('') || '<p>No orders yet.</p>'}<a class="button button-primary" href="/products">Continue shopping</a>`;
+        }
+        root.innerHTML = `<div class="account-layout"><nav aria-label="Account navigation">${nav.map(([url,label])=>`<a href="${url}" ${path===url?'aria-current="page"':''}>${label}</a>`).join('')}<button class="text-button" data-logout>Sign out</button></nav><section class="account-content">${content}</section></div>`;
+        $('[data-logout]',root).onclick = async () => { try { await api('/auth/logout',{method:'POST'}); sessionStorage.removeItem(tokenKey); location.href='/'; } catch(e) { showToast(e.message,'error'); } };
+        root.querySelectorAll('[data-delete-address]').forEach(btn=>btn.onclick=async()=>{ if(!confirm('Delete this address?'))return; try{await api(`/customer/addresses/${btn.dataset.deleteAddress}`,{method:'DELETE'});await loadAccountPage();}catch(e){showToast(e.message,'error');} });
+        root.querySelectorAll('[data-account-form]').forEach(form=>form.onsubmit=async e=>{
+            e.preventDefault(); const msg=$('[data-account-message]',form); const button=$('button[type="submit"]',form); button.disabled=true;
+            try { const kind=form.dataset.accountForm; const data=Object.fromEntries(new FormData(form));
+                if(kind==='address'){ for(const key of ['is_default','is_default_billing']) data[key]=form.elements[key].checked; await api('/customer/addresses'+(form.dataset.id?'/'+form.dataset.id:''),{method:form.dataset.id?'PUT':'POST',body:JSON.stringify(data)}); location.href='/account/addresses'; }
+                else { await api(kind==='profile'?'/customer/profile':'/customer/security/'+kind,{method:'PUT',body:JSON.stringify(data)}); if(kind!=='profile'){sessionStorage.removeItem(tokenKey);location.href='/account/login';}else msg.textContent='Profile saved.'; }
+            } catch(err){msg.textContent=err.message;} finally{button.disabled=false;}
         });
-    } catch (error) { sessionStorage.removeItem(tokenKey); root.innerHTML = `<div class="empty-state"><h2>Your session has expired</h2><a class="button button-primary" href="/account/login">Sign in again</a></div>`; }
+    } catch(error) { root.innerHTML = `<div class="empty-state"><p>${esc(error.message)}</p><a class="button button-secondary" href="/account/login">Sign in</a></div>`; }
 }
 async function loadCartPage() {
     const root = $('[data-cart-page]');
@@ -205,3 +233,5 @@ document.addEventListener('click', event => { if (!event.target.closest('[data-s
 refreshCartCount();
 loadCartPage();
 loadWishlistPage();
+
+loadAccountPage();

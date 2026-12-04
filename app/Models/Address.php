@@ -20,11 +20,12 @@ class Address extends Model
         'country_code',
         'postal_code',
         'is_default',
+        'is_default_billing',
     ];
 
     protected function casts(): array
     {
-        return ['is_default' => 'boolean'];
+        return ['is_default' => 'boolean', 'is_default_billing' => 'boolean'];
     }
 
     public function user(): BelongsTo
