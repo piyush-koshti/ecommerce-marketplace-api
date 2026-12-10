@@ -8,11 +8,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Order extends Model
 {
-    protected $fillable = ['order_number', 'user_id', 'checkout_session_id', 'status', 'payment_status', 'payment_method', 'currency', 'subtotal', 'discount_total', 'shipping_total', 'tax_total', 'grand_total', 'shipping_address_snapshot', 'placed_at'];
+    protected $fillable = ['order_number', 'user_id', 'checkout_session_id', 'status', 'payment_status', 'payment_method', 'currency', 'subtotal', 'discount_total', 'shipping_total', 'tax_total', 'grand_total', 'shipping_address_snapshot', 'billing_address_snapshot', 'pricing_snapshot', 'guest_email', 'placed_at'];
 
     protected function casts(): array
     {
-        return ['shipping_address_snapshot' => 'array', 'placed_at' => 'datetime'];
+        return ['shipping_address_snapshot' => 'array', 'billing_address_snapshot' => 'array', 'pricing_snapshot' => 'array', 'placed_at' => 'datetime'];
     }
 
     public function user(): BelongsTo

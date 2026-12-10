@@ -32,7 +32,14 @@ class OrderController extends Controller
     {
         $this->assertSellerMember($request, $sellerAccount);
 
-        return ApiResponse::success(SellerOrder::where('seller_account_id', $sellerAccount)->with(['items', 'order'])->latest()->paginate(20));
+        $orders = SellerOrder::where('seller_account_id', $sellerAccount)->with(['items', 'order'])->latest()->paginate(20);
+        $orders->through(function (SellerOrder $sellerOrder) {
+            $sellerOrder->order?->makeHidden(['pricing_snapshot', 'billing_address_snapshot', 'guest_email']);
+
+            return $sellerOrder;
+        });
+
+        return ApiResponse::success($orders);
     }
 
     public function sellerStatus(Request $request, int $sellerAccount, SellerOrder $sellerOrder, StockReservationService $reservations): JsonResponse

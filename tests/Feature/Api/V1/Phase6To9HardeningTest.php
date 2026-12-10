@@ -10,7 +10,7 @@ use App\Models\SellerOffer;
 use App\Models\User;
 use App\Services\Inventory\StockReservationService;
 use Database\Seeders\RolePermissionSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\RefreshDatabase;
 use Tests\TestCase;
 
 class Phase6To9HardeningTest extends TestCase

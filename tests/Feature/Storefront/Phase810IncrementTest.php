@@ -1,6 +1,6 @@
 <?php
 namespace Tests\Feature\Storefront;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\RefreshDatabase;
 use Tests\TestCase;
 class Phase810IncrementTest extends TestCase
 {

@@ -3,7 +3,7 @@
 namespace Tests\Feature\Api\V1\Auth;
 
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\RefreshDatabase;
 use Tests\TestCase;
 
 class LogoutAllTest extends TestCase

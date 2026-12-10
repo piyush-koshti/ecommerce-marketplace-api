@@ -2,6 +2,7 @@
 
 return [
     'cod_enabled' => (bool) env('MARKETPLACE_COD_ENABLED', false),
+    'priced_checkout_placement_enabled' => (bool) env('MARKETPLACE_PRICED_CHECKOUT_PLACEMENT_ENABLED', false),
     'webhook_secrets' => [
         'generic' => env('MARKETPLACE_GENERIC_WEBHOOK_SECRET'),
     ],

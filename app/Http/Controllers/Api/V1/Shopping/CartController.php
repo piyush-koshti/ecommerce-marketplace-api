@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\SellerOffer;
+use App\Models\User;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,8 +17,12 @@ class CartController extends Controller
 {
     public function show(Request $request): JsonResponse
     {
-        $cart = $this->resolveCart($request, false);
-        $response = ApiResponse::success($cart?->load(['items.offer.variant.product', 'items.offer.sellerAccount', 'items.offer.inventory']));
+        $cart = $this->resolveCart($request, $request->user() !== null);
+        $payload = $cart?->load(['items.offer.variant.product', 'items.offer.sellerAccount', 'items.offer.inventory']);
+        if ($payload === null && ($request->user() || $request->hasHeader('X-Guest-Cart-Token'))) {
+            $payload = ['items' => []];
+        }
+        $response = ApiResponse::success($payload)->header('Cache-Control', 'private, no-store');
 
         return $this->withGuestToken($request, $response);
     }
@@ -31,12 +36,12 @@ class CartController extends Controller
         $offer = SellerOffer::with(['variant.product', 'sellerAccount', 'inventory'])->findOrFail($data['seller_offer_id']);
         abort_unless($this->offerIsPurchasable($offer), 422, 'This offer is not currently available.');
         $cart = $this->resolveCart($request, true);
-        $existingQuantity = $cart->items()->where('seller_offer_id', $offer->id)->value('quantity') ?? 0;
-        abort_if(! $offer->inventory || ($offer->inventory->quantity_on_hand - $offer->inventory->quantity_reserved - $offer->inventory->quantity_damaged) < ($existingQuantity + $data['quantity']), 422, 'Insufficient available stock.');
         $item = DB::transaction(function () use ($cart, $offer, $data) {
+            Cart::active()->lockForUpdate()->findOrFail($cart->id);
             $item = CartItem::firstOrNew(['cart_id' => $cart->id, 'seller_offer_id' => $offer->id]);
             $newQuantity = (int) $item->quantity + $data['quantity'];
             abort_if($newQuantity > 1000, 422, 'Cart quantity limit exceeded.');
+            abort_if(! $offer->inventory || ($offer->inventory->quantity_on_hand - $offer->inventory->quantity_reserved - $offer->inventory->quantity_damaged) < $newQuantity, 422, 'Insufficient available stock.');
             $item->quantity = $newQuantity;
             $item->save();
 
@@ -54,7 +59,10 @@ class CartController extends Controller
         $offer = $item->offer()->with(['variant.product', 'sellerAccount', 'inventory'])->firstOrFail();
         abort_unless($this->offerIsPurchasable($offer), 422);
         abort_if(! $offer->inventory || ($offer->inventory->quantity_on_hand - $offer->inventory->quantity_reserved - $offer->inventory->quantity_damaged) < $data['quantity'], 422, 'Insufficient available stock.');
-        $item->update($data);
+        DB::transaction(function () use ($cart, $item, $data) {
+            Cart::active()->lockForUpdate()->findOrFail($cart->id);
+            $cart->items()->findOrFail($item->id)->update($data);
+        });
 
         return ApiResponse::success($item->fresh('offer.variant.product'));
     }
@@ -63,7 +71,10 @@ class CartController extends Controller
     {
         $cart = $this->resolveCart($request, false);
         abort_unless($cart && (int) $item->cart_id === (int) $cart->id, 404);
-        $item->delete();
+        DB::transaction(function () use ($cart, $item) {
+            Cart::active()->lockForUpdate()->findOrFail($cart->id);
+            $cart->items()->findOrFail($item->id)->delete();
+        });
 
         return ApiResponse::success(['message' => 'Cart item removed.']);
     }
@@ -71,12 +82,16 @@ class CartController extends Controller
     public function mergeGuest(Request $request): JsonResponse
     {
         $data = $request->validate(['guest_token' => ['required', 'string', 'min:32', 'max:128']]);
-        $guest = Cart::where('guest_token_hash', hash('sha256', $data['guest_token']))->whereNull('user_id')->where('status', 'active')->first();
+        $guest = Cart::active()->where('guest_token_hash', hash('sha256', $data['guest_token']))->whereNull('user_id')->first();
         if (! $guest) {
             return ApiResponse::success(['merged' => false]);
         }
-        $userCart = Cart::firstOrCreate(['user_id' => $request->user()->id, 'status' => 'active']);
-        DB::transaction(function () use ($guest, $userCart) {
+        $userCart = $this->customerCart($request->user(), true);
+        $merged = DB::transaction(function () use ($guest, $userCart) {
+            $carts = Cart::active()->whereKey([$guest->id, $userCart->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if (! $carts->has($guest->id) || ! $carts->has($userCart->id)) {
+                return false;
+            }
             foreach ($guest->items as $guestItem) {
                 $existing = $userCart->items()->where('seller_offer_id', $guestItem->seller_offer_id)->first();
                 if ($existing) {
@@ -86,30 +101,44 @@ class CartController extends Controller
                 }
             }
             $guest->update(['status' => 'converted']);
-        });
 
-        return ApiResponse::success(['merged' => true, 'cart' => $userCart->fresh('items')]);
+            return true;
+        }, 3);
+
+        return ApiResponse::success(['merged' => $merged, 'cart' => $userCart->fresh('items')]);
     }
 
     private function resolveCart(Request $request, bool $create): ?Cart
     {
         if ($request->user()) {
-            $cart = Cart::firstOrCreate(['user_id' => $request->user()->id, 'status' => 'active']);
-
+            return $this->customerCart($request->user(), $create);
+        }
+        $token = $request->header('X-Guest-Cart-Token', '');
+        $cart = preg_match('/^[A-Za-z0-9]{48}$/', $token)
+            ? Cart::active()->whereNull('user_id')->where('guest_token_hash', hash('sha256', $token))->first()
+            : null;
+        if ($cart || ! $create) {
             return $cart;
         }
-        $token = $request->header('X-Guest-Cart-Token');
-        if (! $token && ! $create) {
-            return null;
-        }
-        if (! $token) {
-            $token = Str::random(48);
-            $request->attributes->set('new_guest_cart_token', $token);
-        }
-        $hash = hash('sha256', $token);
-        $cart = Cart::firstOrCreate(['guest_token_hash' => $hash], ['status' => 'active', 'expires_at' => now()->addDays(30)]);
+        $token = Str::random(48);
+        $request->attributes->set('new_guest_cart_token', $token);
 
-        return $cart;
+        return Cart::create(['guest_token_hash' => hash('sha256', $token), 'status' => 'active', 'expires_at' => now()->addDays(30)]);
+    }
+
+    private function customerCart(User $user, bool $create): ?Cart
+    {
+        $active = Cart::active()->where('user_id', $user->id)->orderBy('id');
+        $cart = $active->first();
+        if ($cart || ! $create) {
+            return $cart;
+        }
+
+        return DB::transaction(function () use ($user, $active) {
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            return $active->first() ?? Cart::create(['user_id' => $user->id, 'status' => 'active']);
+        }, 3);
     }
 
     private function withGuestToken(Request $request, JsonResponse $response): JsonResponse

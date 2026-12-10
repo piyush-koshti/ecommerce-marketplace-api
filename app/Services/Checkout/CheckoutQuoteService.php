@@ -11,43 +11,54 @@ use Illuminate\Validation\ValidationException;
 
 class CheckoutQuoteService
 {
-    public function create(Cart $cart, int $userId, int $addressId): CheckoutSession
+    public function __construct(private CheckoutPricing $pricing) {}
+
+    public function create(Cart $cart, ?int $userId, ?int $addressId, array $shipping, array $billing, string $email, ?string $coupon): CheckoutSession
     {
-        return DB::transaction(function () use ($cart, $userId, $addressId) {
-            $cart = Cart::with('items')->lockForUpdate()->findOrFail($cart->id);
-            if ($cart->items->isEmpty()) {
+        return DB::transaction(function () use ($cart, $userId, $addressId, $shipping, $billing, $email, $coupon) {
+            $cart = Cart::active()->lockForUpdate()->findOrFail($cart->id);
+            $items = $cart->items()->orderBy('seller_offer_id')->get();
+            if ($items->isEmpty()) {
                 throw ValidationException::withMessages(['cart' => 'Your cart is empty.']);
             }
 
-            $rows = [];
-            $subtotal = 0.0;
-            foreach ($cart->items as $cartItem) {
-                $offer = SellerOffer::with(['variant.product', 'sellerAccount', 'inventory'])->lockForUpdate()->findOrFail($cartItem->seller_offer_id);
-                $available = $offer->inventory ? $offer->inventory->quantity_on_hand - $offer->inventory->quantity_reserved - $offer->inventory->quantity_damaged : 0;
-                if ($offer->status !== 'active' || $offer->sellerAccount?->status !== 'approved' || ! $offer->variant?->is_active || $offer->variant?->product?->status !== 'approved' || $available < $cartItem->quantity) {
+            $offers = SellerOffer::with(['variant.product', 'sellerAccount', 'inventory'])
+                ->whereKey($items->pluck('seller_offer_id')->all())->get()->keyBy('id');
+            $lines = [];
+            foreach ($items as $item) {
+                $offer = $offers->get($item->seller_offer_id);
+                $inventory = $offer?->inventory;
+                $available = $inventory ? $inventory->quantity_on_hand - $inventory->quantity_reserved - $inventory->quantity_damaged : 0;
+                if ($offer?->status !== 'active' || $offer->sellerAccount?->status !== 'approved' || ! $offer->variant?->is_active || $offer->variant?->product?->status !== 'approved' || $available < $item->quantity) {
                     throw ValidationException::withMessages(['cart' => 'One or more cart offers are unavailable or have insufficient stock.']);
                 }
-                $line = round((float) $offer->price * $cartItem->quantity, 2);
-                $subtotal += $line;
-                $rows[] = ['offer' => $offer, 'quantity' => $cartItem->quantity, 'line' => $line];
+                $lines[] = [
+                    'offer' => $offer, 'quantity' => $item->quantity,
+                    'gross' => CheckoutPricing::minor($offer->price) * $item->quantity,
+                ];
             }
 
-            // Tax, shipping and discounts remain zero until approved business rules/providers are configured.
-            $snapshot = ['pricing_version' => '1', 'currency' => 'INR', 'subtotal' => round($subtotal, 2), 'discount_total' => 0, 'shipping_total' => 0, 'tax_total' => 0, 'grand_total' => round($subtotal, 2), 'rules_pending' => ['tax', 'shipping', 'promotions']];
+            $snapshot = $this->pricing->calculate($lines, $shipping, $coupon, $userId, $email);
+            $snapshot['shipping_address'] = $shipping;
+            $snapshot['billing_address'] = $billing;
+            $snapshot['email'] = $email;
             $checkout = CheckoutSession::create([
                 'public_id' => (string) Str::uuid(), 'user_id' => $userId, 'cart_id' => $cart->id, 'address_id' => $addressId,
-                'status' => 'quoted', 'currency' => 'INR', 'subtotal' => $subtotal, 'discount_total' => 0, 'shipping_total' => 0,
-                'tax_total' => 0, 'grand_total' => $subtotal, 'pricing_snapshot' => $snapshot, 'expires_at' => now()->addMinutes(max(1, (int) config('marketplace.checkout_quote_minutes', 15))),
+                'status' => 'quoted', 'currency' => 'INR',
+                ...collect($snapshot)->only(['subtotal', 'discount_total', 'shipping_total', 'tax_total', 'grand_total'])->all(),
+                'pricing_snapshot' => $snapshot,
+                'expires_at' => now()->addMinutes(max(1, (int) config('marketplace.checkout_quote_minutes', 15))),
             ]);
-            foreach ($rows as $row) {
-                $offer = $row['offer'];
-                $checkout->items()->create([
-                    'seller_offer_id' => $offer->id, 'quantity' => $row['quantity'],
+            $checkout->items()->createMany(array_map(function ($line) {
+                $offer = $line['offer'];
+
+                return [
+                    'seller_offer_id' => $offer->id, 'quantity' => $line['quantity'],
                     'product_name' => $offer->variant->product->name, 'variant_name' => $offer->variant->name,
                     'seller_name' => $offer->sellerAccount->display_name, 'seller_sku' => $offer->seller_sku,
-                    'unit_price' => $offer->price, 'line_total' => $row['line'],
-                ]);
-            }
+                    'unit_price' => $offer->price, 'line_total' => CheckoutPricing::decimal($line['gross']),
+                ];
+            }, $lines));
 
             return $checkout->load('items');
         }, 3);

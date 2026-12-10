@@ -12,7 +12,7 @@ use App\Models\SellerOffer;
 use App\Models\User;
 use App\Notifications\LowStockNotification;
 use Database\Seeders\RolePermissionSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;

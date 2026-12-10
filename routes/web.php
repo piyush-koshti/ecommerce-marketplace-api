@@ -20,3 +20,4 @@ Route::get('/cart', [DiscoveryController::class, 'cart'])->name('storefront.cart
 Route::get('/wishlist', [DiscoveryController::class, 'wishlist'])->name('storefront.wishlist');
 
 Route::view('/checkout', 'storefront.shopping.checkout-preview')->name('storefront.checkout');
+Route::view('/account/checkout-rules', 'storefront.account.checkout-rules')->name('storefront.checkout-rules');

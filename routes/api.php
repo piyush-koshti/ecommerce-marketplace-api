@@ -13,7 +13,9 @@ use App\Http\Controllers\Api\V1\Auth\LogoutAllController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\ResetPasswordController;
 use App\Http\Controllers\Api\V1\Catalog\CatalogController;
+use App\Http\Controllers\Api\V1\Checkout\CheckoutConfigurationController;
 use App\Http\Controllers\Api\V1\Checkout\CheckoutController;
+use App\Http\Controllers\Api\V1\Customer\AccountSecurityController;
 use App\Http\Controllers\Api\V1\Customer\AddressController;
 use App\Http\Controllers\Api\V1\Customer\CustomerProfileController;
 use App\Http\Controllers\Api\V1\Customer\NotificationController;
@@ -28,6 +30,7 @@ use App\Http\Controllers\Api\V1\Seller\SellerOfferController;
 use App\Http\Controllers\Api\V1\Seller\SellerProductController;
 use App\Http\Controllers\Api\V1\Shopping\CartController;
 use App\Http\Controllers\Api\V1\Shopping\WishlistController;
+use App\Http\Middleware\OptionalCustomerAuthentication;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -66,11 +69,17 @@ Route::prefix('v1')
         });
 
         // Guest and signed-in cart endpoints. Guest identity is a random token stored only as a hash.
-        Route::prefix('cart')->name('cart.')->group(function (): void {
+        Route::prefix('cart')->name('cart.')->middleware(OptionalCustomerAuthentication::class)->group(function (): void {
             Route::get('/', [CartController::class, 'show'])->name('show');
             Route::post('/items', [CartController::class, 'add'])->name('items.add');
             Route::patch('/items/{item}', [CartController::class, 'update'])->name('items.update');
             Route::delete('/items/{item}', [CartController::class, 'remove'])->name('items.remove');
+        });
+
+        Route::prefix('checkout')->name('checkout.')->middleware(OptionalCustomerAuthentication::class)->group(function (): void {
+            Route::post('/quote', [CheckoutController::class, 'quote'])->name('quote');
+            Route::get('/{checkout}', [CheckoutController::class, 'show'])->name('show');
+            Route::post('/{checkout}/place', [CheckoutController::class, 'place'])->name('place');
         });
 
         // Provider webhook uses HMAC verification; provider-specific adapters/secrets must be configured.
@@ -116,9 +125,10 @@ Route::prefix('v1')
             });
             Route::post('/cart/merge-guest', [CartController::class, 'mergeGuest'])->name('cart.merge-guest');
 
-            // Phase 7: Server-side checkout quotes and order placement.
-            Route::post('/checkout/quote', [CheckoutController::class, 'quote'])->name('checkout.quote');
-            Route::post('/checkout/{checkout}/place', [CheckoutController::class, 'place'])->name('checkout.place');
+            Route::get('/admin/checkout-rules', [CheckoutConfigurationController::class, 'index'])->name('admin.checkout-rules.index');
+            Route::put('/admin/checkout-rules/{type}/{code}', [CheckoutConfigurationController::class, 'save'])->name('admin.checkout-rules.save');
+            Route::get('/seller/accounts/{sellerAccount}/checkout-rules', [CheckoutConfigurationController::class, 'index'])->name('seller.checkout-rules.index');
+            Route::put('/seller/accounts/{sellerAccount}/checkout-rules/{type}/{code}', [CheckoutConfigurationController::class, 'sellerSave'])->name('seller.checkout-rules.save');
 
             // Phase 8: Payment intent is intentionally disabled until provider integration is configured.
             Route::post('/orders/{order}/payment-intent', [PaymentIntentController::class, 'store'])->name('orders.payment-intent');
@@ -148,8 +158,8 @@ Route::prefix('v1')
                 Route::get('/profile', [CustomerProfileController::class, 'show'])->name('profile.show');
                 Route::put('/profile', [CustomerProfileController::class, 'update'])->name('profile.update');
                 Route::apiResource('addresses', AddressController::class);
-                Route::put('/security/password', [\App\Http\Controllers\Api\V1\Customer\AccountSecurityController::class, 'password'])->middleware('throttle:5,1')->name('security.password');
-                Route::put('/security/email', [\App\Http\Controllers\Api\V1\Customer\AccountSecurityController::class, 'email'])->middleware('throttle:5,1')->name('security.email');
+                Route::put('/security/password', [AccountSecurityController::class, 'password'])->middleware('throttle:5,1')->name('security.password');
+                Route::put('/security/email', [AccountSecurityController::class, 'email'])->middleware('throttle:5,1')->name('security.email');
             });
 
             // Phase 4: Seller-owned catalogue submissions and media.

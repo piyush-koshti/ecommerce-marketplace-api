@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Storefront;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\RefreshDatabase;
 use Tests\TestCase;
 
 class HomepageTest extends TestCase

@@ -10,6 +10,15 @@ class Cart extends Model
 {
     protected $fillable = ['user_id', 'guest_token_hash', 'status', 'expires_at'];
 
+    protected $hidden = ['guest_token_hash'];
+
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'active')->where(function ($query) {
+            $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+        });
+    }
+
     protected function casts(): array
     {
         return ['expires_at' => 'datetime'];

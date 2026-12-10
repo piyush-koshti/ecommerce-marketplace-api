@@ -1,3 +1,4 @@
+import { loadCheckout, loadCheckoutRules } from "./checkout";
 const $ = (selector, root = document) => root.querySelector(selector);
 const API = '/api/v1';
 const tokenKey = 'marketplace_access_token';
@@ -274,21 +275,6 @@ loadWishlistPage();
 
 loadAccountPage();
 
-// Phase 8: server-authoritative quote preview. Placement stays unavailable here
-// until the approved shipping, tax and payment policies are implemented.
-async function loadCheckout() {
- const root=$('[data-checkout]'); if(!root)return;
- if(!token()){root.innerHTML='<p>Sign in to preview your checkout. Guest order placement is not yet available.</p><a class="button button-primary" href="/account/login">Sign in</a>';return;}
- try {
-  const [addresses,cart]=await Promise.all([api('/customer/addresses'),api('/cart')]);
-  if(!cart?.items?.length){root.textContent='Your cart is empty.';return;}
-  if(!addresses.length){root.innerHTML='<p>Add a delivery address first.</p><a href="/account/addresses/create">Add address</a>';return;}
-  root.innerHTML=`<form data-quote-form><h2>Delivery address</h2><label for="checkout-address">Select address</label><select id="checkout-address" name="address_id">${addresses.map(a=>`<option value="${Number(a.id)}" ${a.is_default?'selected':''}>${esc([a.recipient_name,a.address_line_1,a.city,a.postal_code].filter(Boolean).join(', '))}</option>`).join('')}</select><p><a href="/account/addresses">Manage addresses</a></p><button class="button button-primary">Review order</button></form><div data-quote-result aria-live="polite"></div>`;
-  const form=$('[data-quote-form]',root), result=$('[data-quote-result]',root);
-  form.addEventListener('change',()=>{result.textContent='';});
-  form.addEventListener('submit',async e=>{e.preventDefault();const button=$('button',form);button.disabled=true;form.elements.address_id.disabled=true;result.textContent='Calculating…';try{const q=await api('/checkout/quote',{method:'POST',body:JSON.stringify({address_id:Number(form.elements.address_id.value)})});result.innerHTML=`<h2>Order review</h2>${q.items.map(i=>`<p>${esc(i.product_name)} · ${esc(i.seller_name)} · Qty ${Number(i.quantity)} · ${money(i.line_total)}</p>`).join('')}<p>Merchandise subtotal: ${money(q.subtotal)}</p><p>Shipping, GST, discounts and payment eligibility are not finalized. Order placement is unavailable on this page.</p>`;}catch(error){result.textContent=error.message;}finally{button.disabled=false;form.elements.address_id.disabled=false;}});
- }catch(error){root.textContent=error.message;}
-}
 async function loadOrders(){
  const root=$('[data-orders]');if(!root)return;
  if(!token()){root.innerHTML='<p>Sign in to view your orders.</p><a href="/account/login">Sign in</a>';return;}
@@ -298,4 +284,4 @@ async function loadOrders(){
  }catch(error){root.textContent=error.message;}}
  await page();
 }
-loadCheckout();loadOrders();
+loadCheckout({ api, token, esc, money }); loadCheckoutRules({ api, token }); loadOrders();

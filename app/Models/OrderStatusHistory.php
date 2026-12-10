@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class OrderStatusHistory extends Model
 {
+    protected $table = 'order_status_history';
+
     protected $fillable = ['order_id', 'seller_order_id', 'actor_id', 'from_status', 'to_status', 'source', 'reason'];
 
     public function order(): BelongsTo
