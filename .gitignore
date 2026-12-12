@@ -34,3 +34,7 @@ database/*.sqlite
 /storage/logs/*
 # Generated delivery archives
 *.zip
+
+.agents
+.claude
+.junie

@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\Customer\NotificationController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
 use App\Http\Controllers\Api\V1\Payments\PaymentIntentController;
 use App\Http\Controllers\Api\V1\Payments\PaymentWebhookController;
+use App\Http\Controllers\Api\V1\Payments\RazorpayWebhookController;
 use App\Http\Controllers\Api\V1\Seller\DataOperationController;
 use App\Http\Controllers\Api\V1\Seller\InventoryController;
 use App\Http\Controllers\Api\V1\Seller\ProductMediaController;
@@ -79,10 +80,14 @@ Route::prefix('v1')
         Route::prefix('checkout')->name('checkout.')->middleware(OptionalCustomerAuthentication::class)->group(function (): void {
             Route::post('/quote', [CheckoutController::class, 'quote'])->name('quote');
             Route::get('/{checkout}', [CheckoutController::class, 'show'])->name('show');
-            Route::post('/{checkout}/place', [CheckoutController::class, 'place'])->name('place');
+            Route::post('/{checkout}/payment/reconcile', [CheckoutController::class, 'reconcile'])->middleware('throttle:12,1')->name('payment.reconcile');
+            Route::post('/{checkout}/payment/verify', [CheckoutController::class, 'verify'])->middleware('throttle:12,1')->name('payment.verify');
+            Route::post('/{checkout}/place', [CheckoutController::class, 'place'])->middleware('throttle:12,1')->name('place');
         });
 
         // Provider webhook uses HMAC verification; provider-specific adapters/secrets must be configured.
+        Route::post('/webhooks/payments/razorpay', RazorpayWebhookController::class)
+            ->middleware('throttle:120,1')->name('webhooks.razorpay');
         Route::post('/webhooks/payments/{provider}', [PaymentWebhookController::class, 'handle'])
             ->where('provider', '[a-zA-Z0-9_-]+')->middleware('throttle:30,1')
             ->name('webhooks.payments');

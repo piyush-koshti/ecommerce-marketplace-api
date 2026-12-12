@@ -2,7 +2,7 @@ const $ = (selector, root) => root.querySelector(selector);
 
 const errorMessage = error => Object.values(error.fields || {}).flat().join(' ') || error.message;
 
-export async function loadCheckout({ api, token, esc, money }) {
+export async function loadCheckout({ api, token, esc, money, refreshCartCount }) {
     const root = document.querySelector('[data-checkout]');
     if (!root) return;
 
@@ -28,16 +28,181 @@ export async function loadCheckout({ api, token, esc, money }) {
         billing.hidden = billing.disabled = same.checked || Boolean(billingSelect.value);
     }
 
+    const paymentKey = 'marketplace_pending_razorpay';
+    let checkoutScript;
+
+    function openRazorpay() {
+        if (window.Razorpay) return Promise.resolve();
+        checkoutScript ??= new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+            script.onload = resolve;
+            script.onerror = () => {
+                script.remove();
+                checkoutScript = undefined;
+                reject(new Error('Razorpay Checkout could not load. Try again.'));
+            };
+            document.head.append(script);
+        });
+        return checkoutScript;
+    }
+
+    function showReceipt(order, message) {
+        const dialog = document.querySelector('[data-order-success]');
+        if (!dialog?.showModal) return;
+        const date = new Date(order.placed_at).toLocaleDateString('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' });
+        const methods = { upi: 'UPI', emi: 'EMI', netbanking: 'Netbanking', paylater: 'Pay later' };
+        $('[data-receipt-details]', dialog).innerHTML = [
+            ['Order number', order.order_number], ['Order date', date],
+            ['Payment method', methods[order.payment_method] || order.payment_method],
+            ['Payment status', order.payment_status], ['Order status', order.status],
+        ].map(([label, value]) => '<div><dt class="text-slate-500">' + label +
+            '</dt><dd class="font-semibold capitalize">' + esc(value) + '</dd></div>').join('');
+        $('[data-receipt-items]', dialog).innerHTML = order.items.map(item =>
+            '<li class="flex items-center gap-4 py-4">' +
+            '<div class="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 text-xl" aria-hidden="true">' +
+            esc(item.product_name.slice(0, 1)) +
+            (item.image_url ? '<img class="absolute size-full bg-white object-contain" alt="" src="' + esc(item.image_url) + '">' : '') +
+            '</div><div class="min-w-0 wrap-anywhere"><strong>' + esc(item.product_name) +
+            '</strong><p class="text-slate-600">' + esc(item.variant_name) + ' · Sold by ' + esc(item.seller_name) +
+            '</p><p>Qty ' + Number(item.quantity) + ' × ' + money(item.unit_price) + '</p></div></li>'
+        ).join('');
+        dialog.querySelectorAll('img').forEach(image => image.addEventListener('error', () => image.remove()));
+        $('[data-receipt-totals]', dialog).innerHTML = [
+            ['Subtotal', order.subtotal], ['Discount', -Number(order.discount_total) || 0],
+            ['Shipping', order.shipping_total], ['GST', order.tax_total], ['Grand total', order.grand_total],
+        ].map(([label, value]) => '<div class="flex justify-between gap-2 last:border-t last:border-slate-200 last:pt-3 last:text-lg last:font-bold"><dt>' +
+            label + '</dt><dd>' + money(value) + '</dd></div>').join('');
+        message.tabIndex = -1;
+        dialog.addEventListener('close', () => message.focus({ preventScroll: true }), { once: true });
+        dialog.showModal();
+    }
+
+    function renderPayment(id, initial, notice) {
+        let confirmed = false;
+        const path = '/checkout/' + encodeURIComponent(id);
+        window.clearTimeout(expires);
+        form.hidden = true;
+        result.innerHTML = '<h2>Razorpay Test Mode</h2><p data-payment-status role="status"></p><div class="checkout-payment-actions"><button type="button" class="button button-primary" data-retry-payment hidden>Retry payment</button><button type="button" class="button" data-check-payment>Check payment status</button><a href="/cart" class="button" data-return-to-cart hidden>Return to cart</a></div>';
+        const message = $('[data-payment-status]', result);
+        const retry = $('[data-retry-payment]', result);
+        const check = $('[data-check-payment]', result);
+        const returnToCart = $('[data-return-to-cart]', result);
+        const reconcile = () => api(path + '/payment/reconcile', { method: 'POST' });
+        returnToCart.addEventListener('click', () => {
+            if (sessionStorage.getItem(paymentKey) === id) sessionStorage.removeItem(paymentKey);
+        });
+
+        function show(payment, detail) {
+            if (confirmed) return;
+            retry.hidden = !payment?.checkout;
+            check.hidden = Boolean(payment?.order_number);
+            returnToCart.hidden = !payment?.order_number && payment?.status !== 'expired';
+            if (payment?.order_number && sessionStorage.getItem(paymentKey) === id) {
+                sessionStorage.removeItem(paymentKey);
+            }
+            const status = {
+                created: 'Waiting for Razorpay to confirm the payment order.',
+                pending: 'Payment is pending.',
+                authorized: 'Payment authorized. Waiting for capture.',
+                captured: 'Payment captured. Waiting for order confirmation.',
+                failed: 'Payment failed. You can retry while the quote is valid.',
+                expired: 'The payment window expired. Check status if you completed a payment.',
+                refunded: 'Payment refunded.',
+                partially_refunded: 'Payment partially refunded.',
+            };
+            message.textContent = payment?.order_number && !['refunded', 'partially_refunded'].includes(payment.status)
+                ? 'Payment successful. Order ' + payment.order_number + ' confirmed.'
+                : detail || status[payment?.status] || 'Check payment status to continue.';
+            const order = payment?.confirmation;
+            if (payment?.status === 'captured' && order?.payment_status === 'paid' &&
+                order.status === 'confirmed' && order.order_number === payment.order_number) {
+                confirmed = true;
+                refreshCartCount();
+                showReceipt(order, message);
+            }
+        }
+
+        async function run(action) {
+            retry.disabled = check.disabled = true;
+            result.setAttribute('aria-busy', 'true');
+            message.textContent = 'Checking payment…';
+            try {
+                return await action();
+            } catch (error) {
+                show(null, errorMessage(error));
+            } finally {
+                retry.disabled = check.disabled = false;
+                result.removeAttribute('aria-busy');
+            }
+        }
+
+        function launch(payment) {
+            if (confirmed) return;
+            return run(async () => {
+                if (!payment?.checkout) {
+                    show(payment);
+                    return;
+                }
+                await openRazorpay();
+                await new Promise((resolve, reject) => {
+                    let verifying = false;
+                    const modal = new window.Razorpay({
+                        ...payment.checkout,
+                        name: 'Marketplace',
+                        description: 'Test Mode payment',
+                        handler: async response => {
+                            verifying = true;
+                            message.textContent = 'Verifying payment…';
+                            try {
+                                show(await api(path + '/payment/verify', { method: 'POST', body: JSON.stringify(response) }));
+                                resolve();
+                            } catch (error) {
+                                reject(error);
+                            }
+                        },
+                        modal: {
+                            ondismiss: () => {
+                                if (verifying) return;
+                                if (!message.textContent.startsWith('Payment failed')) show(payment, 'Payment window closed. Check status or retry.');
+                                resolve();
+                            },
+                        },
+                    });
+                    modal.on('payment.failed', () => {
+                        show(payment, 'Payment failed. Retry in Razorpay Checkout or close it to check status.');
+                    });
+                    modal.open();
+                });
+            });
+        }
+
+        check.addEventListener('click', () => run(async () => show(await reconcile())));
+        retry.addEventListener('click', () => run(async () => {
+            const payment = await reconcile();
+            await launch(payment);
+        }));
+        show(initial, notice);
+        return { launch, refresh: () => run(async () => show(await reconcile())) };
+    }
+
     function renderQuote(quote) {
         const snapshot = quote.pricing_snapshot;
         const pending = snapshot.rules_pending.map(esc);
-        const canPlace = root.dataset.placement === 'enabled' && pending.length === 0;
+        const canPlace = quote.payment_methods.includes('cod');
+        const canPay = quote.payment_methods.includes('online');
+        const sellers = new Map();
+        for (const item of quote.items) {
+            if (!sellers.has(item.seller_name)) sellers.set(item.seller_name, []);
+            sellers.get(item.seller_name).push(item);
+        }
         const formatAddress = address => [address.recipient_name, address.address_line_1, address.address_line_2, address.city, address.state, address.postal_code].filter(Boolean).map(esc).join(', ');
         result.innerHTML = [
             '<h2>Order review</h2>',
             '<p><strong>Shipping</strong> · ' + formatAddress(snapshot.shipping_address) + '</p>',
             '<p><strong>Billing</strong> · ' + formatAddress(snapshot.billing_address) + '</p>',
-            ...quote.items.map(item => '<p>' + esc(item.product_name) + ' · ' + esc(item.seller_name) + ' · Qty ' + Number(item.quantity) + ' · ' + money(item.line_total) + '</p>'),
+            ...Array.from(sellers, ([seller, items]) => '<section><h3>' + esc(seller) + '</h3>' +
+                items.map(item => '<p>' + esc(item.product_name) + ' · ' + Number(item.quantity) + ' × ' + money(item.unit_price) + ' · ' + money(item.line_total) + '</p>').join('') + '</section>'),
             '<dl><dt>Merchandise</dt><dd>' + money(quote.subtotal) + '</dd>',
             '<dt>Shipping</dt><dd>' + money(quote.shipping_total) + '</dd>',
             '<dt>Discount</dt><dd>' + money(quote.discount_total) + '</dd>',
@@ -46,18 +211,52 @@ export async function loadCheckout({ api, token, esc, money }) {
             '<dt>' + (pending.length ? 'Estimated total' : 'Total') + '</dt><dd><strong>' + money(quote.grand_total) + '</strong></dd></dl>',
             ...(pending.length ? ['<p>Configuration pending for ' + pending.join(' and ') + '.</p>'] : []),
             '<p>Quote expires at ' + esc(new Date(quote.expires_at).toLocaleTimeString()) + '.</p>',
-            canPlace ? '<button type="button" class="button button-primary" data-place-order>Place cash on delivery order</button><p data-placement-message role="status"></p>' : '<p>Order placement is currently unavailable.</p>',
+            canPay ? '<button type="button" class="button button-primary" data-pay-now>Pay Now with Razorpay · Test Mode</button>' : '',
+            canPay ? '<p>UPI, cards, net banking and supported wallets</p>' : '',
+            canPlace ? '<button type="button" class="button button-primary" data-place-order>Place cash on delivery order</button>' : '',
+            !canPay && !canPlace ? '<p>Order placement is currently unavailable.</p>' : '',
+            '<p data-placement-message role="status"></p>',
         ].join('');
-        expires = window.setTimeout(() => {
-            result.textContent = 'Your quote expired. Review your order again for a new quote.';
-        }, Math.max(0, Date.parse(quote.expires_at) - Date.now()));
+        function scheduleExpiry() {
+            expires = window.setTimeout(() => {
+                result.textContent = 'Your quote expired. Review your order again for a new quote.';
+            }, Math.max(0, Date.parse(quote.expires_at) - Date.now()));
+        }
+        scheduleExpiry();
+        if (canPay) {
+            $('[data-pay-now]', result).addEventListener('click', async () => {
+                window.clearTimeout(expires);
+                const controls = [...form.elements, ...result.querySelectorAll('button')].filter(element => !element.disabled);
+                for (const control of controls) control.disabled = true;
+                const message = $('[data-placement-message]', result);
+                message.textContent = 'Starting payment…';
+                sessionStorage.setItem(paymentKey, quote.public_id);
+                try {
+                    const payment = await api('/checkout/' + encodeURIComponent(quote.public_id) + '/place', {
+                        method: 'POST',
+                        body: JSON.stringify({ payment_method: 'online' }),
+                    });
+                    await renderPayment(quote.public_id, payment).launch(payment);
+                } catch (error) {
+                    if (error.status && error.status < 500) {
+                        sessionStorage.removeItem(paymentKey);
+                        message.textContent = errorMessage(error);
+                        scheduleExpiry();
+                    } else {
+                        renderPayment(quote.public_id, null, errorMessage(error));
+                    }
+                } finally {
+                    for (const control of controls) control.disabled = false;
+                }
+            });
+        }
         if (canPlace) {
             const place = $('[data-place-order]', result);
             const message = $('[data-placement-message]', result);
             place.addEventListener('click', async () => {
-                const controls = Array.from(form.elements).filter(element => !element.disabled);
+                window.clearTimeout(expires);
+                const controls = [...form.elements, ...result.querySelectorAll('button')].filter(element => !element.disabled);
                 for (const control of controls) control.disabled = true;
-                place.disabled = true;
                 message.textContent = 'Placing your order…';
                 try {
                     const order = await api('/checkout/' + encodeURIComponent(quote.public_id) + '/place', {
@@ -67,9 +266,10 @@ export async function loadCheckout({ api, token, esc, money }) {
                     window.clearTimeout(expires);
                     form.hidden = true;
                     result.textContent = 'Order ' + order.order_number + ' confirmed.';
+                    refreshCartCount();
                 } catch (error) {
                     message.textContent = errorMessage(error);
-                    place.disabled = false;
+                    scheduleExpiry();
                 } finally {
                     for (const control of controls) control.disabled = false;
                 }
@@ -78,6 +278,20 @@ export async function loadCheckout({ api, token, esc, money }) {
     }
 
     try {
+        const pendingId = sessionStorage.getItem(paymentKey);
+        if (pendingId) {
+            try {
+                const payment = await api('/checkout/' + encodeURIComponent(pendingId) + '/payment/reconcile', { method: 'POST' });
+                renderPayment(pendingId, payment);
+                return;
+            } catch (error) {
+                if (error.status !== 404) {
+                    renderPayment(pendingId, null, errorMessage(error));
+                    return;
+                }
+                sessionStorage.removeItem(paymentKey);
+            }
+        }
         const signedIn = Boolean(token());
         const [addresses, cart] = await Promise.all([signedIn ? api('/customer/addresses') : [], api('/cart')]);
         if (!cart?.items?.length) {

@@ -2,6 +2,13 @@
 
 return [
     'cod_enabled' => (bool) env('MARKETPLACE_COD_ENABLED', false),
+    'cod' => [
+        'sellers' => array_values(array_filter(array_map('trim', explode(',', (string) env('MARKETPLACE_COD_SELLERS', ''))))),
+        'pins' => array_values(array_filter(array_map('trim', explode(',', (string) env('MARKETPLACE_COD_PINS', ''))))),
+        'minimum' => env('MARKETPLACE_COD_MIN_MINOR'),
+        'maximum' => env('MARKETPLACE_COD_MAX_MINOR'),
+        'multi_seller' => (bool) env('MARKETPLACE_COD_MULTI_SELLER', true),
+    ],
     'priced_checkout_placement_enabled' => (bool) env('MARKETPLACE_PRICED_CHECKOUT_PLACEMENT_ENABLED', false),
     'webhook_secrets' => [
         'generic' => env('MARKETPLACE_GENERIC_WEBHOOK_SECRET'),

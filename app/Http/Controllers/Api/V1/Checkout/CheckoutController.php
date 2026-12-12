@@ -6,17 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Cart;
 use App\Models\CheckoutSession;
 use App\Models\Order;
-use App\Models\SellerOffer;
-use App\Models\SellerOrder;
+use App\Models\OrderItem;
+use App\Models\PaymentIntent;
+use App\Services\Checkout\CashOnDelivery;
 use App\Services\Checkout\CheckoutAddress;
-use App\Services\Checkout\CheckoutPricing;
+use App\Services\Checkout\CheckoutPlacement;
 use App\Services\Checkout\CheckoutQuoteService;
-use App\Services\Inventory\StockReservationService;
+use App\Services\Payments\RazorpayGateway;
+use App\Services\Payments\RazorpayPayments;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 
 class CheckoutController extends Controller
 {
@@ -37,10 +39,10 @@ class CheckoutController extends Controller
         $shipping = $addresses->resolve($request, $data, 'shipping');
         $billing = $addresses->resolve($request, $data, 'billing', $shipping);
 
-        return ApiResponse::success($quotes->create(
+        return $this->quoteResponse($quotes->create(
             $cart, $user?->id, $data['address_id'] ?? null, $shipping, $billing,
             $user?->email ?? $data['email'], isset($data['coupon_code']) ? strtoupper($data['coupon_code']) : null,
-        ), 201)->header('Cache-Control', 'private, no-store');
+        ), 201);
     }
 
     public function show(Request $request, string $checkout): JsonResponse
@@ -52,14 +54,16 @@ class CheckoutController extends Controller
         }
         abort_unless($owned->status === 'quoted' && $owned->expires_at->isFuture(), 409, 'Checkout quote has expired.');
 
-        return ApiResponse::success($owned->load('items'))->header('Cache-Control', 'private, no-store');
+        return $this->quoteResponse($owned->load('items'));
     }
 
-    public function place(Request $request, string $checkout, StockReservationService $reservations, CheckoutPricing $pricing): JsonResponse
+    public function place(Request $request, string $checkout, CheckoutPlacement $placement): JsonResponse
     {
         $checkout = $this->owned($request, $checkout);
-        $userId = $request->user()?->id;
         $data = $request->validate(['payment_method' => ['required', 'in:online,cod']]);
+        if ($data['payment_method'] === 'online' && config('razorpay.enabled')) {
+            return $this->paymentResponse(app(RazorpayPayments::class)->initiate($checkout));
+        }
         abort_unless($checkout->status === 'quoted' && $checkout->expires_at->isFuture(), 409, 'Checkout quote has expired or was already used.');
         if ($data['payment_method'] === 'online') {
             return ApiResponse::error('PAYMENT_PROVIDER_NOT_CONFIGURED', 'Configure and approve a payment provider adapter before accepting online payments.', 503);
@@ -69,67 +73,8 @@ class CheckoutController extends Controller
         abort_unless($priced, 409, 'Request a new checkout quote.');
         abort_unless(config('marketplace.priced_checkout_placement_enabled'), 503, 'Order placement is unavailable.');
 
-        $order = DB::transaction(function () use ($checkout, $userId, $data, $reservations, $pricing) {
-            $cart = Cart::whereKey($checkout->cart_id)->lockForUpdate()->firstOrFail();
-            $locked = CheckoutSession::with('items')->lockForUpdate()->findOrFail($checkout->id);
-            abort_unless($locked->status === 'quoted' && $locked->expires_at->isFuture(), 409);
-            abort_unless($cart->status === 'active' && (! $cart->expires_at || $cart->expires_at->isFuture()), 409, 'The cart is no longer active.');
-            $current = $cart->items()->orderBy('seller_offer_id')->pluck('quantity', 'seller_offer_id')->map(fn ($quantity) => (int) $quantity)->all();
-            $quoted = $locked->items->sortBy('seller_offer_id')->pluck('quantity', 'seller_offer_id')->map(fn ($quantity) => (int) $quantity)->all();
-            abort_unless($current === $quoted, 409, 'The cart changed. Request a new checkout quote.');
-            $snapshot = $locked->pricing_snapshot;
-            abort_if($snapshot['rules_pending'], 409, 'Shipping or tax rules are incomplete.');
-            $order = Order::create([
-                'order_number' => 'ORD-'.Str::upper(Str::random(12)), 'user_id' => $userId,
-                'checkout_session_id' => $locked->id, 'status' => 'confirmed', 'payment_status' => 'pending',
-                'payment_method' => $data['payment_method'], 'currency' => $locked->currency,
-                'subtotal' => $locked->subtotal, 'discount_total' => $locked->discount_total,
-                'shipping_total' => $locked->shipping_total, 'tax_total' => $locked->tax_total,
-                'grand_total' => $locked->grand_total, 'shipping_address_snapshot' => $snapshot['shipping_address'],
-                'billing_address_snapshot' => $snapshot['billing_address'], 'pricing_snapshot' => $snapshot,
-                'guest_email' => $userId === null ? $snapshot['email'] : null, 'placed_at' => now(),
-            ]);
-            $pricing->redeem($snapshot, $order->id, $userId, $snapshot['email']);
-            $groups = [];
-            $offers = SellerOffer::with(['inventory', 'variant.product', 'sellerAccount'])
-                ->whereKey(array_keys($quoted))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            foreach ($locked->items->sortBy('seller_offer_id') as $item) {
-                $offer = $offers->get($item->seller_offer_id);
-                abort_unless(
-                    $offer?->status === 'active'
-                    && $offer->sellerAccount?->status === 'approved'
-                    && $offer->variant?->is_active
-                    && $offer->variant?->product?->status === 'approved',
-                    409,
-                    'An item in this checkout is no longer available.'
-                );
-                abort_unless(
-                    $offer->price === $item->unit_price,
-                    409,
-                    'An item price changed. Please request a new checkout quote.'
-                );
-                $key = $offer->seller_account_id;
-                if (! isset($groups[$key])) {
-                    $groups[$key] = SellerOrder::create([
-                        'order_id' => $order->id, 'seller_account_id' => $key,
-                        'seller_order_number' => $order->order_number.'-S'.$key, 'status' => 'confirmed',
-                    ]);
-                }
-                abort_unless($offer->inventory, 409, 'Inventory record is no longer available.');
-                $reservation = $reservations->reserve($offer->inventory, 'seller_order', (string) $groups[$key]->id, (int) $item->quantity, max(1, (int) config('marketplace.stock_reservation_minutes', 30)));
-                $reservations->commit($reservation, $userId);
-                $groups[$key]->items()->create([
-                    'seller_offer_id' => $offer->id, 'product_variant_id' => $offer->product_variant_id,
-                    'product_name' => $item->product_name, 'variant_name' => $item->variant_name,
-                    'seller_name' => $item->seller_name, 'seller_sku' => $item->seller_sku,
-                    'quantity' => $item->quantity, 'unit_price' => $item->unit_price, 'line_total' => $item->line_total,
-                ]);
-            }
-            $order->histories()->create(['actor_id' => $userId, 'from_status' => null, 'to_status' => 'confirmed', 'source' => 'customer', 'reason' => 'Order placed with COD acceptance.']);
-            $locked->update(['status' => 'ordered']);
-            Cart::whereKey($locked->cart_id)->update(['status' => 'converted']);
-
-            return $order->load(['sellerOrders.items']);
+        $order = DB::transaction(function () use ($checkout, $placement) {
+            return $placement->place($checkout, 'cod');
         }, 3);
 
         return ApiResponse::success($order, 201)->header('Cache-Control', 'private, no-store');
@@ -141,6 +86,81 @@ class CheckoutController extends Controller
         abort_unless(preg_match('/^[A-Za-z0-9]{48}$/', $token), 404);
 
         return hash('sha256', $token);
+    }
+
+    private function quoteResponse(CheckoutSession $checkout, int $status = 200): JsonResponse
+    {
+        $methods = [];
+        if (($checkout->pricing_snapshot['rules_pending'] ?? null) === []) {
+            if (app(CashOnDelivery::class)->eligible($checkout)) {
+                $methods[] = 'cod';
+            }
+            if (app(RazorpayGateway::class)->available()) {
+                $methods[] = 'online';
+            }
+        }
+
+        return ApiResponse::success([...$checkout->toArray(), 'payment_methods' => $methods], $status)
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function reconcile(Request $request, string $checkout, RazorpayPayments $payments): JsonResponse
+    {
+        return $this->paymentResponse($payments->reconcile($payments->intent($this->owned($request, $checkout))));
+    }
+
+    public function verify(Request $request, string $checkout, RazorpayPayments $payments): JsonResponse
+    {
+        $intent = $payments->intent($this->owned($request, $checkout));
+        $data = $request->validate([
+            'razorpay_order_id' => ['required', 'string', 'regex:/^order_[A-Za-z0-9]{1,64}$/D'],
+            'razorpay_payment_id' => ['required', 'string', 'regex:/^pay_[A-Za-z0-9]{1,64}$/D'],
+            'razorpay_signature' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+        ]);
+
+        return $this->paymentResponse($payments->verify($intent, $data));
+    }
+
+    private function paymentResponse(PaymentIntent $intent): JsonResponse
+    {
+        $order = $intent->order;
+        $confirmed = $intent->status === 'captured' && $intent->captured_at && $intent->provider_payment_id
+            && $order->payment_status === 'paid' && $order->status === 'confirmed'
+            && $order->checkout_session_id === $intent->checkout_session_id;
+        $canPay = ! $intent->captured_at && $order->payment_status === 'pending'
+            && $intent->provider_reference && $intent->checkout->expires_at->isFuture()
+            && in_array($intent->status, ['pending', 'failed'], true)
+            && app(RazorpayGateway::class)->available();
+
+        return ApiResponse::success([
+            'status' => $intent->status,
+            'attempt_id' => $intent->attempt_id,
+            'confirmation' => $confirmed ? $this->confirmation($order, $intent->method) : null,
+            'order_number' => $order->payment_status === 'paid' ? $order->order_number : null,
+            'checkout' => $canPay ? [
+                'key' => config('razorpay.key_id'), 'order_id' => $intent->provider_reference,
+                'amount' => $intent->amount_minor, 'currency' => $intent->currency,
+            ] : null,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function confirmation(Order $order, string $method): array
+    {
+        $order->load('sellerOrders.items.variant.product.media');
+
+        return [
+            ...$order->only(['order_number', 'placed_at', 'status', 'payment_status', 'subtotal',
+                'discount_total', 'shipping_total', 'tax_total', 'grand_total']),
+            'payment_method' => $method,
+            'items' => $order->sellerOrders->flatMap->items->map(function (OrderItem $item): array {
+                $media = $item->variant?->product?->media->first();
+
+                return [
+                    ...$item->only(['product_name', 'variant_name', 'seller_name', 'quantity', 'unit_price']),
+                    'image_url' => $media ? Storage::disk($media->disk)->url($media->path) : null,
+                ];
+            }),
+        ];
     }
 
     private function owned(Request $request, string $checkout): CheckoutSession

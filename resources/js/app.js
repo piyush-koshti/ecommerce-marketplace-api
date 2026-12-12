@@ -43,9 +43,12 @@ menuToggle?.addEventListener('click', () => {
     menuToggle.setAttribute('aria-expanded', String(Boolean(open)));
 });
 
+let cartRequest = 0;
 async function refreshCartCount() {
+    const request = ++cartRequest;
     try {
         const cart = await api('/cart');
+        if (request !== cartRequest) return;
         const count = (cart?.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
         document.querySelectorAll('[data-cart-count]').forEach(el => el.textContent = count); renderMiniCart(cart);
     } catch { /* Header remains usable if cart is unavailable. */ }
@@ -284,4 +287,4 @@ async function loadOrders(){
  }catch(error){root.textContent=error.message;}}
  await page();
 }
-loadCheckout({ api, token, esc, money }); loadCheckoutRules({ api, token }); loadOrders();
+loadCheckout({ api, token, esc, money, refreshCartCount }); loadCheckoutRules({ api, token }); loadOrders();

@@ -15,6 +15,7 @@ class PaymentWebhookController extends Controller
 {
     public function handle(Request $request, string $provider): JsonResponse
     {
+        abort_if($provider === 'razorpay', 404);
         $secret = (string) config('marketplace.webhook_secrets.'.$provider, '');
         abort_if($secret === '', 503, 'Webhook provider is not configured.');
 

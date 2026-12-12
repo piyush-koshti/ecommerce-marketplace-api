@@ -11,6 +11,8 @@ use App\Models\SellerAccount;
 use App\Models\SellerOffer;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
@@ -272,6 +274,244 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $path = '/api/v1/checkout/'.$quote->json('data.public_id');
         $this->getJson($path, $this->authHeaders($other))->assertNotFound();
         $this->getJson($path, $headers)->assertOk()->assertJsonPath('data.pricing_snapshot.shipping_address.city', 'Ahmedabad');
+    }
+
+    public function test_razorpay_retry_and_capture_confirm_one_multi_seller_order(): void
+    {
+        [, , , $first] = $this->purchasableOffer();
+        [, , , $second] = $this->purchasableOffer();
+        $headers = $this->guestCart($first);
+        $this->guestCart($second, $headers);
+        $this->configureRazorpayCheckout($first, $second);
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $headers)->assertCreated();
+        $path = '/api/v1/checkout/'.$quote->json('data.public_id');
+        $payment = ['id' => 'pay_retry', 'order_id' => 'order_fixture', 'amount' => 25100, 'currency' => 'INR', 'status' => 'authorized', 'method' => 'netbanking'];
+        $failed = [...$payment, 'id' => 'pay_failed', 'status' => 'failed'];
+        $providerPayment = $payment;
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.razorpay.com/v1/orders' => function (Request $request) {
+                $this->assertSame('POST', $request->method());
+                $this->assertSame(25100, $request['amount']);
+                $this->assertSame('INR', $request['currency']);
+
+                return Http::response(['id' => 'order_fixture', ...$request->data()]);
+            },
+            'https://api.razorpay.com/v1/orders/order_fixture/payments' => Http::sequence()
+                ->push(['items' => [$failed]])->push(['items' => [[...$payment, 'status' => 'captured'], $failed]]),
+            'https://api.razorpay.com/v1/payments/pay_retry' => function () use (&$providerPayment) {
+                return Http::response($providerPayment);
+            },
+        ]);
+
+        $placement = ['payment_method' => 'online', 'amount' => 1];
+        $this->postJson($path.'/place', $placement, ['X-Guest-Cart-Token' => str_repeat('x', 48)])->assertNotFound();
+        $this->postJson($path.'/place', $placement, $headers)->assertOk()
+            ->assertJsonPath('data.checkout.amount', 25100)->assertJsonPath('data.checkout.key', 'rzp_test_fixture')
+            ->assertJsonPath('data.confirmation', null)
+            ->assertDontSee('payment-fixture-secret')->assertDontSee('webhook-fixture-secret');
+        $this->postJson($path.'/place', $placement, $headers)->assertOk()
+            ->assertJsonPath('data.status', 'failed')->assertJsonPath('data.checkout.order_id', 'order_fixture')
+            ->assertJsonPath('data.confirmation', null);
+        $this->assertDatabaseHas('orders', ['payment_status' => 'pending']);
+
+        $verification = [
+            'razorpay_order_id' => 'order_fixture', 'razorpay_payment_id' => 'pay_retry',
+            'razorpay_signature' => hash_hmac('sha256', 'order_fixture|pay_retry', 'payment-fixture-secret'),
+        ];
+        $this->postJson($path.'/payment/verify', [...$verification, 'razorpay_order_id' => 'order_other'], $headers)->assertUnprocessable();
+        $this->postJson($path.'/payment/verify', [...$verification, 'razorpay_signature' => str_repeat('0', 64)], $headers)->assertUnprocessable();
+        $this->travel(61)->seconds();
+        foreach ([['amount' => 25099], ['currency' => 'USD'], ['id' => 'pay_other']] as $mismatch) {
+            $providerPayment = [...$payment, ...$mismatch];
+            $this->postJson($path.'/payment/verify', $verification, $headers)->assertUnprocessable();
+        }
+        $providerPayment = $payment;
+        $this->postJson($path.'/payment/verify', $verification, $headers)->assertOk()
+            ->assertJsonPath('data.status', 'authorized')->assertJsonPath('data.order_number', null)
+            ->assertJsonPath('data.confirmation', null);
+        $providerPayment = [...$payment, 'status' => 'failed'];
+        $this->postJson($path.'/payment/verify', $verification, $headers)->assertOk()->assertJsonPath('data.status', 'authorized');
+        $this->assertDatabaseHas('orders', ['payment_status' => 'pending']);
+
+        $confirmed = $this->postJson($path.'/payment/reconcile', [], $headers)->assertOk()
+            ->assertJsonPath('data.status', 'captured');
+        $this->assertNotEmpty($confirmed->json('data.order_number'));
+        $this->postJson($path.'/payment/reconcile', [], $headers)->assertOk()
+            ->assertJsonPath('data.order_number', $confirmed->json('data.order_number'))
+            ->assertJsonPath('data.status', 'captured');
+        $confirmed->assertJsonPath('data.confirmation.order_number', $confirmed->json('data.order_number'))
+            ->assertJsonPath('data.confirmation.status', 'confirmed')
+            ->assertJsonPath('data.confirmation.payment_status', 'paid')
+            ->assertJsonPath('data.confirmation.payment_method', 'netbanking')
+            ->assertJsonCount(2, 'data.confirmation.items')
+            ->assertJsonPath('data.confirmation.items.0.product_name', 'Cart Product')
+            ->assertJsonPath('data.confirmation.items.0.variant_name', 'Standard')
+            ->assertJsonPath('data.confirmation.items.0.seller_name', 'Cart Seller')
+            ->assertJsonMissingPath('data.confirmation.shipping_address_snapshot');
+        $this->getJson('/api/v1/cart', $headers)->assertOk()->assertJsonPath('data.items', []);
+        $this->postJson($path.'/payment/reconcile', [], ['X-Guest-Cart-Token' => str_repeat('x', 48)])->assertNotFound();
+        $providerPayment = [...$payment, 'status' => 'captured'];
+        $this->postJson($path.'/payment/verify', $verification, $headers)->assertOk()
+            ->assertJsonPath('data.order_number', $confirmed->json('data.order_number'));
+        $this->sendRazorpayEvent('evt_unknown', 'payment.captured', [...$payment, 'order_id' => 'order_unknown'])->assertNotFound();
+        $this->sendRazorpayEvent('evt_amount', 'payment.captured', [...$payment, 'amount' => 25101])->assertUnprocessable();
+        $this->sendRazorpayEvent('evt_currency', 'payment.captured', [...$payment, 'currency' => 'USD'])->assertUnprocessable();
+        $providerPayment = [...$payment, 'status' => 'authorized'];
+        $this->sendRazorpayEvent('evt_late', 'payment.authorized', $payment)->assertOk()->assertJsonPath('data.duplicate', false);
+        $this->sendRazorpayEvent('evt_late', 'payment.authorized', $payment)->assertOk()->assertJsonPath('data.duplicate', true);
+        $this->assertDatabaseHas('payment_intents', ['status' => 'captured', 'provider_payment_id' => 'pay_retry']);
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('payment_intents', 1);
+        $this->assertDatabaseCount('payment_transactions', 2);
+        $this->assertDatabaseCount('seller_orders', 2);
+        foreach ([$first, $second] as $offer) {
+            $this->assertDatabaseHas('seller_orders', ['seller_account_id' => $offer->seller_account_id, 'status' => 'confirmed']);
+            $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $offer->id, 'quantity_on_hand' => 19, 'quantity_reserved' => 0]);
+        }
+    }
+
+    public function test_captured_receipt_is_private_to_the_authenticated_buyer(): void
+    {
+        [, , , $offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        $buyer = User::factory()->create();
+        $headers = ['Authorization' => 'Bearer '.$buyer->createToken('checkout')->plainTextToken];
+        $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $headers)->assertCreated();
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $headers)->assertCreated();
+        $path = '/api/v1/checkout/'.$quote->json('data.public_id');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.razorpay.com/v1/orders' => fn (Request $request) => Http::response(['id' => 'order_buyer', ...$request->data()]),
+            'https://api.razorpay.com/v1/payments/pay_buyer' => Http::response([
+                'id' => 'pay_buyer', 'order_id' => 'order_buyer', 'amount' => 12550,
+                'currency' => 'INR', 'status' => 'captured', 'method' => 'upi',
+            ]),
+        ]);
+        $this->postJson($path.'/place', ['payment_method' => 'online'], $headers)->assertOk();
+
+        $this->postJson($path.'/payment/verify', [
+            'razorpay_order_id' => 'order_buyer', 'razorpay_payment_id' => 'pay_buyer',
+            'razorpay_signature' => hash_hmac('sha256', 'order_buyer|pay_buyer', 'payment-fixture-secret'),
+        ], $headers)->assertOk()->assertJsonPath('data.confirmation.payment_method', 'upi')
+            ->assertJsonPath('data.confirmation.items.0.quantity', 1)->assertJsonPath('data.checkout', null);
+        $this->getJson('/api/v1/cart', $headers)->assertOk()->assertJsonPath('data.items', []);
+        $this->postJson($path.'/payment/reconcile', [], [
+            'Authorization' => 'Bearer '.User::factory()->create()->createToken('other')->plainTextToken,
+        ])->assertNotFound();
+    }
+
+    public function test_razorpay_pending_checkout_expires_without_a_charge(): void
+    {
+        [$customer, , , $offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        $headers = $this->authHeaders($customer);
+        $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $headers)->assertCreated();
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $headers)->assertCreated();
+        $path = '/api/v1/checkout/'.$quote->json('data.public_id');
+        Http::preventStrayRequests();
+        $gatewayOrder = null;
+        $failed = ['id' => 'pay_abandoned', 'order_id' => 'order_fixture', 'amount' => 12550, 'currency' => 'INR', 'status' => 'failed'];
+        Http::fake([
+            'https://api.razorpay.com/v1/payments/pay_abandoned' => Http::response($failed),
+            'https://api.razorpay.com/v1/orders*' => function (Request $request) use (&$gatewayOrder) {
+                if ($request->method() === 'POST') {
+                    $this->assertNull($gatewayOrder);
+                    $gatewayOrder = ['id' => 'order_fixture', ...$request->data()];
+
+                    return Http::failedConnection();
+                }
+                if (str_contains($request->url(), '/payments')) {
+                    return Http::response(['items' => []]);
+                }
+                $this->assertStringContainsString('receipt='.$gatewayOrder['receipt'], $request->url());
+
+                return Http::response(['items' => [$gatewayOrder]]);
+            },
+        ]);
+        config(['razorpay.mode' => 'live']);
+        $this->postJson($path.'/place', ['payment_method' => 'online'], $headers)->assertServiceUnavailable();
+        Http::assertNothingSent();
+        config(['razorpay.mode' => 'test']);
+        $this->postJson($path.'/place', ['payment_method' => 'online'], $headers)->assertServiceUnavailable();
+        $this->assertDatabaseHas('payment_intents', ['status' => 'created', 'provider_reference' => null]);
+        $this->postJson($path.'/place', ['payment_method' => 'online'], $headers)->assertOk()
+            ->assertJsonPath('data.status', 'pending')->assertJsonPath('data.checkout.order_id', 'order_fixture');
+        $this->sendRazorpayEvent('evt_failed', 'payment.failed', $failed)->assertOk()->assertJsonPath('data.duplicate', false);
+        $this->assertDatabaseHas('payment_intents', ['status' => 'failed', 'provider_payment_id' => 'pay_abandoned']);
+        $this->travelTo(now()->parse($quote->json('data.expires_at'))->addSecond());
+        $this->postJson($path.'/payment/reconcile', [], $headers)->assertOk()
+            ->assertJsonPath('data.status', 'expired')->assertJsonPath('data.checkout', null);
+        $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $offer->id, 'quantity_on_hand' => 20, 'quantity_reserved' => 0]);
+        $this->assertDatabaseMissing('orders', ['payment_status' => 'paid']);
+    }
+
+    private function configureRazorpayCheckout(SellerOffer ...$offers): void
+    {
+        config([
+            'razorpay.enabled' => true, 'razorpay.mode' => 'test',
+            'razorpay.key_id' => 'rzp_test_fixture', 'razorpay.key_secret' => 'payment-fixture-secret',
+            'razorpay.webhook_secret' => 'webhook-fixture-secret',
+        ]);
+        $market = $this->adminHeaders();
+        $this->putJson('/api/v1/admin/checkout-rules/shipping/*', [
+            'serviceable' => true, 'charge' => '0', 'gst_rate' => '0', 'gst_mode' => 'exclusive',
+        ], $market)->assertOk();
+        foreach ($offers as $offer) {
+            $this->putJson("/api/v1/admin/checkout-rules/tax/$offer->id", ['hsn' => '1234', 'rate' => '0', 'mode' => 'exclusive'], $market)->assertOk();
+        }
+    }
+
+    public function test_cod_requires_every_seller_and_does_not_create_a_prepaid_payment(): void
+    {
+        [, , , $first] = $this->purchasableOffer();
+        [, , , $second] = $this->purchasableOffer();
+        $headers = $this->guestCart($first);
+        $this->guestCart($second, $headers);
+        $this->configureRazorpayCheckout($first, $second);
+        Http::preventStrayRequests();
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => false]);
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $headers)->assertCreated()
+            ->assertJsonPath('data.payment_methods', ['online']);
+        $path = '/api/v1/checkout/'.$quote->json('data.public_id').'/place';
+        $input = ['payment_method' => 'cod'];
+        $this->postJson($path, $input, $headers)->assertUnprocessable();
+        config([
+            'marketplace.cod_enabled' => true,
+            'marketplace.cod' => [
+                'multi_seller' => true, 'sellers' => [$first->seller_account_id, $second->seller_account_id],
+                'pins' => ['380001'], 'minimum' => 25100, 'maximum' => 25100,
+            ],
+        ]);
+        foreach ([
+            'multi_seller' => false,
+            'sellers' => [$first->seller_account_id],
+            'pins' => ['400001'],
+            'minimum' => 25101,
+            'maximum' => 25099,
+        ] as $rule => $denied) {
+            $allowed = config('marketplace.cod.'.$rule);
+            config(['marketplace.cod.'.$rule => $denied]);
+            $this->postJson($path, $input, $headers)->assertUnprocessable();
+            config(['marketplace.cod.'.$rule => $allowed]);
+        }
+        $this->postJson($path, $input, $headers)->assertCreated()->assertJsonPath('data.payment_status', 'pending')
+            ->assertJsonPath('data.payment_method', 'cod');
+        $this->assertDatabaseCount('seller_orders', 2);
+        $this->assertDatabaseCount('payment_intents', 0);
+        Http::assertNothingSent();
+    }
+
+    private function sendRazorpayEvent(string $id, string $event, array $payment)
+    {
+        $body = json_encode(['event' => $event, 'payload' => ['payment' => ['entity' => $payment]]], JSON_THROW_ON_ERROR);
+
+        return $this->call('POST', '/api/v1/webhooks/payments/razorpay', [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_RAZORPAY_EVENT_ID' => $id,
+            'HTTP_X_RAZORPAY_SIGNATURE' => hash_hmac('sha256', $body, 'webhook-fixture-secret'),
+        ], $body);
     }
 
     private function address(array $changes = []): array

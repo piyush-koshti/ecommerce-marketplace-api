@@ -3,8 +3,7 @@
 @section('content')
 <section class="container page-shell">
     <h1>Checkout</h1>
-    <div class="shopping-panel" data-checkout
-         data-placement="{{ config('marketplace.priced_checkout_placement_enabled') && config('marketplace.cod_enabled') ? 'enabled' : 'disabled' }}">
+    <div class="shopping-panel" data-checkout>
         <form class="checkout-form" data-quote-form hidden>
             <label data-guest-email>Email <input type="email" name="email" maxlength="255" autocomplete="email"></label>
             <h2>Shipping address</h2>
@@ -36,4 +35,23 @@
         </template>
     </div>
 </section>
+<dialog data-order-success aria-labelledby="receipt-title" class="m-auto max-h-[90dvh] w-[min(94vw,36rem)] overflow-y-auto overscroll-contain rounded-3xl bg-white text-slate-900 shadow-2xl backdrop:bg-slate-950/60">
+    <form method="dialog">
+        <header class="relative bg-emerald-50 px-6 py-7 text-center">
+            <button type="submit" aria-label="Close confirmation" class="absolute top-2 right-2 size-11 rounded-full text-2xl hover:bg-emerald-100">&times;</button>
+            <svg aria-hidden="true" viewBox="0 0 24 24" class="mx-auto mb-3 size-12 rounded-full bg-emerald-700 p-2 text-white" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6"/></svg>
+            <h2 id="receipt-title" tabindex="-1" autofocus class="text-xl font-bold sm:text-2xl">Thank you for your order!</h2>
+            <p class="mt-1 text-sm text-emerald-900">Payment successful</p>
+        </header>
+        <div class="space-y-5 p-5 text-sm sm:p-7">
+            <dl data-receipt-details class="grid grid-cols-2 gap-3 wrap-anywhere"></dl>
+            <ul data-receipt-items class="divide-y divide-slate-200 border-y border-slate-200"></ul>
+            <dl data-receipt-totals class="space-y-2 tabular-nums"></dl>
+            <div class="flex flex-col gap-3 sm:flex-row-reverse">
+                <a href="{{ route('storefront.catalog') }}" class="button button-primary flex-1">Continue Shopping</a>
+                <button type="submit" class="button button-secondary">Close</button>
+            </div>
+        </div>
+    </form>
+</dialog>
 @endsection

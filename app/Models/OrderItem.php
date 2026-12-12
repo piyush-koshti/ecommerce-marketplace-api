@@ -14,6 +14,11 @@ class OrderItem extends Model
         return ['tax_snapshot' => 'array'];
     }
 
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
     public function sellerOrder(): BelongsTo
     {
         return $this->belongsTo(SellerOrder::class);
