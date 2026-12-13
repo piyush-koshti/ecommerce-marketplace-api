@@ -6,7 +6,7 @@ The approved Composer security updates and official Razorpay SDK installation ar
 
 PHP remains at 8.5.12. Composer updated Laravel from 13.42.0 to 13.46.0. It also updated Guzzle to 8.7.0, Guzzle Promises to 3.2.0, Guzzle PSR-7 to 3.6.1, CommonMark to 2.10.12, Carbon to 3.15.2, Symfony HTTP Foundation to 8.2.1, and Symfony HTTP Kernel, Mailer, and Routing to 8.1.14. Composer added Symfony Polyfill Deepclone 1.44.1, Razorpay SDK 2.9.3, and Requests 2.0.21. No packages were removed.
 
-The original Composer files are in `.phase-8-5-composer-backup-20261212-004603-6953/`. Composer validation and platform checks passed. The lock-file audit reported zero advisories with security checks enabled.
+Phase 8.6 removed the two obsolete Composer copies after verifying both Git blobs and finding only documentation references in the project and adjacent scripts. Recover composer.json and composer.lock from commit 78233cb under .phase-8-5-composer-backup-20261212-004603-6953/ using git show 78233cb:<backup-path>/<filename>. Root Composer files are unchanged. Composer validation and platform checks passed. The lock-file audit reported zero advisories with security checks enabled.
 
 ## Implementation and review
 
@@ -129,3 +129,7 @@ All checks passed at 320 × 568, 375 × 800, 390 × 800, 414 × 800, 768 × 1024
 PHP 8.5.12 with in-memory SQLite passed 18 checkout and signature tests (239 assertions) and all 102 PHPUnit tests (569 assertions). Pint dirty formatting, Vite production build and git diff --check passed. Vite warned about optional fontaine optimization. Git reported line-ending warnings.
 
 The recorded order was never replayed. These checks cover sequential retries and isolated Chrome layouts. Physical devices, other engines, concurrent production requests and actual Razorpay webhook delivery remain unverified. The payment lookup cannot identify the original confirmation path or independently verify the original callback signature.
+
+## 2026-12-13 Phase 8.6 checkout validation
+
+Phase 8.5 was already committed as 78233cb with a tracked Composer backup. The SQLite baseline passed 102 tests with 569 assertions. Phase 8.6 added synthetic checkout rules, COD revalidation and receipts, coupon caps and seller shipping detail. Final SQLite results were 105 tests and 640 assertions. No further provider payment was initiated. See [Phase 8.6 evidence and remaining checks](PHASE_8_6_CHECKOUT_REPORT.md).

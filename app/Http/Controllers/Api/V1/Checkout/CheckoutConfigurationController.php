@@ -129,6 +129,7 @@ class CheckoutConfigurationController extends Controller
             'active' => ['required', 'boolean'],
             'kind' => ['required', 'in:fixed,percentage'],
             'value' => ['required', 'decimal:0,2', 'gt:0', 'max:'.($request->input('kind') === 'percentage' ? '100' : '9999999999.99')],
+            'maximum_discount' => ['nullable', 'decimal:0,2', 'between:0.01,9999999999.99'],
             'minimum' => ['nullable', 'decimal:0,2', 'between:0,9999999999.99'],
             'starts_at' => ['required', 'date_format:Y-m-d\TH:i:sP'],
             'ends_at' => ['required', 'date_format:Y-m-d\TH:i:sP', 'after:starts_at'],

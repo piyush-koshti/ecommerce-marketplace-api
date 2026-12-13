@@ -12,12 +12,12 @@ use App\Models\SellerOffer;
 use App\Models\User;
 use App\Notifications\LowStockNotification;
 use Database\Seeders\RolePermissionSeeder;
-use Tests\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\RefreshDatabase;
 use Tests\TestCase;
 
 class MarketplaceOperationsTest extends TestCase

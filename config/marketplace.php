@@ -3,6 +3,7 @@
 return [
     'cod_enabled' => (bool) env('MARKETPLACE_COD_ENABLED', false),
     'cod' => [
+        'excluded_offers' => array_map('trim', explode(',', (string) env('MARKETPLACE_COD_EXCLUDED_OFFERS', ''))),
         'sellers' => array_values(array_filter(array_map('trim', explode(',', (string) env('MARKETPLACE_COD_SELLERS', ''))))),
         'pins' => array_values(array_filter(array_map('trim', explode(',', (string) env('MARKETPLACE_COD_PINS', ''))))),
         'minimum' => env('MARKETPLACE_COD_MIN_MINOR'),

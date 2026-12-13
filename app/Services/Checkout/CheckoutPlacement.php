@@ -32,9 +32,7 @@ class CheckoutPlacement
         $offers = SellerOffer::with(['inventory', 'variant.product', 'sellerAccount'])
             ->whereKey(array_keys($quoted))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
-        if ($method === 'online') {
-            $this->verifyPricing($locked, $offers);
-        }
+        $this->verifyPricing($locked, $offers);
         $status = $method === 'online' ? 'pending_payment' : 'confirmed';
         if ($method === 'cod') {
             abort_unless($this->cod->eligible($locked), 422, 'Cash on delivery is unavailable for this checkout.');

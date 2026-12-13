@@ -3,9 +3,9 @@
 namespace Tests\Feature\Api\V1\Auth;
 
 use App\Models\User;
-use Tests\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
+use Tests\RefreshDatabase;
 use Tests\TestCase;
 
 class EmailVerificationTest extends TestCase

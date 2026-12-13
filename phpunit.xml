@@ -27,6 +27,13 @@
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <env name="MARKETPLACE_COD_ENABLED" value="false"/>
+        <env name="MARKETPLACE_PRICED_CHECKOUT_PLACEMENT_ENABLED" value="false"/>
+        <env name="MARKETPLACE_COD_SELLERS" value="(empty)"/>
+        <env name="MARKETPLACE_COD_PINS" value="(empty)"/>
+        <env name="MARKETPLACE_COD_MIN_MINOR" value="(null)"/>
+        <env name="MARKETPLACE_COD_MAX_MINOR" value="(null)"/>
+        <env name="MARKETPLACE_COD_MULTI_SELLER" value="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

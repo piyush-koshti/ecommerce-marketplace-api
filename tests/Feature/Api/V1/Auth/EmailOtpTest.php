@@ -5,9 +5,9 @@ namespace Tests\Feature\Api\V1\Auth;
 use App\Models\EmailOtp;
 use App\Models\User;
 use App\Notifications\EmailOtpNotification;
-use Tests\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Tests\RefreshDatabase;
 use Tests\TestCase;
 
 class EmailOtpTest extends TestCase

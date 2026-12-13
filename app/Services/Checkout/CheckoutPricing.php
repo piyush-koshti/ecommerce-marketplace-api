@@ -61,7 +61,8 @@ class CheckoutPricing
             $base = array_sum($eligible);
             $this->require($base > 0 && $base >= self::minor((string) ($coupon->settings['minimum'] ?? '0')), 'coupon_code', 'The cart does not qualify for this coupon.');
             $value = self::minor((string) $coupon->settings['value']);
-            $discount = min($base, $coupon->settings['kind'] === 'fixed' ? $value : $this->divide($base * $value, 10000));
+            $cap = $coupon->settings['maximum_discount'] ?? null;
+            $discount = min($base, $cap === null ? $base : self::minor((string) $cap), $coupon->settings['kind'] === 'fixed' ? $value : $this->divide($base * $value, 10000));
         }
 
         $components = self::TAX_COMPONENTS;
@@ -95,6 +96,7 @@ class CheckoutPricing
                 }
             }
             $details[] = [
+                'seller_account_id' => $seller,
                 'offer_id' => $offer->id,
                 'quantity' => $line['quantity'],
                 'gross' => self::decimal($line['gross']),

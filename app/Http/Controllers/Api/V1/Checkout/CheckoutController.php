@@ -91,7 +91,7 @@ class CheckoutController extends Controller
     private function quoteResponse(CheckoutSession $checkout, int $status = 200): JsonResponse
     {
         $methods = [];
-        if (($checkout->pricing_snapshot['rules_pending'] ?? null) === []) {
+        if (($checkout->pricing_snapshot['rules_pending'] ?? null) === [] && $checkout->grand_total > 0) {
             if (app(CashOnDelivery::class)->eligible($checkout)) {
                 $methods[] = 'cod';
             }

@@ -3,8 +3,8 @@
 namespace Tests\Feature\Api\V1;
 
 use App\Models\User;
-use Tests\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Tests\RefreshDatabase;
 use Tests\TestCase;
 
 class CustomerProfileAddressTest extends TestCase

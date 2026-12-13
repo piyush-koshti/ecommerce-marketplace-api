@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Address;
+use App\Models\User;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class AddressController extends Controller
         $validated = $this->validatedData($request);
 
         $address = DB::transaction(function () use ($request, $validated): Address {
-            \App\Models\User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             if ($validated['is_default_billing'] ?? false) {
                 $request->user()->addresses()->update(['is_default_billing' => false]);
             }
@@ -49,7 +50,7 @@ class AddressController extends Controller
         $validated = $this->validatedData($request);
 
         DB::transaction(function () use ($request, $record, $validated): void {
-            \App\Models\User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
             if ($validated['is_default_billing'] ?? false) {
                 $request->user()->addresses()->update(['is_default_billing' => false]);
             }

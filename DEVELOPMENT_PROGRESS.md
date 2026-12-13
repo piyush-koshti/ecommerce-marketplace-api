@@ -37,3 +37,19 @@ Added a responsive receipt dialog to the existing confirmation flow for verified
 The latest manual checkout supersedes the open browser review above. For ORD-Y7V3QAYH5K0P, the read-only Razorpay Test Mode lookup confirmed INR 4,747.64 captured. Local records showed one paid order, one captured transaction, cart conversion and one stock deduction from 21 to 19.
 
 The receipt now locks background scrolling while open and returns focus without scrolling on close. Isolated Chrome checks passed at 320, 375, 390, 414, 768 and 1440 CSS pixels, including long receipts, dismissal, refresh and Continue Shopping to /products. Added a second successful reconciliation to the existing retry regression. On in-memory SQLite, 18 focused tests passed with 239 assertions and 102 full-suite tests passed with 569 assertions. Pint, production build and git diff --check passed. Physical devices, other browser engines and actual webhook delivery remain unverified. See PHASE_8_5_RAZORPAY_REPORT.md for scope.
+
+## 2026-12-13 Phase 8.6 checkout validation
+
+Phase 8.5 was already committed as 78233cb with a tracked Composer backup. The SQLite baseline passed 102 tests with 569 assertions. Phase 8.6 added synthetic checkout rules, COD revalidation and receipts, coupon caps and seller shipping detail. Final SQLite results were 105 tests and 640 assertions. No further provider payment was initiated. See [Phase 8.6 evidence and remaining checks](PHASE_8_6_CHECKOUT_REPORT.md).
+
+## 2026-12-13 Phase 8.6 local manual checkout setup
+
+Enabled priced placement and COD locally and added three synthetic coupon rules. Guest and registered quote checks passed on local MySQL with rollback. PHPUnit now isolates checkout settings from the local demo. The focused SQLite run passed 21 tests with 310 assertions. See [manual checkout data](PHASE_8_6_CHECKOUT_REPORT.md#local-manual-checkout-setup). Browser order placement remains a manual step.
+
+## 2026-12-13 Phase 8.6 final verification
+
+Manual guest and registered COD placements supersede the setup note. Both passed 12/12 local backend checks including seller splits, snapshots, coupon redemption, cart conversion and four single-unit stock deductions. DEMO10 and SELLER2DEMO10 reconciled to INR 1690.14 and 1800.04 in Gujarat. Read-only Mumbai pricing gave 1737.34 and 1847.24 with 114.14 IGST. PHP 8.5.12 in-memory SQLite passed 105 tests with 640 assertions and zero failures. Build, JS, changed-file Pint, Composer checks, routes, credential scan and diff checks passed. Historical Composer copies were removed and remain recoverable at 78233cb.
+
+**Local development and verification complete. Phase 9 can begin.** The user confirmed Mumbai 400001 in the browser. No coupon and removal both gave INR 1917.92, DEMO10 gave 1737.34, DEMO100 gave 1811.57 and SELLER2DEMO10 gave 1847.24. Shipping was 45 + 50 = 95 with IGST only. Gujarat shipping was 25 + 30 = 55. Each manual COD coupon was redeemed once. Mocked Chrome verified the confirmation modal and cart refresh. Local records confirmed cart conversion and clearance.
+
+Repository-wide Pint passed after 21 formatting-only changes. Normalized PHP syntax trees matched. The final regression matched the 640-assertion baseline. Prior Phase 8.5 Test Mode evidence is separate from mocked regression. Actual staging webhook delivery and production commercial configuration remain open. Historical order_items.tax_snapshot is null on both orders. Preserve parent pricing snapshots, never reprice historical orders from current tax rules and implement immutable invoice snapshots in Phase 9. See [verification and complete file inventory](PHASE_8_6_CHECKOUT_REPORT.md#phase-86-working-tree-at-sign-off).

@@ -51,7 +51,8 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         const dialog = document.querySelector('[data-order-success]');
         if (!dialog?.showModal) return;
         const date = new Date(order.placed_at).toLocaleDateString('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' });
-        const methods = { upi: 'UPI', emi: 'EMI', netbanking: 'Netbanking', paylater: 'Pay later' };
+        $('[data-receipt-payment]', dialog).textContent = order.payment_method === 'cod' ? 'Payment due on delivery' : 'Payment successful';
+        const methods = { cod: 'Cash on delivery', upi: 'UPI', emi: 'EMI', netbanking: 'Netbanking', paylater: 'Pay later' };
         $('[data-receipt-details]', dialog).innerHTML = [
             ['Order number', order.order_number], ['Order date', date],
             ['Payment method', methods[order.payment_method] || order.payment_method],
@@ -192,21 +193,26 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         const canPlace = quote.payment_methods.includes('cod');
         const canPay = quote.payment_methods.includes('online');
         const sellers = new Map();
+        const sellerByOffer = new Map(snapshot.lines.map(line => [Number(line.offer_id), line.seller_account_id]));
         for (const item of quote.items) {
-            if (!sellers.has(item.seller_name)) sellers.set(item.seller_name, []);
-            sellers.get(item.seller_name).push(item);
+            const sellerId = sellerByOffer.get(Number(item.seller_offer_id));
+            if (!sellers.has(sellerId)) sellers.set(sellerId, []);
+            sellers.get(sellerId).push(item);
         }
         const formatAddress = address => [address.recipient_name, address.address_line_1, address.address_line_2, address.city, address.state, address.postal_code].filter(Boolean).map(esc).join(', ');
         result.innerHTML = [
             '<h2>Order review</h2>',
             '<p><strong>Shipping</strong> · ' + formatAddress(snapshot.shipping_address) + '</p>',
             '<p><strong>Billing</strong> · ' + formatAddress(snapshot.billing_address) + '</p>',
-            ...Array.from(sellers, ([seller, items]) => '<section><h3>' + esc(seller) + '</h3>' +
+            ...Array.from(sellers, ([seller, items]) => '<section><h3>' + esc(items[0].seller_name) + '</h3>' +
+                '<p>Shipping &middot; ' + money(snapshot.deliveries[seller].charge) + '</p>' +
                 items.map(item => '<p>' + esc(item.product_name) + ' · ' + Number(item.quantity) + ' × ' + money(item.unit_price) + ' · ' + money(item.line_total) + '</p>').join('') + '</section>'),
+            snapshot.coupon ? '<p role="status" class="font-semibold text-emerald-800">Coupon ' + esc(snapshot.coupon.code) + ' applied. You save ' + money(quote.discount_total) + '.</p>' : '',
             '<dl><dt>Merchandise</dt><dd>' + money(quote.subtotal) + '</dd>',
             '<dt>Shipping</dt><dd>' + money(quote.shipping_total) + '</dd>',
             '<dt>Discount</dt><dd>' + money(quote.discount_total) + '</dd>',
-            '<dt>Total GST</dt><dd>' + money(quote.tax_total) + '</dd>',
+            '<dt>GST added to price</dt><dd>' + money(snapshot.exclusive_tax_total) + '</dd>',
+            '<dt>Total GST (including embedded GST)</dt><dd>' + money(quote.tax_total) + '</dd>',
             ...Object.entries(snapshot.gst).filter(([, value]) => Number(value)).map(([type, value]) => '<dt>' + esc(type.toUpperCase()) + '</dt><dd>' + money(value) + '</dd>'),
             '<dt>' + (pending.length ? 'Estimated total' : 'Total') + '</dt><dd><strong>' + money(quote.grand_total) + '</strong></dd></dl>',
             ...(pending.length ? ['<p>Configuration pending for ' + pending.join(' and ') + '.</p>'] : []),
@@ -214,7 +220,9 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             canPay ? '<button type="button" class="button button-primary" data-pay-now>Pay Now with Razorpay · Test Mode</button>' : '',
             canPay ? '<p>UPI, cards, net banking and supported wallets</p>' : '',
             canPlace ? '<button type="button" class="button button-primary" data-place-order>Place cash on delivery order</button>' : '',
-            !canPay && !canPlace ? '<p>Order placement is currently unavailable.</p>' : '',
+            !pending.length && !canPay && !canPlace ? (Number(quote.grand_total) === 0
+                ? '<p>This checkout requires a positive total. Remove the coupon or change your cart.</p>'
+                : '<p>No payment method is available for this order.</p>') : '',
             '<p data-placement-message role="status"></p>',
         ].join('');
         function scheduleExpiry() {
@@ -265,7 +273,8 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
                     });
                     window.clearTimeout(expires);
                     form.hidden = true;
-                    result.textContent = 'Order ' + order.order_number + ' confirmed.';
+                    result.textContent = 'Order ' + order.order_number + ' confirmed. Pay ' + money(order.grand_total) + ' on delivery.';
+                    showReceipt({ ...order, items: quote.items }, result);
                     refreshCartCount();
                 } catch (error) {
                     message.textContent = errorMessage(error);
@@ -323,9 +332,15 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             result.textContent = '';
             syncAddresses();
         });
+        $('[data-remove-coupon]', form).addEventListener('click', () => {
+            form.elements.coupon_code.value = '';
+            form.elements.coupon_code.dispatchEvent(new Event('input', { bubbles: true }));
+            if (!submit.disabled && form.checkValidity()) form.requestSubmit();
+        });
         form.addEventListener('submit', async event => {
             event.preventDefault();
-            const data = { coupon_code: form.elements.coupon_code.value || null };
+            if (submit.disabled) return;
+            const data = { coupon_code: form.elements.coupon_code.value.trim() || null };
             const inline = fieldset => ({
                 country_code: 'IN',
                 ...Object.fromEntries(Array.from(fieldset.elements, input => [input.name, input.value])),
@@ -378,6 +393,7 @@ const ruleFields = {
         ['active', 'Active', 'checkbox'],
         ['kind', 'Discount type', ['fixed', 'percentage']],
         ['value', 'Value in INR or percent', 'number'],
+        ['maximum_discount', 'Maximum discount in INR', 'number', 'optional'],
         ['minimum', 'Minimum eligible subtotal in INR', 'number', 'optional'],
         ['starts_at', 'Starts at (local time)', 'datetime-local'],
         ['ends_at', 'Ends at (local time)', 'datetime-local'],

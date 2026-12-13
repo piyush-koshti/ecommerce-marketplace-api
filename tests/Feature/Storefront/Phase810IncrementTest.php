@@ -1,14 +1,19 @@
 <?php
+
 namespace Tests\Feature\Storefront;
+
 use Tests\RefreshDatabase;
 use Tests\TestCase;
+
 class Phase810IncrementTest extends TestCase
 {
     use RefreshDatabase;
+
     public function test_checkout_review_shell_renders(): void
     {
         $this->get('/checkout')->assertOk()->assertSee('data-checkout', false);
     }
+
     public function test_order_pages_render_without_exposing_order_data(): void
     {
         $this->get('/account/orders')->assertOk()->assertSee('data-orders', false);

@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\SellerAccount;
 use App\Models\SellerOffer;
 use App\Models\User;
+use Database\Seeders\DemoCheckoutSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -501,6 +502,94 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertDatabaseCount('seller_orders', 2);
         $this->assertDatabaseCount('payment_intents', 0);
         Http::assertNothingSent();
+    }
+
+    public function test_demo_rules_and_capped_discount_support_registered_multi_seller_cod(): void
+    {
+        Http::preventStrayRequests();
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true]);
+        config(['razorpay.enabled' => false]);
+        $buyer = $this->authHeaders(User::factory()->create());
+        $admin = $this->adminHeaders();
+        foreach ([1, 2] as $number) {
+            [, $seller, $product, $offer] = $this->purchasableOffer();
+            $seller->update(['slug' => "demo-qa-seller-$number"]);
+            $product->update(['slug' => "demo-qa-product-$number"]);
+            $offer->update(['seller_sku' => "DEMO-QA-$number-1"]);
+            $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 3 - $number], $buyer)->assertCreated();
+        }
+        $this->seed(DemoCheckoutSeeder::class);
+        $this->seed(DemoCheckoutSeeder::class);
+        $this->assertDatabaseCount('checkout_rules', 14);
+        $path = '/api/v1/admin/checkout-rules/coupon/CAP';
+        $coupon = $this->coupon(['kind' => 'percentage', 'value' => '20', 'minimum' => '376.50', 'registered_only' => true, 'customer_limit' => 1]);
+        $this->putJson($path, $coupon + ['maximum_discount' => '0'], $admin)->assertUnprocessable();
+        $this->putJson($path, $coupon + ['maximum_discount' => '30'], $admin)->assertOk();
+        $input = ['shipping' => $this->address(), 'coupon_code' => 'cap'];
+        $this->postJson('/api/v1/checkout/quote', $this->quoteInput(['coupon_code' => 'CAP']), $this->guestCart($offer))->assertUnprocessable();
+        $this->postJson('/api/v1/checkout/quote', ['shipping' => $this->address(['state' => '27', 'postal_code' => '400001']), 'coupon_code' => 'cap'], $buyer)->assertCreated()
+            ->assertJsonPath('data.pricing_snapshot.gst.igst', '62.64')->assertJsonPath('data.pricing_snapshot.gst.cgst', '0.00');
+        $this->postJson('/api/v1/checkout/quote', ['shipping' => $this->address(['postal_code' => '380002'])], $buyer)->assertCreated()
+            ->assertJsonPath('data.pricing_snapshot.rules_pending', ['shipping'])->assertJsonPath('data.payment_methods', []);
+        $quote = $this->postJson('/api/v1/checkout/quote', $input, $buyer)->assertCreated()
+            ->assertJsonPath('data.pricing_snapshot.lines.0.discount', '20.00')
+            ->assertJsonPath('data.pricing_snapshot.lines.1.discount', '10.00')
+            ->assertJsonPath('data.pricing_snapshot.shipping_total', '55.00')
+            ->assertJsonPath('data.pricing_snapshot.tax_total', '55.44')
+            ->assertJsonPath('data.pricing_snapshot.grand_total', '432.19')
+            ->assertJsonPath('data.payment_methods', ['cod']);
+        $place = '/api/v1/checkout/'.$quote->json('data.public_id').'/place';
+        $payment = ['payment_method' => 'cod'];
+        config(['marketplace.cod.excluded_offers' => [$offer->id]]);
+        $this->postJson('/api/v1/checkout/quote', $input, $buyer)->assertCreated()->assertJsonPath('data.payment_methods', []);
+        $this->postJson($place, $payment, $buyer)->assertUnprocessable();
+        config(['marketplace.cod.excluded_offers' => []]);
+        $this->postJson($place, $payment, $buyer)->assertCreated()->assertJsonPath('data.payment_status', 'pending')->assertJsonCount(2, 'data.seller_orders');
+        $this->postJson($place, $payment, $buyer)->assertConflict();
+        $this->assertDatabaseCount('coupon_redemptions', 1);
+        $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 3], $buyer)->assertCreated();
+        $this->postJson('/api/v1/checkout/quote', $input, $buyer)->assertUnprocessable()->assertJsonPath('error.fields.coupon_code.0', 'You have reached the usage limit for this coupon.');
+        $this->assertDatabaseCount('order_items', 2);
+        $this->assertDatabaseHas('inventory_items', ['quantity_on_hand' => 18, 'quantity_reserved' => 0]);
+        $this->assertDatabaseHas('inventory_items', ['quantity_on_hand' => 19, 'quantity_reserved' => 0]);
+        $this->assertDatabaseCount('payment_intents', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_coupon_window_minimum_and_fixed_discount_floor(): void
+    {
+        [, , , $offer] = $this->purchasableOffer();
+        $headers = $this->guestCart($offer);
+        $admin = $this->adminHeaders();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.cod_enabled' => true, 'marketplace.priced_checkout_placement_enabled' => true]);
+        $path = '/api/v1/admin/checkout-rules/coupon/BOUNDARY';
+        $input = $this->quoteInput(['coupon_code' => 'BOUNDARY']);
+        $endpoint = '/api/v1/checkout/quote';
+        $this->postJson($endpoint, $input, $headers)->assertUnprocessable();
+        foreach ([['starts_at' => now()->addMinutes(5)->toIso8601String()], ['minimum' => '125.51'], ['active' => false]] as $changes) {
+            $this->putJson($path, $this->coupon($changes), $admin)->assertOk();
+            $this->postJson($endpoint, $input, $headers)->assertUnprocessable()->assertJsonStructure(['error' => ['fields' => ['coupon_code']]]);
+        }
+        $this->putJson($path, $this->coupon(['value' => '200', 'minimum' => '125.50']), $admin)->assertOk();
+        $this->postJson($endpoint, $input, $headers)->assertCreated()->assertJsonPath('data.pricing_snapshot.discount_total', '125.50')
+            ->assertJsonPath('data.pricing_snapshot.grand_total', '0.00')->assertJsonPath('data.payment_methods', []);
+        $this->postJson($endpoint, $this->quoteInput(), $headers)->assertCreated()->assertJsonPath('data.pricing_snapshot.discount_total', '0.00');
+    }
+
+    public function test_cod_rechecks_shipping_and_rejects_stale_cart(): void
+    {
+        [, , , $offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.cod_enabled' => true, 'marketplace.priced_checkout_placement_enabled' => true]);
+        $headers = $this->guestCart($offer);
+        $id = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $headers)->assertCreated()->json('data.public_id');
+        $path = "/api/v1/checkout/$id/place";
+        $this->putJson('/api/v1/admin/checkout-rules/shipping/380001', ['serviceable' => false, 'charge' => '0'], $this->adminHeaders())->assertOk();
+        $this->postJson($path, ['payment_method' => 'cod'], $headers)->assertUnprocessable();
+        $this->guestCart($offer, $headers);
+        $this->postJson($path, ['payment_method' => 'cod'], $headers)->assertConflict();
+        $this->assertDatabaseCount('orders', 0);
     }
 
     private function sendRazorpayEvent(string $id, string $event, array $payment)

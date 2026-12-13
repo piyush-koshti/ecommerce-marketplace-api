@@ -49,7 +49,7 @@ class HomeController extends Controller
 
         return view('storefront.home', [
             'categories' => $categories,
-            'categoryCollections' => ($search === '' && !$categoryId) ? $categories->take(4)->map(fn ($category) => ['category' => $category, 'products' => $this->availableProductsQuery('', null)->whereHas('category', fn ($q) => $q->where('id', $category->id)->orWhere('parent_id', $category->id))->latest('approved_at')->limit(4)->get()]) : collect(),
+            'categoryCollections' => ($search === '' && ! $categoryId) ? $categories->take(4)->map(fn ($category) => ['category' => $category, 'products' => $this->availableProductsQuery('', null)->whereHas('category', fn ($q) => $q->where('id', $category->id)->orWhere('parent_id', $category->id))->latest('approved_at')->limit(4)->get()]) : collect(),
             'brands' => $brands,
             'products' => $products,
             'featuredProducts' => $products,

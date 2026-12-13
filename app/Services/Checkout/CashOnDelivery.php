@@ -16,7 +16,11 @@ class CashOnDelivery
         $policy = config('marketplace.cod');
         $amount = CheckoutPricing::minor($checkout->grand_total);
         $pin = $checkout->pricing_snapshot['shipping_address']['postal_code'] ?? '';
-        $sellers = SellerOffer::whereKey($checkout->items->pluck('seller_offer_id')->all())->distinct()->pluck('seller_account_id')->all();
+        $offers = $checkout->items->pluck('seller_offer_id')->all();
+        if (array_intersect($offers, $policy['excluded_offers'] ?? [])) {
+            return false;
+        }
+        $sellers = SellerOffer::whereKey($offers)->distinct()->pluck('seller_account_id')->all();
 
         return $sellers !== []
             && (count($sellers) === 1 || $policy['multi_seller'])

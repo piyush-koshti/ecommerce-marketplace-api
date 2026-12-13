@@ -14,7 +14,8 @@
             <label data-saved-billing hidden>Saved billing address <select name="billing_address_id"></select></label>
             <fieldset data-address="billing" hidden disabled></fieldset>
             <label>Coupon code <input name="coupon_code" maxlength="40" pattern="[A-Za-z0-9_\-]+"></label>
-            <button class="button button-primary">Review order</button>
+            <button class="button button-primary">Review order and apply coupon</button>
+            <button type="button" class="button button-secondary" data-remove-coupon>Remove coupon</button>
         </form>
         <div class="checkout-review" data-quote-result aria-live="polite"><p>Loading checkout…</p></div>
         <template data-checkout-address>
@@ -41,7 +42,7 @@
             <button type="submit" aria-label="Close confirmation" class="absolute top-2 right-2 size-11 rounded-full text-2xl hover:bg-emerald-100">&times;</button>
             <svg aria-hidden="true" viewBox="0 0 24 24" class="mx-auto mb-3 size-12 rounded-full bg-emerald-700 p-2 text-white" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6"/></svg>
             <h2 id="receipt-title" tabindex="-1" autofocus class="text-xl font-bold sm:text-2xl">Thank you for your order!</h2>
-            <p class="mt-1 text-sm text-emerald-900">Payment successful</p>
+            <p class="mt-1 text-sm text-emerald-900" data-receipt-payment>Payment successful</p>
         </header>
         <div class="space-y-5 p-5 text-sm sm:p-7">
             <dl data-receipt-details class="grid grid-cols-2 gap-3 wrap-anywhere"></dl>
