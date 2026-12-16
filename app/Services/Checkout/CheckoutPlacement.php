@@ -8,6 +8,8 @@ use App\Models\Order;
 use App\Models\SellerOffer;
 use App\Models\SellerOrder;
 use App\Services\Inventory\StockReservationService;
+use App\Services\OrderNotices;
+use App\Services\SellerFinance;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -49,6 +51,7 @@ class CheckoutPlacement
         ]);
         $this->pricing->redeem($snapshot, $order->id, $userId, $snapshot['email']);
         $groups = [];
+        $taxLines = collect($snapshot['lines'])->keyBy('offer_id');
         foreach ($locked->items->sortBy('seller_offer_id') as $item) {
             $offer = $offers->get($item->seller_offer_id);
             abort_unless(
@@ -77,13 +80,18 @@ class CheckoutPlacement
                 $this->reservations->commit($reservation, $userId);
             }
             $groups[$key]->items()->create([
+                'tax_snapshot' => $taxLines->get($offer->id),
                 'seller_offer_id' => $offer->id, 'product_variant_id' => $offer->product_variant_id,
                 'product_name' => $item->product_name, 'variant_name' => $item->variant_name,
                 'seller_name' => $item->seller_name, 'seller_sku' => $item->seller_sku,
                 'quantity' => $item->quantity, 'unit_price' => $item->unit_price, 'line_total' => $item->line_total,
             ]);
         }
+        app(SellerFinance::class)->snapshot($order);
         $order->histories()->create(['actor_id' => $userId, 'from_status' => null, 'to_status' => $status, 'source' => 'customer', 'reason' => $method === 'cod' ? 'Order placed with COD acceptance.' : 'Razorpay payment initiated.']);
+        if ($method === 'cod') {
+            app(OrderNotices::class)->confirmed($order);
+        }
         $locked->update(['status' => 'ordered']);
         Cart::whereKey($locked->cart_id)->update(['status' => 'converted']);
 

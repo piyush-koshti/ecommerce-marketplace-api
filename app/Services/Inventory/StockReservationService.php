@@ -30,6 +30,7 @@ class StockReservationService
 
             $locked->increment('quantity_reserved', $quantity);
             $locked->increment('lock_version');
+            $locked->notifyThresholdCrossing($available, $locked->low_stock_threshold);
 
             return $reservation;
         }, 3);

@@ -7,7 +7,6 @@ use App\Models\InventoryItem;
 use App\Models\SellerAccount;
 use App\Models\SellerOffer;
 use App\Models\User;
-use App\Notifications\LowStockNotification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -39,7 +38,7 @@ class ImportSellerInventory implements ShouldQueue
             || ! $seller
             || $seller->status !== 'approved'
             || ! $seller->users()->whereKey($actor->id)->wherePivot('status', 'active')->exists()
-            || ! $actor->hasPermissionTo('inventory.manage')
+            || ! $actor->canForSeller($seller->id, 'inventory.manage')
         ) {
             $this->failOperation($operation, ['The requesting user is no longer authorized to import inventory for this seller.']);
 
@@ -135,10 +134,9 @@ class ImportSellerInventory implements ShouldQueue
         }
 
         $updatedRows = 0;
-        $lowStockEvents = [];
 
         try {
-            DB::transaction(function () use ($operation, $rows, &$updatedRows, &$lowStockEvents): void {
+            DB::transaction(function () use ($operation, $rows, &$updatedRows): void {
                 foreach ($rows as $row) {
                     $offer = SellerOffer::query()
                         ->where('seller_account_id', $operation->seller_account_id)
@@ -178,15 +176,7 @@ class ImportSellerInventory implements ShouldQueue
 
                     $updatedRows++;
 
-                    $afterAvailable = max(0, $after - (int) $inventory->quantity_reserved - (int) $inventory->quantity_damaged);
-                    if ($beforeAvailable > $inventory->low_stock_threshold && $afterAvailable <= $inventory->low_stock_threshold) {
-                        $lowStockEvents[] = [
-                            'inventory_item_id' => $inventory->id,
-                            'seller_sku' => $offer->seller_sku,
-                            'available_quantity' => $afterAvailable,
-                            'threshold' => (int) $inventory->low_stock_threshold,
-                        ];
-                    }
+                    $inventory->notifyThresholdCrossing($beforeAvailable, $inventory->low_stock_threshold);
 
                     $inventory->movements()->create([
                         'actor_id' => $operation->user_id,
@@ -198,22 +188,6 @@ class ImportSellerInventory implements ShouldQueue
                         'quantity_before' => $before,
                         'quantity_after' => $after,
                     ]);
-                }
-
-                if ($lowStockEvents !== []) {
-                    $seller = SellerAccount::query()->find($operation->seller_account_id);
-                    $members = $seller?->users()->wherePivot('status', 'active')->get() ?? collect();
-
-                    foreach ($lowStockEvents as $event) {
-                        foreach ($members as $member) {
-                            $member->notify(new LowStockNotification(
-                                $event['inventory_item_id'],
-                                $event['seller_sku'],
-                                $event['available_quantity'],
-                                $event['threshold'],
-                            ));
-                        }
-                    }
                 }
 
                 $operation->update([

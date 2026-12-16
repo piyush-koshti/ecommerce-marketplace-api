@@ -1,5 +1,23 @@
 # Development progress
 
+## Current checkpoint for 17 December 2026
+
+42 criteria passed locally, three require external verification, and none are blocked or incomplete. Criterion 10.7 is complete on the working project. The [consolidated report](PHASE_9_TO_12_FINAL_REPORT.md) includes the [acceptance register](PHASE_9_TO_12_ACCEPTANCE_CHECKLIST.md), exact package versions and the recovery record.
+
+The previous audit reported 28 advisories across seven transitive packages. Approval covered the previously tested updates. Only those seven package entries changed in composer.lock. The root manifest, development dependencies and all other package entries were preserved. There were no package additions, removals or major upgrades. Installed source references matched the tested candidate. The final project lock SHA-256 is 522A678D20EB1FD670194625007F803C3EE0BC59F1E5C544FFBDD6E2DDD6F8A1.
+
+Composer validation, package discovery, platform requirements, installed audit and locked audit passed on PHP 8.5.12. Both audits reported zero advisories. The project regression passed 124 tests and 1,234 assertions on in-memory SQLite with no failures. Repository-wide Pint left all 246 inspected PHP files unchanged. JavaScript syntax, the production Vite build, npm audit and Git whitespace checks passed. The optional fontaine warning remains.
+
+Chromium used the real local application and the populated QA database. Seller sign-in, owner PDF download, tab switching, logout and revoked-token rejection passed. Guest OTP tracking, signed-link isolation in a second session and responsive layouts passed at 390, 768 and 1440 pixels. The guest email was intercepted. No external message receipt is claimed.
+
+Remaining external checks are 9.3 Razorpay test merchant verification, 9.4 GST review and historical evidence, and 9.9 external messaging receipts. Production release is pending. Use approved staging for the operational rehearsal. The original MySQL 8.4.13 instance on 3309 was inspected read-only. QA used port 13319 and the local browser server used 8924. Both temporary servers were shut down. This local Git checkpoint on `development` builds on `fcbe75e`. No push, deployment, real financial transaction or Phase 13 work occurred.
+
+## Historical development log
+
+## 2026-12-13 · Phase 9 in progress
+
+Customer order filters, snapshot display and guest tracking implemented. SQLite regression passed 105 tests with 665 assertions. Resume from [the consolidated checklist and evidence](PHASE_9_TO_12_FINAL_REPORT.md). Phase 9 is incomplete and Phases 10–12 remain open. Historical entries below retain their original scope.
+
 ## Phase 8.1–8.4
 
 - **8.1 Checkout** — Added guest and registered quotes, saved or inline addresses, separate billing, expiration, scoped quote lookup, and immutable address and price snapshots. The placement transaction serializes checkout and cart conversion with inventory commitment.
@@ -53,3 +71,40 @@ Manual guest and registered COD placements supersede the setup note. Both passed
 **Local development and verification complete. Phase 9 can begin.** The user confirmed Mumbai 400001 in the browser. No coupon and removal both gave INR 1917.92, DEMO10 gave 1737.34, DEMO100 gave 1811.57 and SELLER2DEMO10 gave 1847.24. Shipping was 45 + 50 = 95 with IGST only. Gujarat shipping was 25 + 30 = 55. Each manual COD coupon was redeemed once. Mocked Chrome verified the confirmation modal and cart refresh. Local records confirmed cart conversion and clearance.
 
 Repository-wide Pint passed after 21 formatting-only changes. Normalized PHP syntax trees matched. The final regression matched the 640-assertion baseline. Prior Phase 8.5 Test Mode evidence is separate from mocked regression. Actual staging webhook delivery and production commercial configuration remain open. Historical order_items.tax_snapshot is null on both orders. Preserve parent pricing snapshots, never reprice historical orders from current tax rules and implement immutable invoice snapshots in Phase 9. See [verification and complete file inventory](PHASE_8_6_CHECKOUT_REPORT.md#phase-86-working-tree-at-sign-off).
+
+
+## 2026-12-15 local checkpoint
+
+Phase 9 remains in progress. SQLite passed 105 tests and 699 assertions. See PHASE_9_TO_12_FINAL_REPORT.md and PHASE_9_TO_12_ACCEPTANCE_CHECKLIST.md. Resume at 9.1 with collection and payment reconciliation before enabling live cancellation.
+
+
+## 2026-12-15 desktop verification
+
+Desktop checkpoint on development. 108 tests and 808 assertions passed. Isolated MySQL and Playwright details are in Phase 10. See the acceptance register for remaining work. Production readiness is unverified.
+
+
+## 2026-12-15 desktop pause
+
+7 locally verified, 9 implemented with verification outstanding, 29 partial. No release sign-off. The interrupted terminal command finished with exit 0. PHPUnit on SQLite memory passed **112 tests, 954 assertions, zero failures**. Seller JS syntax and Vite build passed. Dirty Pint applied fixes. Git diff whitespace check passed with line-ending warnings. No regression run was started for this pause.
+
+Resume at **12.1** in `resources/js/seller-portal.js`, function `catalogue()`. The last edit connected catalogue, offers, bulk and reports. The build and suite finished, but the browser run for these screens never started. First use an isolated seller session at /seller#catalogue, create and edit a draft with variants, verify persistence and the shared catalogue lookup response against CatalogController. Then test media, offer controls, bulk preview and reports. Revisit earlier open criteria starting at 9.2.
+
+Read the final report's desktop pause section for database names, tools, failures and browser scope. No live financial operations. Resume prompt follows.
+
+Resume on development from the 2026-12-15 desktop pause in PHASE_9_TO_12_FINAL_REPORT.md and the 45-row checklist. Preserve all uncommitted files and data. Start with 12.1 seller catalogue Chromium verification, then close all remaining Phase 9–12 gaps. Use isolated QA only. No live money, destructive commands, commit, push, deploy or Phase 13.
+
+## 2026-12-15 resumed development
+
+Catalogue checkpoint resumed. Initial focused regression 33 tests and 651 assertions. Subsequent order run 22 tests and 584 assertions. See phase reports for evidence. No financial provider calls.
+
+## 2026-12-15 integration checks
+
+Security, inventory, billing, reports, staff and storefront verification recorded in phase reports. Latest changes remain uncommitted.
+
+## 2026-12-15 populated QA and workflow checks
+
+Split dispatch test passed with 43 assertions. Invoice history and seller preferences passed 2 tests with 21 assertions. Dashboard query growth passed 29 assertions. Product approval and stale rejection passed 10 assertions. The populated migration digest matched.
+
+## 2026-12-16 invoice checkpoint
+
+Resumed on development at fcbe75e with 106 Git status entries. InvoiceController now requires verified seller email in addition to active owner membership, approved status and the selected seller order. The focused multi-seller regression passed 132 assertions. Portal document actions and expanded assertions are next for verification. The original Laragon database on 3309 was inspected read-only. All six historical item tax snapshots were NULL. Orders 1 and 2 failed pricing review. The other four items mapped on orders 3 and 4, which still need seller or tax identity review. No backfill. Disposable QA runs separately on 13319.

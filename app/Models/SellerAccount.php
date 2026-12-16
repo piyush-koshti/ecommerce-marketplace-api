@@ -34,7 +34,7 @@ class SellerAccount extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'seller_users')
-            ->withPivot(['membership_role', 'status', 'assigned_by'])
+            ->withPivot(['membership_role', 'status', 'assigned_by', 'permissions'])
             ->withTimestamps();
     }
 

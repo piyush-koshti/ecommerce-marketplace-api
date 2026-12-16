@@ -68,7 +68,7 @@ class RazorpayWebhooks
         return ['duplicate' => false];
     }
 
-    private function recordRefund(string $id, array $refund): void
+    public function recordRefund(string $id, array $refund): void
     {
         abort_unless(($refund['id'] ?? null) === $id && RazorpayPayments::providerId($refund['payment_id'] ?? null, 'pay'), 422, 'Invalid Razorpay refund.');
         DB::transaction(function () use ($id, $refund) {
@@ -81,6 +81,9 @@ class RazorpayWebhooks
                 && in_array($status, ['pending', 'processed', 'failed'], true), 422, 'Razorpay refund did not match the captured payment.');
 
             $transaction = $intent->transactions()->where('provider_transaction_id', $id)->first();
+            if ($transaction) {
+                abort_unless($transaction->transaction_type === 'refund' && CheckoutPricing::minor((string) $transaction->amount) === $amount, 409, 'Refund reference conflicts with the recorded amount.');
+            }
             if (in_array($transaction?->status, ['processed', 'failed'], true)) {
                 return;
             }

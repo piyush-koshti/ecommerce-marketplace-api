@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Http\Controllers\Api\V1\Seller\PortalController;
 use App\Http\Controllers\Controller;
 use App\Models\SellerAccount;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SellerReviewController extends Controller
 {
@@ -23,12 +25,10 @@ class SellerReviewController extends Controller
     {
         abort_unless($sellerAccount->status === 'pending_review', 409, 'Only pending sellers can be approved.');
 
-        $sellerAccount->update([
-            'status' => 'approved',
-            'reviewed_by' => $request->user()->id,
-            'reviewed_at' => now(),
-            'reviewer_note' => null,
-        ]);
+        $profile = DB::table('seller_profiles')->where('seller_account_id', $sellerAccount->id)->where('status', 'pending')->latest('id')->first();
+        abort_unless($profile, 409, 'A submitted business profile is required.');
+        $request->merge(['status' => 'approved']);
+        app(PortalController::class)->review($request, $profile->id);
 
         return ApiResponse::success($sellerAccount->fresh());
     }
@@ -41,6 +41,13 @@ class SellerReviewController extends Controller
 
         abort_unless($sellerAccount->status === 'pending_review', 409, 'Only pending sellers can be rejected.');
 
+        $profile = DB::table('seller_profiles')->where('seller_account_id', $sellerAccount->id)->where('status', 'pending')->latest('id')->first();
+        if ($profile) {
+            $request->merge(['status' => 'rejected', 'reason' => $validated['reviewer_note']]);
+            app(PortalController::class)->review($request, $profile->id);
+
+            return ApiResponse::success($sellerAccount->fresh());
+        }
         $sellerAccount->update([
             'status' => 'rejected',
             'reviewed_by' => $request->user()->id,

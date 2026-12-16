@@ -387,6 +387,7 @@ const ruleFields = {
     seller_gst: [
         ['gstin', 'GSTIN', 'text'],
         ['state_code', 'GST registration state code', 'text'],
+        ['address','Registered business address','text','optional'],
         ['legal_name', 'Registered legal name', 'text'],
     ],
     coupon: [
@@ -401,6 +402,7 @@ const ruleFields = {
         ['customer_limit', 'Usage limit per customer', 'number', 'optional'],
         ['registered_only', 'Registered customers only', 'checkbox'],
         ['reduces_taxable_value', 'Discount reduces taxable value', 'checkbox'],
+        ['category_ids', 'Eligible category IDs, separated by commas', 'text', 'optional'],
         ['offer_ids', 'Eligible offer IDs, separated by commas', 'text', 'optional'],
     ],
 };
@@ -537,7 +539,7 @@ export function loadCheckoutRules({ api, token }) {
                 const field = editor.elements[name];
                 if (kind === 'checkbox') input[name] = field.checked;
                 else if (kind === 'datetime-local') input[name] = new Date(field.value).toISOString().replace('Z', '+00:00').replace(/\.\d+/, '');
-                else if (name === 'offer_ids') input[name] = field.value.split(',').map(value => value.trim()).filter(Boolean);
+                else if (['offer_ids','category_ids'].includes(name)) input[name] = field.value.split(',').map(value => value.trim()).filter(Boolean);
                 else input[name] = field.value || null;
             }
             await api(endpoint + '/' + typeField.value + '/' + encodeURIComponent(codeField.value.trim()), { method: 'PUT', body: JSON.stringify(input) });

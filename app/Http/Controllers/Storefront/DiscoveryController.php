@@ -9,7 +9,9 @@ use App\Models\Product;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DiscoveryController extends Controller
 {
@@ -26,7 +28,26 @@ class DiscoveryController extends Controller
                     ->with(['sellerAccount', 'inventory'])])]);
     }
 
-    public function index(Request $request): View
+    public function sitemap(): StreamedResponse
+    {
+        return response()->stream(function (): void {
+            echo '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+            $emit = static function (string $url): void {
+                echo '<url><loc>'.htmlspecialchars($url, ENT_XML1, 'UTF-8').'</loc></url>';
+            };
+            $emit(route('storefront.home'));
+            $emit(route('storefront.catalog'));
+            foreach (Category::where('is_active', true)->select('id', 'slug')->lazyById() as $category) {
+                $emit(route('storefront.category', $category->slug));
+            }
+            foreach ($this->available()->withoutEagerLoads()->select('id', 'slug')->lazyById() as $product) {
+                $emit(route('storefront.product', $product->slug));
+            }
+            echo '</urlset>';
+        }, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+    }
+
+    public function index(Request $request, ?Category $category = null): View
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'], 'category_id' => ['nullable', 'integer', 'min:1'],
@@ -34,6 +55,10 @@ class DiscoveryController extends Controller
             'max_price' => ['nullable', 'numeric', 'gte:min_price'], 'sort' => ['nullable', 'in:latest,price_asc,price_desc,name_asc,name_desc'],
             'view' => ['nullable', 'in:grid,list'],
         ]);
+        if ($category) {
+            abort_unless($category->is_active, 404);
+            $filters['category_id'] = $category->id;
+        }
         $query = $this->available();
         if (! empty($filters['q'])) {
             $query->where(fn ($b) => $b->where('name', 'like', '%'.$filters['q'].'%')->orWhere('description', 'like', '%'.$filters['q'].'%'));
@@ -71,9 +96,12 @@ class DiscoveryController extends Controller
             $query->latest('approved_at');
         }
 
+        $category ??= isset($filters['category_id']) ? Category::where('is_active', true)->find($filters['category_id']) : null;
+
         return view('storefront.catalog.index', [
+            'category' => $category,
             'products' => $query->paginate(12)->withQueryString(),
-            'categories' => Category::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
+            'categories' => Category::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug']),
             'brands' => Brand::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'filters' => $filters, 'viewMode' => $filters['view'] ?? 'grid',
         ]);
@@ -84,7 +112,21 @@ class DiscoveryController extends Controller
         $product = $this->available()->where('slug', $slug)->firstOrFail();
         $related = $this->available()->where('category_id', $product->category_id)->where('id', '!=', $product->id)->limit(4)->get();
 
-        return view('storefront.catalog.show', compact('product', 'related'));
+        $published = DB::table('product_reviews')->where('product_id', $product->id)->where('status', 'approved');
+        $rating = (clone $published)->selectRaw('COUNT(*) as total, AVG(rating) as average')->first();
+        $reviews = $published->orderByDesc('id')->simplePaginate(10, ['body', 'rating', 'updated_at'], 'reviews');
+
+        $sellers = $product->variants->flatMap->offers->pluck('seller_account_id')->unique();
+        $latest = DB::table('seller_profiles')->where('status', 'approved')->whereIn('seller_account_id', $sellers)->selectRaw('MAX(id)')->groupBy('seller_account_id');
+        $stores = [];
+        foreach (DB::table('seller_profiles')->whereIn('id', $latest)->get() as $record) {
+            $details = json_decode(Crypt::decryptString($record->details), true, flags: JSON_THROW_ON_ERROR);
+            if (! empty($details['show_store'])) {
+                $stores[] = ['name' => $details['display_name'], 'description' => $details['store_description'] ?? '', 'logo' => ! empty($details['logo']) ? route('storefront.store.logo', [$record->seller_account_id, $record->id], false) : null];
+            }
+        }
+
+        return view('storefront.catalog.show', compact('product', 'related', 'rating', 'reviews', 'stores'));
     }
 
     public function auth(string $page): View

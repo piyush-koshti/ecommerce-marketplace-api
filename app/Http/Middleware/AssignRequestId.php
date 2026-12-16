@@ -19,6 +19,15 @@ class AssignRequestId
 
         $response->headers->set('X-Request-ID', $requestId);
 
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
+        if ($request->bearerToken() || $request->is('account', 'account/*', 'seller', 'seller/*', 'track*', 'api/v1/*')) {
+            $response->headers->set('Cache-Control', 'private, no-store');
+        }
+
         return $response;
     }
 }

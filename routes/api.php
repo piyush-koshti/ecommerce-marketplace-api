@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Admin\AttributeController;
+use App\Http\Controllers\Api\V1\Admin\AuditController;
 use App\Http\Controllers\Api\V1\Admin\BrandController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ProductModerationController;
@@ -19,29 +20,49 @@ use App\Http\Controllers\Api\V1\Customer\AccountSecurityController;
 use App\Http\Controllers\Api\V1\Customer\AddressController;
 use App\Http\Controllers\Api\V1\Customer\CustomerProfileController;
 use App\Http\Controllers\Api\V1\Customer\NotificationController;
+use App\Http\Controllers\Api\V1\Orders\InvoiceController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
+use App\Http\Controllers\Api\V1\Orders\ReturnController;
 use App\Http\Controllers\Api\V1\Payments\PaymentIntentController;
 use App\Http\Controllers\Api\V1\Payments\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\Payments\RazorpayWebhookController;
+use App\Http\Controllers\Api\V1\Seller\BulkController;
 use App\Http\Controllers\Api\V1\Seller\DataOperationController;
+use App\Http\Controllers\Api\V1\Seller\FinanceController;
 use App\Http\Controllers\Api\V1\Seller\InventoryController;
+use App\Http\Controllers\Api\V1\Seller\PortalController;
 use App\Http\Controllers\Api\V1\Seller\ProductMediaController;
+use App\Http\Controllers\Api\V1\Seller\ReportController;
 use App\Http\Controllers\Api\V1\Seller\SellerAccountController;
 use App\Http\Controllers\Api\V1\Seller\SellerOfferController;
 use App\Http\Controllers\Api\V1\Seller\SellerProductController;
 use App\Http\Controllers\Api\V1\Shopping\CartController;
+use App\Http\Controllers\Api\V1\Shopping\ReviewController;
 use App\Http\Controllers\Api\V1\Shopping\WishlistController;
 use App\Http\Middleware\OptionalCustomerAuthentication;
 use App\Support\Api\ApiResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')
     ->name('api.v1.')
     ->middleware('throttle:api')
     ->group(function (): void {
-        Route::get('/health', function () {
+        Route::get('/health', function (): JsonResponse {
+            try {
+                DB::selectOne('SELECT 1');
+                Cache::get('marketplace:readiness');
+            } catch (Throwable $error) {
+                report($error);
+
+                return ApiResponse::error('SERVICE_UNAVAILABLE', 'Service temporarily unavailable.', 503);
+            }
+
             return ApiResponse::success([
+                'release' => config('marketplace.release'),
                 'status' => 'ok',
                 'application' => config('app.name'),
             ]);
@@ -72,6 +93,11 @@ Route::prefix('v1')
         // Guest and signed-in cart endpoints. Guest identity is a random token stored only as a hash.
         Route::prefix('cart')->name('cart.')->middleware(OptionalCustomerAuthentication::class)->group(function (): void {
             Route::get('/', [CartController::class, 'show'])->name('show');
+            Route::get('/lists', [CartController::class, 'lists'])->name('lists');
+            Route::post('/lists/{product}', [CartController::class, 'track'])->middleware('throttle:90,1,shopping')->name('track');
+            Route::delete('/lists/{kind}/{entry?}', [CartController::class, 'forget'])->whereNumber('entry')->name('forget');
+            Route::post('/items/{item}/save', [CartController::class, 'saveItem'])->name('save');
+            Route::post('/saved/{entry}/restore', [CartController::class, 'restoreItem'])->whereNumber('entry')->name('restore');
             Route::post('/items', [CartController::class, 'add'])->name('items.add');
             Route::patch('/items/{item}', [CartController::class, 'update'])->name('items.update');
             Route::delete('/items/{item}', [CartController::class, 'remove'])->name('items.remove');
@@ -114,10 +140,18 @@ Route::prefix('v1')
                 ->name('auth.logout-all');
 
             Route::get('/user', function (Request $request) {
-                return ApiResponse::success($request->user());
+                $user = $request->user();
+                $roles = $user->roles()->pluck('roles.name');
+
+                return ApiResponse::success($user->toArray() + ['workspaces' => [
+                    'operations' => $roles->intersect(['super_admin', 'operations_admin'])->isNotEmpty(),
+                    'finance' => $roles->intersect(['super_admin', 'finance_admin'])->isNotEmpty(),
+                    'audit' => $roles->contains('super_admin'),
+                ]]);
             })->name('user');
 
             // Phase 10: in-app order and inventory notifications.
+            Route::put('/notifications/preferences', [NotificationController::class, 'preferences'])->name('notifications.preferences');
             Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
             Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
             Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
@@ -139,17 +173,49 @@ Route::prefix('v1')
             Route::post('/orders/{order}/payment-intent', [PaymentIntentController::class, 'store'])->name('orders.payment-intent');
 
             // Phase 9: Customer orders and seller fulfilment.
+            Route::post('/orders/{order}/documents', [InvoiceController::class, 'download'])->middleware('throttle:20,1,orders.documents')->name('orders.documents');
+            Route::get('/products/{product}/review', [ReviewController::class, 'mine'])->name('reviews.mine');
+            Route::match(['post', 'put'], '/products/{product}/review', [ReviewController::class, 'save'])->middleware('throttle:15,1,reviews.save')->name('reviews.save');
+            Route::get('/admin/audits', AuditController::class)->middleware('role:super_admin')->name('admin.audits');
+            Route::get('/admin/reviews', [ReviewController::class, 'pending'])->middleware('role:super_admin,operations_admin')->name('admin.reviews');
+            Route::patch('/admin/reviews/{review}', [ReviewController::class, 'moderate'])->whereNumber('review')->middleware('role:super_admin,operations_admin')->name('admin.reviews.moderate');
             Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+            Route::post('/order-items/{item}/returns', [ReturnController::class, 'store'])->middleware('throttle:10,1,returns.store')->name('returns.store');
+            Route::post('/admin/seller-orders/{sellerOrder}/collection', [ReturnController::class, 'collectCod'])->middleware('role:super_admin,operations_admin')->name('admin.orders.collection');
+            Route::post('/adjustments/{adjustment}/test-refund', [ReturnController::class, 'submitTestRefund'])->whereNumber('adjustment')->middleware(['role:super_admin,operations_admin', 'throttle:5,1,testrefund'])->name('adjustments.submit-test-refund');
+            Route::get('/adjustments', [ReturnController::class, 'index'])->name('adjustments.index');
+            Route::get('/adjustments/{adjustment}/evidence', [ReturnController::class, 'evidence'])->whereNumber('adjustment')->name('adjustments.evidence');
+            Route::patch('/adjustments/{adjustment}', [ReturnController::class, 'update'])->whereNumber('adjustment')->middleware('throttle:30,1,adjustments.update')->name('adjustments.update');
+            Route::get('/cancellations', [OrderController::class, 'cancellations'])->name('orders.cancellations');
+            Route::post('/seller-orders/{sellerOrder}/cancellation', [OrderController::class, 'requestCancellation'])->name('orders.cancellation');
+            Route::patch('/admin/seller-orders/{sellerOrder}/cancellation', [OrderController::class, 'adminCancellation'])->middleware('role:super_admin,operations_admin')->name('admin.orders.cancellation');
+            Route::post('/order-items/{item}/reorder', [CartController::class, 'reorder'])->name('orders.reorder');
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('/seller/accounts/{sellerAccount}/orders', [OrderController::class, 'sellerIndex'])->name('seller.orders.index');
             Route::post('/seller/accounts/{sellerAccount}/orders/{sellerOrder}/shipments', [OrderController::class, 'createShipment'])->name('seller.orders.shipments.store');
+            Route::patch('/seller/accounts/{sellerAccount}/orders/{sellerOrder}/shipments/{parcel}/dispatch', [OrderController::class, 'dispatchParcel'])->whereNumber('parcel')->name('seller.orders.shipments.dispatch');
             Route::patch('/seller/accounts/{sellerAccount}/orders/{sellerOrder}/status', [OrderController::class, 'sellerStatus'])->name('seller.orders.status');
+
+            Route::get('/seller/accounts/{sellerAccount}/finance', [FinanceController::class, 'index'])->name('seller.finance');
+            Route::post('/seller/accounts/{sellerAccount}/payouts', [FinanceController::class, 'requestPayout'])->name('seller.payouts.request');
+            Route::post('/admin/commissions', [FinanceController::class, 'rule'])->middleware('role:super_admin,finance_admin')->name('admin.commission.create');
+            Route::get('/admin/payouts', [FinanceController::class, 'pending'])->middleware('role:super_admin,finance_admin')->name('admin.payouts');
+            Route::get('/admin/payouts/{payout}/instructions', [FinanceController::class, 'instructions'])->whereNumber('payout')->middleware('role:super_admin,finance_admin')->name('admin.payouts.instructions');
+            Route::patch('/admin/payouts/{payout}', [FinanceController::class, 'decide'])->whereNumber('payout')->middleware('role:super_admin,finance_admin')->name('admin.payouts.decide');
+            Route::get('/seller/accounts/{sellerAccount}/portal', [PortalController::class, 'show'])->name('seller.portal');
+            Route::post('/seller/accounts/{sellerAccount}/profile', [PortalController::class, 'submit'])->middleware('throttle:5,1,sellerprofile')->name('seller.profile.submit');
+            Route::get('/seller/accounts/{sellerAccount}/profiles/{profile}/{field}', [PortalController::class, 'file'])->whereNumber('profile')->name('seller.profile.file');
+            Route::get('/admin/seller-profiles', [PortalController::class, 'pending'])->middleware('role:super_admin,operations_admin')->name('seller.profile.pending');
+            Route::patch('/admin/seller-profiles/{profile}', [PortalController::class, 'review'])->whereNumber('profile')->middleware('role:super_admin,operations_admin')->name('seller.profile.review');
 
             // Phase 1: Seller organisation and seller-user membership.
             Route::prefix('seller/accounts')->name('seller.accounts.')->group(function (): void {
                 Route::get('/', [SellerAccountController::class, 'index'])->name('index');
                 Route::post('/', [SellerAccountController::class, 'store'])->name('store');
                 Route::get('/{sellerAccount}', [SellerAccountController::class, 'show'])->name('show');
+                Route::post('/{sellerAccount}/invite', [SellerAccountController::class, 'invite'])->middleware('throttle:10,1,invite')->name('staff.invite');
+                Route::post('/{sellerAccount}/accept', [SellerAccountController::class, 'accept'])->name('staff.accept');
+                Route::patch('/{sellerAccount}/staff/{user}', [SellerAccountController::class, 'permissions'])->name('staff.permissions');
                 Route::post('/{sellerAccount}/staff', [
                     SellerAccountController::class, 'addStaff',
                 ])->middleware('permission:seller_staff.manage')->name('staff.store');
@@ -179,6 +245,10 @@ Route::prefix('v1')
                         ->middleware('permission:products.update')->name('products.update');
                     Route::post('/products/{product}/submit', [SellerProductController::class, 'submit'])
                         ->middleware('permission:products.update')->name('products.submit');
+                    Route::get('/reports/{report}', [ReportController::class, 'show'])->middleware('throttle:45,1,sellerreports')->name('reports.show');
+                    Route::post('/bulk', [BulkController::class, 'import'])->middleware('throttle:10,1,sellerbulk')->name('bulk');
+                    Route::get('/products/{product}/media/{media}', [ProductMediaController::class, 'preview'])->name('products.media.preview');
+                    Route::put('/products/{product}/media', [ProductMediaController::class, 'sort'])->middleware('permission:products.update')->name('products.media.sort');
                     Route::post('/products/{product}/media', [ProductMediaController::class, 'store'])
                         ->middleware('permission:products.create')->name('products.media.store');
                     Route::delete('/products/{product}/media/{media}', [ProductMediaController::class, 'destroy'])
@@ -219,6 +289,7 @@ Route::prefix('v1')
                 ->group(function (): void {
                     Route::get('/', [ProductModerationController::class, 'index'])
                         ->middleware('permission:products.view')->name('index');
+                    Route::get('/{product}/images/{image}', [ProductModerationController::class, 'preview'])->whereNumber('image')->middleware('permission:products.view')->name('image');
                     Route::post('/{product}/approve', [ProductModerationController::class, 'approve'])
                         ->middleware('permission:products.approve')->name('approve');
                     Route::post('/{product}/reject', [ProductModerationController::class, 'reject'])

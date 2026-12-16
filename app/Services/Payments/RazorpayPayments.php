@@ -9,6 +9,7 @@ use App\Models\StockReservation;
 use App\Services\Checkout\CheckoutPlacement;
 use App\Services\Checkout\CheckoutPricing;
 use App\Services\Inventory\StockReservationService;
+use App\Services\OrderNotices;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Razorpay\Api\Errors\SignatureVerificationError;
@@ -180,6 +181,7 @@ class RazorpayPayments
                 $sellerOrder->update(['status' => 'confirmed']);
             }
             $order->update(['status' => 'confirmed', 'payment_status' => 'paid']);
+            app(OrderNotices::class)->confirmed($order);
             $order->histories()->create(['from_status' => 'pending_payment', 'to_status' => 'confirmed', 'source' => 'razorpay', 'reason' => 'Test Mode capture verified.']);
         }, 3);
     }

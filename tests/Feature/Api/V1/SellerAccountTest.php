@@ -20,6 +20,34 @@ class SellerAccountTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
     }
 
+    public function test_real_seller_tokens_require_verification_active_membership_and_unexpired_authentication(): void
+    {
+        $owner = User::factory()->unverified()->create();
+        $staff = User::factory()->create();
+        $owner->roles()->attach(Role::where('name', 'seller_owner')->value('id'));
+        $seller = SellerAccount::create(['legal_business_name' => 'Token seller', 'slug' => 'token-seller', 'status' => 'approved', 'contact_mobile' => '1234567890']);
+        $seller->users()->attach($owner->id, ['membership_role' => 'owner', 'status' => 'active']);
+        $seller->users()->attach($staff->id, ['membership_role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['orders.view'])]);
+        $path = "/api/v1/seller/accounts/$seller->id/portal";
+        $this->getJson($path)->assertUnauthorized();
+        $token = $owner->createToken('unverified')->plainTextToken;
+        $this->withToken($token)->getJson($path)->assertForbidden();
+        $this->withToken($token)->getJson('/api/v1/seller/accounts')->assertOk()->assertJsonMissingPath('data.0.contact_mobile');
+        $this->withToken($token)->postJson('/api/v1/seller/accounts', ['legal_business_name' => 'Other'])->assertForbidden();
+        $owner->markEmailAsVerified();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson($path)->assertOk()->assertJsonPath('data.owner', true);
+        $this->withToken($token)->postJson('/api/v1/auth/logout')->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson($path)->assertUnauthorized();
+        $token = $staff->createToken('staff')->plainTextToken;
+        $this->withToken($token)->getJson($path)->assertOk()->assertJsonMissingPath('data.sales');
+        $this->getJson('/api/v1/user')->assertOk()->assertJsonPath('data.workspaces.operations', false);
+        $this->travel(config('sanctum.expiration') + 1)->minutes();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson($path)->assertUnauthorized();
+    }
+
     public function test_authenticated_user_can_create_seller_account_and_become_owner(): void
     {
         $user = User::factory()->create();

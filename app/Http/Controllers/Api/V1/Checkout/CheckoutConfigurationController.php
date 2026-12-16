@@ -10,6 +10,7 @@ use App\Support\Api\ApiResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -34,6 +35,9 @@ class CheckoutConfigurationController extends Controller
     public function save(Request $request, string $type, string $code, ?SellerAccount $sellerAccount = null): JsonResponse
     {
         abort_unless(in_array($type, $this->authorizedTypes($request, $sellerAccount), true), 403);
+        if ($type === 'seller_gst' && DB::table('seller_profiles')->where('seller_account_id', $sellerAccount->id)->exists()) {
+            abort(409, 'Submit registration changes in Business details for approval.');
+        }
         $settings = match ($type) {
             'shipping' => $this->shipping($request, $code),
             'tax' => $this->tax($request, $code),
@@ -61,7 +65,7 @@ class CheckoutConfigurationController extends Controller
         if ($seller !== null) {
             $membership = $seller->users()->whereKey($user->id)->wherePivot('status', 'active')->first();
             abort_unless($membership, 404);
-            abort_unless($seller->status === 'approved' && $membership->pivot->membership_role === 'owner', 403);
+            abort_unless($user->hasVerifiedEmail() && $seller->status === 'approved' && $membership->pivot->membership_role === 'owner', 403);
 
             return ['shipping', 'seller_gst', 'coupon'];
         }
@@ -112,6 +116,7 @@ class CheckoutConfigurationController extends Controller
         $settings = $request->validate([
             'gstin' => ['required', 'regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/'],
             'state_code' => ['required', 'string', Rule::in(array_map('strval', array_keys(CheckoutAddress::STATES)))],
+            'address' => ['nullable', 'string', 'max:500'],
             'legal_name' => ['required', 'string', 'max:180'],
         ]);
         if (! str_starts_with($settings['gstin'], $settings['state_code'])) {
@@ -137,6 +142,8 @@ class CheckoutConfigurationController extends Controller
             'customer_limit' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
             'registered_only' => ['required', 'boolean'],
             'reduces_taxable_value' => ['required', 'boolean'],
+            'category_ids' => ['sometimes', 'array', 'list', 'max:200'],
+            'category_ids.*' => ['integer', 'distinct', Rule::exists('categories', 'id')->where('is_active', true)],
             'offer_ids' => ['sometimes', 'array', 'list', 'max:200'],
             'offer_ids.*' => ['integer', 'distinct', Rule::exists('seller_offers', 'id')->when($seller, fn ($rule) => $rule->where('seller_account_id', $seller->id))],
         ]);

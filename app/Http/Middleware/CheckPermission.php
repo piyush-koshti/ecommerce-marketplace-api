@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\SellerAccount;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -30,6 +31,13 @@ class CheckPermission
         }
 
         foreach ($permissions as $permission) {
+            $seller = $request->route('sellerAccount');
+            if ($seller instanceof SellerAccount && $request->is('api/v1/seller/accounts/*') && $permission !== 'seller_staff.manage') {
+                abort_unless($user->sellerAccounts()->whereKey($seller->id)->wherePivot('status', 'active')->exists(), 404);
+                abort_unless($user->canForSeller($seller->id, $permission), 403);
+
+                continue;
+            }
             if (! $user->hasPermissionTo($permission)) {
                 throw new AuthorizationException(
                     'You do not have the required permission.'

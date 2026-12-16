@@ -24,12 +24,12 @@ class LowStockNotification extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'event' => 'inventory.low_stock',
+            'event' => $this->availableQuantity === 0 ? 'inventory.out_of_stock' : 'inventory.low_stock',
             'inventory_item_id' => $this->inventoryItemId,
             'seller_sku' => $this->sellerSku,
             'available_quantity' => $this->availableQuantity,
             'low_stock_threshold' => $this->threshold,
-            'message' => "Low stock for SKU {$this->sellerSku}.",
+            'message' => $this->availableQuantity === 0 ? "Out of stock for SKU {$this->sellerSku}." : "Low stock for SKU {$this->sellerSku}.",
         ];
     }
 }

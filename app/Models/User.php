@@ -39,7 +39,7 @@ class User extends Authenticatable implements MustVerifyEmail
     public function sellerAccounts(): BelongsToMany
     {
         return $this->belongsToMany(SellerAccount::class, 'seller_users')
-            ->withPivot(['membership_role', 'status', 'assigned_by'])
+            ->withPivot(['membership_role', 'status', 'assigned_by', 'permissions'])
             ->withTimestamps();
     }
 
@@ -58,6 +58,35 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->roles()
             ->where('roles.name', $role)
             ->exists();
+    }
+
+    public function canForSeller(int $seller, string $permission): bool
+    {
+        $account = $this->sellerAccounts()->whereKey($seller)->wherePivot('status', 'active')->first();
+        if (! $account || $account->status !== 'approved' || ! $this->hasVerifiedEmail()) {
+            return false;
+        }
+        if ($account->pivot->membership_role === 'owner') {
+            return $this->hasPermissionTo($permission);
+        }
+        if ($account->pivot->membership_role !== 'staff') {
+            return false;
+        }
+        $permissions = json_decode($account->pivot->permissions ?? '[]', true, flags: JSON_THROW_ON_ERROR);
+
+        return in_array($permission, $permissions, true);
+    }
+
+    public function managedOrderAccounts(): array
+    {
+        if (! $this->hasVerifiedEmail()) {
+            return [];
+        }
+        $owner = $this->hasPermissionTo('orders.manage');
+
+        return $this->sellerAccounts()->wherePivot('status', 'active')->where('seller_accounts.status', 'approved')->get()
+            ->filter(fn (SellerAccount $seller): bool => $seller->pivot->membership_role === 'owner' ? $owner : $seller->pivot->membership_role === 'staff' && in_array('orders.manage', json_decode($seller->pivot->permissions ?? '[]', true), true))
+            ->modelKeys();
     }
 
     public function hasPermissionTo(string $permission): bool

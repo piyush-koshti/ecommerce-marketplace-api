@@ -3,38 +3,86 @@
 namespace App\Http\Controllers\Api\V1\Orders;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Orders\OrderHistoryRequest;
 use App\Models\Order;
+use App\Models\OrderStatusHistory;
 use App\Models\SellerOrder;
-use App\Models\StockReservation;
-use App\Notifications\OrderStatusChangedNotification;
-use App\Services\Inventory\StockReservationService;
+use App\Services\Checkout\CheckoutPricing;
+use App\Services\Checkout\HistoricalPricing;
+use App\Services\Checkout\OrderAdjustments;
+use App\Services\OrderNotices;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class OrderController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function __construct(private OrderAdjustments $adjustments) {}
+
+    public function index(OrderHistoryRequest $request): JsonResponse
     {
-        return ApiResponse::success(Order::where('user_id', $request->user()->id)->with('sellerOrders.items')->latest()->paginate(20));
+        $orders = Order::where('user_id', $request->user()->id)->with('sellerOrders.items');
+        if ($request->filled('status')) {
+            $orders->where('status', $request->validated('status'));
+        }
+        if ($request->filled('q')) {
+            $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $request->validated('q')).'%';
+            $orders->where(function ($query) use ($pattern): void {
+                $query->whereRaw("order_number LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereHas('sellerOrders.items', fn ($items) => $items->whereRaw("product_name LIKE ? ESCAPE '!'", [$pattern]));
+            });
+        }
+
+        return ApiResponse::success($orders->latest()->orderByDesc('id')->paginate(20)->appends($request->safe()->only(['q', 'status'])));
     }
 
     public function show(Request $request, Order $order): JsonResponse
     {
         abort_unless((int) $order->user_id === (int) $request->user()->id, 404);
 
-        return ApiResponse::success($order->load(['sellerOrders.items', 'sellerOrders.shipments', 'histories']));
+        $order->load(['sellerOrders.items', 'sellerOrders.shipments', 'histories']);
+        $this->adjustments->describe($order);
+        foreach ($order->sellerOrders as $group) {
+            $group->setAttribute('can_cancel', ! $order->pricing_review_required && $this->canCancel($order, $group));
+        }
+
+        return ApiResponse::success($order);
     }
 
     public function sellerIndex(Request $request, int $sellerAccount): JsonResponse
     {
         $this->assertSellerMember($request, $sellerAccount);
 
-        $orders = SellerOrder::where('seller_account_id', $sellerAccount)->with(['items', 'order'])->latest()->paginate(20);
-        $orders->through(function (SellerOrder $sellerOrder) {
-            $sellerOrder->order?->makeHidden(['pricing_snapshot', 'billing_address_snapshot', 'guest_email']);
+        $orders = SellerOrder::where('seller_account_id', $sellerAccount)->with(['items', 'order.sellerOrders.items'])->latest()->paginate(20);
+        $ids = $orders->getCollection()->modelKeys();
+        $cancelled = DB::table('order_adjustments')->whereIn('seller_order_id', $ids)->where('kind', 'cancel')->whereNotIn('status', ['requested', 'declined'])->get()->groupBy('seller_order_id');
+        $collected = DB::table('cod_collections')->whereIn('seller_order_id', $ids)->get()->keyBy('seller_order_id');
+        $manage = $request->user()->canForSeller($sellerAccount, 'orders.manage');
+        $orders->through(function (SellerOrder $sellerOrder) use ($cancelled, $collected, $manage): SellerOrder {
+            $rows = $cancelled->get($sellerOrder->id, collect());
+            $used = $this->adjustments->quantities($rows);
+            foreach ($sellerOrder->items as $item) {
+                $item->setAttribute('remaining_quantity', $item->quantity - ($used[$item->id] ?? 0));
+            }
+            $order = $sellerOrder->order;
+            if ($order->payment_method === 'cod' && $order->payment_status === 'pending') {
+                try {
+                    $price = app(HistoricalPricing::class)->groups($order)[$sellerOrder->id];
+                    $amount = $price['amount'] - $rows->sum('amount_minor') - ($collected->get($sellerOrder->id)?->amount_minor ?? 0);
+                    abort_if($amount < 0 || ($sellerOrder->status === 'cancelled' && $amount !== 0), 409);
+                    $sellerOrder->setAttribute('collection_due', CheckoutPricing::decimal($amount));
+                } catch (HttpException $error) {
+                    $sellerOrder->setAttribute('pricing_review_required', true);
+                }
+            }
+            $order->unsetRelation('sellerOrders')->setVisible(['order_number', 'status', 'payment_method', 'placed_at']);
+            if ($manage && in_array($sellerOrder->status, ['confirmed', 'accepted', 'processing', 'packed', 'shipped'], true)) {
+                $order->makeVisible('shipping_address_snapshot');
+            }
+            $sellerOrder->items->each->makeHidden('tax_snapshot');
 
             return $sellerOrder;
         });
@@ -42,22 +90,92 @@ class OrderController extends Controller
         return ApiResponse::success($orders);
     }
 
-    public function sellerStatus(Request $request, int $sellerAccount, SellerOrder $sellerOrder, StockReservationService $reservations): JsonResponse
+    public function cancellations(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $admin = $user->hasRole('super_admin') || $user->hasRole('operations_admin');
+        $groups = SellerOrder::query()->where('status', 'cancellation_requested')
+            ->select(['id', 'seller_account_id', 'seller_order_number', 'updated_at'])
+            ->addSelect(['reason' => OrderStatusHistory::select('reason')
+                ->whereColumn('seller_order_id', 'seller_orders.id')
+                ->where('to_status', 'cancellation_requested')->latest('id')->limit(1)])
+            ->with('items:id,seller_order_id,product_name,variant_name,quantity');
+        if (! $admin) {
+            $ids = $user->managedOrderAccounts();
+            abort_unless($ids || $user->hasPermissionTo('orders.manage'), 403);
+            $groups->whereIn('seller_account_id', $ids);
+        }
+
+        $page = $groups->oldest('updated_at')->orderBy('id')->paginate(20);
+        $pending = DB::table('order_adjustments')->whereIn('seller_order_id', $page->getCollection()->modelKeys())->where('kind', 'cancel')->where('status', 'requested')->get()->keyBy('seller_order_id');
+        foreach ($page as $group) {
+            $row = $pending->get($group->id);
+            $group->setAttribute('requested_lines', $row ? json_decode($row->lines, true) : null);
+            $group->setAttribute('adjustment_amount', $row ? CheckoutPricing::decimal($row->amount_minor) : null);
+        }
+
+        return ApiResponse::success(['admin' => $admin, 'requests' => $page])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function requestCancellation(Request $request, SellerOrder $sellerOrder): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500'], 'quantities' => ['sometimes', 'array', 'min:1'], 'quantities.*' => ['integer', 'min:0', 'max:1000']]);
+        $event = DB::transaction(function () use ($request, $sellerOrder, $data): OrderStatusHistory {
+            $order = Order::where('user_id', $request->user()->id)->lockForUpdate()->findOrFail($sellerOrder->order_id);
+            $group = $order->sellerOrders()->lockForUpdate()->findOrFail($sellerOrder->id);
+            abort_unless($this->canCancel($order, $group), 409, 'Cancellation is unavailable for this shipment.');
+            $this->adjustments->open($order, $group, $data['quantities'] ?? null, $request->user()->id, $data['reason']);
+            $from = $group->status;
+            $group->update(['status' => 'cancellation_requested']);
+
+            return $order->histories()->create([
+                'seller_order_id' => $group->id, 'actor_id' => $request->user()->id,
+                'from_status' => $from, 'to_status' => $group->status,
+                'source' => 'customer', 'reason' => $data['reason'],
+            ]);
+        }, 3);
+
+        return ApiResponse::success($event, 201);
+    }
+
+    private function canCancel(Order $order, SellerOrder $group): bool
+    {
+        return (($order->payment_method === 'cod' && $order->payment_status === 'pending') || ($order->payment_method === 'online' && in_array($order->payment_status, ['paid', 'partially_refunded'], true)))
+            && in_array($group->status, ['confirmed', 'accepted', 'processing'], true)
+            && in_array($group->status, config('marketplace.cancellation_statuses'), true)
+            && $group->shipments->isEmpty();
+    }
+
+    public function adminCancellation(Request $request, SellerOrder $sellerOrder): JsonResponse
+    {
+        $request->validate(['status' => ['required', Rule::in(['cancelled', 'declined'])], 'reason' => ['required', 'string', 'max:500']]);
+
+        return $this->transition($request, $sellerOrder, 'admin');
+    }
+
+    public function sellerStatus(Request $request, int $sellerAccount, SellerOrder $sellerOrder): JsonResponse
     {
         $this->assertSellerMember($request, $sellerAccount, true);
         abort_unless((int) $sellerOrder->seller_account_id === $sellerAccount, 404);
 
+        return $this->transition($request, $sellerOrder, 'seller');
+    }
+
+    private function transition(Request $request, SellerOrder $sellerOrder, string $source): JsonResponse
+    {
         $data = $request->validate([
-            'status' => ['required', Rule::in(['accepted', 'processing', 'packed', 'shipped', 'delivered', 'cancelled'])],
-            'reason' => ['nullable', 'string', 'max:500'],
+            'status' => ['required', Rule::in(['accepted', 'processing', 'packed', 'shipped', 'delivered', 'cancelled', 'declined'])],
+            'reason' => ['required_if:status,declined', 'nullable', 'string', 'max:500'],
         ]);
 
-        $updated = DB::transaction(function () use ($sellerOrder, $data, $request, $reservations) {
+        $updated = DB::transaction(function () use ($sellerOrder, $data, $request, $source) {
             // Lock the parent first so updates to different seller groups of the same order serialize.
             $parentOrder = Order::query()->lockForUpdate()->findOrFail($sellerOrder->order_id);
             $lockedSellerOrder = SellerOrder::query()->lockForUpdate()->findOrFail($sellerOrder->id);
 
             $allowed = [
+                'cancellation_requested' => ['cancelled', 'declined'],
                 'confirmed' => ['accepted', 'cancelled'],
                 'accepted' => ['processing', 'cancelled'],
                 'processing' => ['packed', 'cancelled'],
@@ -68,44 +186,32 @@ class OrderController extends Controller
             ];
 
             abort_unless(in_array($data['status'], $allowed[$lockedSellerOrder->status] ?? [], true), 409, 'Invalid seller order status transition.');
+            if (in_array($data['status'], ['declined', 'cancelled'], true)) {
+                abort_unless($lockedSellerOrder->status === 'cancellation_requested' || $this->canCancel($parentOrder, $lockedSellerOrder), 409);
+                $data['status'] = $this->adjustments->decide($parentOrder, $lockedSellerOrder, $request->user()->id, $data['status'], $data['reason'] ?? 'Seller cancellation');
+            }
 
             if ($data['status'] === 'shipped') {
-                abort_unless($lockedSellerOrder->shipments()->exists(), 409, 'Create a shipment before marking this seller order shipped.');
+                abort_unless($lockedSellerOrder->shipments()->exists() && ! array_filter($this->unpacked($lockedSellerOrder)), 409, 'Assign all remaining units to parcels before dispatch.');
             }
 
             $from = $lockedSellerOrder->status;
             $lockedSellerOrder->update(['status' => $data['status']]);
 
             if ($data['status'] === 'shipped') {
-                $lockedSellerOrder->shipments()->update(['status' => 'in_transit', 'shipped_at' => now()]);
+                $lockedSellerOrder->shipments()->where('status', 'created')->update(['status' => 'in_transit', 'shipped_at' => now()]);
             }
 
             if ($data['status'] === 'delivered') {
                 $lockedSellerOrder->shipments()->update(['status' => 'delivered', 'delivered_at' => now()]);
             }
 
-            if ($data['status'] === 'cancelled') {
-                StockReservation::query()
-                    ->where('reference_type', 'seller_order')
-                    ->where('reference_id', (string) $lockedSellerOrder->id)
-                    ->whereIn('status', ['reserved', 'committed'])
-                    ->lockForUpdate()
-                    ->get()
-                    ->each(function (StockReservation $reservation) use ($reservations, $request): void {
-                        if ($reservation->status === 'reserved') {
-                            $reservations->release($reservation);
-                        } elseif ($reservation->status === 'committed') {
-                            $reservations->reverseCommitted($reservation, $request->user()->id);
-                        }
-                    });
-            }
-
-            $parentOrder->histories()->create([
+            $history = $parentOrder->histories()->create([
                 'seller_order_id' => $lockedSellerOrder->id,
                 'actor_id' => $request->user()->id,
                 'from_status' => $from,
                 'to_status' => $data['status'],
-                'source' => 'seller',
+                'source' => $source,
                 'reason' => $data['reason'] ?? null,
             ]);
 
@@ -118,8 +224,9 @@ class OrderController extends Controller
                 $nextParentStatus = 'cancelled';
             }
 
-            // Mixed seller outcomes are deliberately not mapped to a new parent status
-            // until the marketplace defines an approved partial-fulfilment status.
+            if (! $nextParentStatus && $sellerOrders->every(fn (SellerOrder $group): bool => in_array($group->status, ['delivered', 'cancelled'], true))) {
+                $nextParentStatus = 'partially_delivered';
+            }
             if ($nextParentStatus !== null && $parentOrder->status !== $nextParentStatus) {
                 $previous = $parentOrder->status;
                 $parentOrder->update(['status' => $nextParentStatus]);
@@ -130,30 +237,43 @@ class OrderController extends Controller
                     'source' => 'system',
                     'reason' => $nextParentStatus === 'delivered'
                         ? 'All seller fulfilment groups delivered.'
-                        : 'All seller fulfilment groups cancelled.',
+                        : ($nextParentStatus === 'partially_delivered' ? 'Remaining groups delivered after cancellation.' : 'All seller fulfilment groups cancelled.'),
                 ]);
             }
 
-            return $lockedSellerOrder->fresh(['items', 'order']);
+            if ($parentOrder->user_id) {
+                app(OrderNotices::class)->queue($parentOrder->user_id, 'history-'.$history->id, 'order', [':number' => $lockedSellerOrder->seller_order_number, ':status' => $data['status']], true);
+            }
+
+            return $lockedSellerOrder->fresh(['items']);
         }, 3);
 
-        $latestHistory = $updated->order?->histories()
-            ->where('seller_order_id', $updated->id)
-            ->latest('id')
-            ->first();
-
-        try {
-            $updated->order?->user?->notify(new OrderStatusChangedNotification(
-                $updated->order_id,
-                $updated->id,
-                $latestHistory?->from_status ?? 'unknown',
-                $updated->status,
-            ));
-        } catch (\Throwable $exception) {
-            report($exception);
-        }
-
         return ApiResponse::success($updated);
+    }
+
+    public function dispatchParcel(Request $request, int $sellerAccount, SellerOrder $sellerOrder, int $parcel): JsonResponse
+    {
+        $this->assertSellerMember($request, $sellerAccount, true);
+        abort_unless((int) $sellerOrder->seller_account_id === $sellerAccount, 404);
+
+        return DB::transaction(function () use ($request, $sellerOrder, $parcel): JsonResponse {
+            $order = Order::query()->lockForUpdate()->findOrFail($sellerOrder->order_id);
+            $group = SellerOrder::query()->lockForUpdate()->findOrFail($sellerOrder->id);
+            $shipment = $group->shipments()->lockForUpdate()->findOrFail($parcel);
+            abort_unless($group->status === 'packed' && $shipment->status === 'created', 409);
+            abort_unless(array_filter($this->unpacked($group)) || $group->shipments()->where('status', 'created')->count() > 1, 409, 'Use Mark shipped for the final dispatch.');
+            $shipment->update(['status' => 'in_transit', 'shipped_at' => now()]);
+            $history = $order->histories()->create([
+                'seller_order_id' => $group->id, 'actor_id' => $request->user()->id,
+                'from_status' => 'packed', 'to_status' => 'parcel_shipped', 'source' => 'seller',
+                'reason' => 'Parcel #'.$shipment->id.' dispatched',
+            ]);
+            if ($order->user_id) {
+                app(OrderNotices::class)->queue($order->user_id, 'history-'.$history->id, 'order', [':number' => $group->seller_order_number, ':status' => 'partially shipped'], true);
+            }
+
+            return ApiResponse::success($shipment);
+        }, 3);
     }
 
     public function createShipment(Request $request, int $sellerAccount, SellerOrder $sellerOrder): JsonResponse
@@ -164,12 +284,20 @@ class OrderController extends Controller
         $data = $request->validate([
             'carrier_name' => ['required', 'string', 'max:100'],
             'tracking_number' => ['nullable', 'string', 'max:150'],
+            'quantities' => ['sometimes', 'array', 'min:1', 'max:1000'],
+            'quantities.*' => ['integer', 'min:0'],
         ]);
 
         $shipment = DB::transaction(function () use ($sellerOrder, $data) {
             $lockedSellerOrder = SellerOrder::query()->lockForUpdate()->findOrFail($sellerOrder->id);
             abort_unless($lockedSellerOrder->status === 'packed', 409, 'Only packed seller orders can be shipped.');
-            abort_if($lockedSellerOrder->shipments()->exists(), 409, 'A shipment already exists for this seller order.');
+            $remaining = $this->unpacked($lockedSellerOrder);
+            abort_unless(array_filter($remaining), 409, 'All units have been packed.');
+            $quantities = $data['quantities'] ?? $remaining;
+            abort_if(array_diff_key($quantities, $remaining) || ! array_filter($quantities), 422, 'Select units from this seller order.');
+            if (! empty($data['tracking_number'])) {
+                abort_if($lockedSellerOrder->shipments()->where('carrier_name', $data['carrier_name'])->where('tracking_number', $data['tracking_number'])->exists(), 409, 'Tracking number already assigned.');
+            }
 
             $shipment = $lockedSellerOrder->shipments()->create([
                 'carrier_name' => $data['carrier_name'],
@@ -177,10 +305,14 @@ class OrderController extends Controller
                 'status' => 'created',
             ]);
 
-            foreach ($lockedSellerOrder->items as $item) {
+            foreach ($quantities as $id => $units) {
+                abort_if($units > $remaining[$id], 422, 'Quantity exceeds unpacked units.');
+                if (! $units) {
+                    continue;
+                }
                 $shipment->items()->create([
-                    'order_item_id' => $item->id,
-                    'quantity' => $item->quantity,
+                    'order_item_id' => $id,
+                    'quantity' => $units,
                 ]);
             }
 
@@ -190,9 +322,23 @@ class OrderController extends Controller
         return ApiResponse::success($shipment->load('items'), 201);
     }
 
+    /** @return array<int,int> */
+    private function unpacked(SellerOrder $group): array
+    {
+        $used = $this->adjustments->quantities($this->adjustments->rows($group)->where('kind', 'cancel'));
+        $packed = $group->shipments()->with('items')->get()->flatMap->items->groupBy('order_item_id');
+        $remaining = [];
+        foreach ($group->items as $item) {
+            $remaining[$item->id] = $item->quantity - ($used[$item->id] ?? 0) - $packed->get($item->id, collect())->sum('quantity');
+            abort_if($remaining[$item->id] < 0, 409, 'Shipment quantities require review.');
+        }
+
+        return $remaining;
+    }
+
     private function assertSellerMember(Request $request, int $sellerId, bool $manage = false): void
     {
-        abort_unless($request->user()->sellerAccounts()->where('seller_accounts.id', $sellerId)->wherePivot('status', 'active')->exists(), 404);
-        abort_unless($manage ? $request->user()->hasPermissionTo('orders.manage') : ($request->user()->hasPermissionTo('orders.view') || $request->user()->hasPermissionTo('orders.manage')), 403);
+        abort_unless($request->user()->sellerAccounts()->where('seller_accounts.id', $sellerId)->where('seller_accounts.status', 'approved')->wherePivot('status', 'active')->exists(), 404);
+        abort_unless($manage ? $request->user()->canForSeller($sellerId, 'orders.manage') : ($request->user()->canForSeller($sellerId, 'orders.view') || $request->user()->canForSeller($sellerId, 'orders.manage')), 403);
     }
 }

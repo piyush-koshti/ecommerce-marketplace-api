@@ -19,4 +19,5 @@
         </div>
     </a>
     @if($firstOffer)<button class="quick-add button button-secondary" type="button" data-add-cart data-offer-id="{{ $firstOffer->id }}">Add to bag</button>@endif
+    <button type="button" class="text-button px-3 py-2" data-compare="{{ $product->id }}">Compare</button>
 </article>

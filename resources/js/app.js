@@ -28,7 +28,10 @@ async function api(path, options = {}) {
     if (!response.ok) {
         const message = payload?.message || payload?.error?.message || Object.values(payload?.errors || {}).flat()[0] || 'Something went wrong.';
         const error = new Error(message); error.status = response.status; error.fields = payload?.error?.fields || payload?.errors || {};
-        if (response.status === 401) sessionStorage.removeItem(tokenKey);
+        if (response.status === 401 && token() && headers.Authorization === 'Bearer '+token()) {
+            sessionStorage.removeItem(tokenKey);
+            window.dispatchEvent(new Event('marketplace:session-expired'));
+        }
         throw error;
     }
     return payload?.data;
@@ -190,13 +193,23 @@ async function loadCartPage() {
         root.innerHTML = `<div class="cart-lines">${items.map(item => {
             const offer = item.offer || {}; const product = offer.variant?.product || {};
             const price = Number(offer.price || 0); const qty = Number(item.quantity || 1);
-            return `<article class="cart-line" data-cart-item="${item.id}"><div><strong>${esc(product.name || 'Marketplace product')}</strong><p class="muted">${esc(offer.seller_account?.name || 'Seller offer')} · ${esc(offer.seller_sku || '')}</p><span>${money(price)} each</span></div><div class="cart-line-actions"><input type="number" min="1" max="1000" value="${qty}" aria-label="Quantity" data-cart-quantity><strong>${money(price * qty)}</strong><button class="text-button" data-cart-remove>Remove</button></div></article>`;
+            return `<article class="cart-line" data-cart-item="${item.id}"><div><strong>${esc(product.name || 'Marketplace product')}</strong><p class="muted">${esc(offer.seller_account?.name || 'Seller offer')} · ${esc(offer.seller_sku || '')}</p><span>${money(price)} each</span></div><div class="cart-line-actions"><input type="number" min="1" max="1000" value="${qty}" aria-label="Quantity" data-cart-quantity><strong>${money(price * qty)}</strong><button class="text-button" data-cart-save>Save for later</button><button class="text-button" data-cart-remove>Remove</button></div></article>`;
         }).join('')}</div><div class="cart-summary"><strong>Items subtotal (offer prices)</strong><strong>${money(items.reduce((sum,item)=>sum + Number(item.offer?.price || 0)*Number(item.quantity || 0),0))}</strong><p class="fine-print">Shipping, tax and final payable total are calculated by the server during checkout.</p><a class="button button-primary" href="/checkout">Continue to checkout</a></div>`;
         root.querySelectorAll('[data-cart-item]').forEach(line => {
             const id = line.dataset.cartItem;
             $('[data-cart-quantity]', line)?.addEventListener('change', async e => {
                 try { await api(`/cart/items/${id}`, { method:'PATCH', body:JSON.stringify({ quantity:Number(e.target.value) }) }); await loadCartPage(); await refreshCartCount(); }
                 catch(error) { showToast(error.message,'error'); }
+            });
+            $('[data-cart-save]', line)?.addEventListener('click', async event => {
+                const button = event.currentTarget;
+                button.disabled = true;
+                try {
+                    await api('/cart/items/' + id + '/save', {method:'POST'});
+                    await loadCartPage();
+                    await refreshCartCount();
+                    showToast('Saved to your lists.');
+                } catch (error) { button.disabled = false; showToast(error.message,'error'); }
             });
             $('[data-cart-remove]', line)?.addEventListener('click', async () => {
                 try { await api(`/cart/items/${id}`, { method:'DELETE' }); await loadCartPage(); await refreshCartCount(); }
@@ -269,7 +282,7 @@ function renderMiniCart(cart){
  $('[data-mini-total]').textContent=money(items.reduce((sum,i)=>sum+Number(i.offer?.price||0)*Number(i.quantity),0));
 }
 $('[data-mini-items]')?.addEventListener('click',async e=>{const b=e.target.closest('button');const line=b?.closest('[data-mini-id]');if(!line||b.disabled)return;const root=$('[data-mini-items]');if(root.dataset.busy)return;root.dataset.busy='1';root.querySelectorAll('button').forEach(x=>x.disabled=true);try{await api('/cart/items/'+line.dataset.miniId,b.hasAttribute('data-mini-remove')?{method:'DELETE'}:{method:'PATCH',body:JSON.stringify({quantity:Number(b.dataset.miniQty)})});await refreshCartCount();await loadCartPage();}catch(error){showToast(error.message,'error');await refreshCartCount();}finally{delete root.dataset.busy;}});
-async function refreshAccountMenu(){const root=$('[data-account-menu]');if(!root||!token())return;try{const user=await api('/user');root.innerHTML=`<strong>Welcome, ${esc(user.name)}</strong><a href="/account">My account</a><a href="/account/profile">My profile</a><a href="/account/orders">My orders</a><a href="/account/addresses">Address book</a><a href="/account/security">Account security</a><a href="/wishlist">Wishlist</a><button type="button" data-header-logout>Sign out</button>`; $('[data-header-logout]',root).onclick=async()=>{try{await api('/auth/logout',{method:'POST'});sessionStorage.removeItem(tokenKey);location.href='/';}catch(e){showToast(e.message,'error');}};}catch(e){if(e.status!==401)showToast(e.message,'error');}}
+async function refreshAccountMenu(){const root=$('[data-account-menu]');if(!root||!token())return;try{const user=await api('/user');root.innerHTML=`<strong>Welcome, ${esc(user.name)}</strong><a href="/account">My account</a><a href="/seller">Seller workspace</a><a href="/account/notifications">Notifications</a>${user.workspaces?.operations?'<a href="/seller/review">Seller applications</a><a href="/account/moderation">Moderation</a><a href="/account/cancellations">Order requests</a>':''}${user.workspaces?.finance?'<a href="/seller/finance-review">Financial review</a>':''}${user.workspaces?.audit?'<a href="/account/audit">Audit history</a>':''}<a href="/account/profile">My profile</a><a href="/account/orders">My orders</a><a href="/account/addresses">Address book</a><a href="/account/security">Account security</a><a href="/wishlist">Wishlist</a><button type="button" data-header-logout>Sign out</button>`; $('[data-header-logout]',root).onclick=async()=>{try{await api('/auth/logout',{method:'POST'});sessionStorage.removeItem(tokenKey);location.href='/';}catch(e){showToast(e.message,'error');}};}catch(e){if(e.status!==401)showToast(e.message,'error');}}
 refreshAccountMenu();
 
 refreshCartCount();
@@ -278,13 +291,583 @@ loadWishlistPage();
 
 loadAccountPage();
 
+$('[data-orders]')?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-reorder]');
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    const status = form.querySelector('[role="status"]');
+    button.disabled = true;
+    status.textContent = 'Checking price and stock…';
+    try {
+        const item = await api('/order-items/' + form.dataset.reorder + '/reorder', {
+            method: 'POST', body: JSON.stringify({ quantity: Number(form.elements.quantity.value) }),
+        });
+        status.textContent = 'In your bag: ' + item.quantity + ' at ' + money(item.offer.price) + ' each.';
+        await refreshCartCount();
+        openPanel('cart', true);
+    } catch (error) {
+        status.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+});
+
+$('[data-orders]')?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-cancel-group]');
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Submitting…';
+    try {
+        await api('/seller-orders/' + form.dataset.cancelGroup + '/cancellation', {
+            method: 'POST', body: JSON.stringify({ reason: form.elements.reason.value, quantities: Object.fromEntries(
+                Array.from(form.querySelectorAll('[data-cancel-item]'), field => [field.dataset.cancelItem, Number(field.value)])
+            ) }),
+        });
+        location.reload();
+    } catch (error) {
+        form.querySelector('[role="alert"]').textContent = error.message;
+        button.disabled = false;
+        button.textContent = 'Request cancellation';
+    }
+});
+
+document.addEventListener('click', async event => {
+    const button = event.target.closest('[data-document]');
+    if (!button || button.disabled) return;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Preparing PDF…';
+    try {
+        const order = Number(button.dataset.documentOrder || button.closest('[data-orders]')?.dataset.orderId);
+        if (!Number.isSafeInteger(order) || order < 1) throw new Error('Unable to identify the order.');
+        const body = {};
+        if (button.dataset.group) body.seller_order_id = Number(button.dataset.group);
+        if (button.dataset.credit) body.credit_id = Number(button.dataset.credit);
+        const response = await fetch(API + '/orders/' + order + '/documents', {
+            method: 'POST', headers: { Authorization: 'Bearer ' + token(), Accept: 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error?.message || error.message || 'Unable to prepare this document.');
+        }
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(await response.blob());
+        link.download = response.headers.get('Content-Disposition')?.match(/filename="([A-Z0-9-]+\.pdf)"/)?.[1] || 'order.pdf';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch (error) { showToast(error.message, 'error'); }
+    finally { button.textContent = label; button.disabled = false; }
+});
+
 async function loadOrders(){
  const root=$('[data-orders]');if(!root)return;
  if(!token()){root.innerHTML='<p>Sign in to view your orders.</p><a href="/account/login">Sign in</a>';return;}
  const id=root.dataset.orderId;
- async function page(n=1){try{const data=await api(id?'/orders/'+encodeURIComponent(id):'/orders?page='+n);if(id){root.innerHTML=`<p><a href="/account/orders">All orders</a></p><h2>${esc(data.order_number)}</h2><p>Status: ${esc(data.status)} · Payment: ${esc(data.payment_status)}</p><p>Total: ${money(data.grand_total)}</p>${(data.seller_orders||[]).map(s=>`<article><h3>${esc(s.seller_order_number)} — ${esc(s.status)}</h3>${(s.items||[]).map(i=>`<p>${esc(i.product_name)} × ${Number(i.quantity)} — ${money(i.line_total)}</p>`).join('')}${(s.shipments||[]).map(t=>`<p>Shipment: ${esc(t.carrier_name)} · ${esc(t.tracking_number)} · ${esc(t.status)}</p>`).join('')}</article>`).join('')}<h3>Order history</h3>${(data.histories||[]).map(h=>`<p>${esc(h.to_status)} · ${esc(h.created_at)}</p>`).join('')}`;return;}
+ const filters=$('[data-order-search]');
+ if(filters){
+   filters.hidden=false;
+   filters.onsubmit=event=>{event.preventDefault();page();};
+ }
+ function address(label,value){
+   if(!value)return '';
+   const parts=[value.recipient_name,value.address_line_1,value.address_line_2,value.city,value.state,value.postal_code,value.country_code];
+   return `<p><strong>${label}</strong> ${parts.filter(Boolean).map(esc).join(', ')}</p>`;
+ }
+ let latest=0;
+ async function page(n=1){
+ const current=++latest;
+ root.textContent='Loading orders…';
+ try{
+ const params=new URLSearchParams(filters?new FormData(filters):undefined);
+ params.set('page',String(n));
+ const data=await api(id?'/orders/'+encodeURIComponent(id):'/orders?'+params);
+ if(current!==latest)return;
+ if(id){root.innerHTML=`<p><a href="/account/orders">All orders</a></p><h2>${esc(data.order_number)}</h2><p>Status: ${esc(data.status)} · Payment: ${esc(data.payment_method)} · ${esc(data.payment_status)}</p>${address("Shipping",data.shipping_address_snapshot)}${address("Billing",data.billing_address_snapshot)}<p>Original total: ${money(data.grand_total)}</p>
+${data.histories?.some(h => h.to_status === 'confirmed') && !data.pricing_review_required ? '<button class="button" data-document>Order summary PDF</button>' : ''}
+${data.pricing_review_required ? '<p role="alert">Historical pricing needs review. Contact support.</p>' : ''}
+${data.collection_due != null ? `<p><strong>COD due: ${money(data.collection_due)}</strong></p>` : ''}${(data.seller_orders||[]).map(s=>`<article><h3>${esc(s.seller_order_number)} — ${esc(s.status)}</h3>
+${data.histories?.some(h => h.to_status === 'confirmed') && !data.pricing_review_required ? `<button class="button" data-document data-group="${Number(s.id)}">Seller invoice PDF</button>` : ''}
+${(s.adjustments || []).filter(row => ['refunded','adjusted'].includes(row.status)).map(row => `<button class="button" data-document data-group="${Number(s.id)}" data-credit="${Number(row.id)}">Credit note · ${money(row.amount)}</button>`).join('')}
+${s.collection_due != null ? `<p>Group COD due: ${money(s.collection_due)}</p>` : ''}
+${(s.adjustments || []).map(row => `<p>${esc(row.kind)} · ${esc(row.status)} · ${money(row.amount)}</p>${row.events.map(entry=>`<p>${esc(entry.created_at)} · ${esc(entry.status)} · ${esc(entry.reason)}</p>`).join('')}`).join('')}
+${s.can_cancel ? `<form data-cancel-group="${Number(s.id)}" class="flex flex-wrap gap-3 items-end">
+<fieldset class="w-full"><legend>Units to cancel · enter zero to keep a line</legend>
+${s.items.filter(item => item.remaining_quantity > 0).map(item => `<label class="block py-2">${esc(item.product_name)} ${esc(item.variant_name || '')}
+<input class="w-24 rounded border p-2" type="number" min="0" data-cancel-item="${Number(item.id)}" max="${Number(item.remaining_quantity)}" value="${Number(item.remaining_quantity)}" required></label>`).join('')}
+</fieldset><label>Reason for cancelling this seller’s items
+<input class="block rounded border p-2" name="reason" required maxlength="500"></label>
+<button type="submit" class="button">Request cancellation</button>
+<span role="alert"></span></form>` : ''}${(s.items||[]).map(i=>`<p>${esc(i.product_name)} ${esc(i.variant_name||"")} · ${money(i.unit_price)} × ${Number(i.quantity)} — ${money(i.line_total)}</p>
+${returnForm(i)}${i.seller_offer_id ? `<form data-reorder="${Number(i.id)}" class="flex flex-wrap items-center gap-3">
+<label>Quantity <input class="w-20 rounded border p-2" name="quantity" type="number" min="1" max="1000" value="${Number(i.quantity)}" required></label>
+<button class="button" type="submit">Buy again at current price</button>
+<span role="status"></span></form>` : '<p>Original offer unavailable</p>'}`).join('')}${(s.shipments||[]).map(t=>`<p>Shipment: ${esc(t.carrier_name)} · ${esc(t.tracking_number)} · ${esc(t.status)} ${t.tracking_url?'<a class="underline" rel="noreferrer noopener" href="'+esc(t.tracking_url)+'">Track with courier</a>':''}</p>`).join('')}</article>`).join('')}<h3>Order history</h3>${(data.histories||[]).map(h=>`<p>${esc(h.to_status)} ${esc(h.reason || "")} · ${esc(h.created_at)}</p>`).join('')}`;return;}
  root.innerHTML=(data.data||[]).map(o=>`<article><h3><a href="/account/orders/${Number(o.id)}">${esc(o.order_number)}</a></h3><p>${esc(o.status)} · ${money(o.grand_total)}</p></article>`).join('')||'<p>No orders yet.</p>';const nav=document.createElement('div');for(const [label,target] of [['Previous',n-1],['Next',n+1]]){if(target<1||target>Number(data.last_page))continue;const b=document.createElement('button');b.textContent=label;b.className='button';b.onclick=()=>page(target);nav.append(b);}root.append(nav);
- }catch(error){root.textContent=error.message;}}
+ }catch(error){if(current===latest)root.textContent=error.message;}}
  await page();
 }
 loadCheckout({ api, token, esc, money, refreshCartCount }); loadCheckoutRules({ api, token }); loadOrders();
+
+async function loadCancellations(page = 1) {
+    const root = $('[data-cancellations]');
+    if (!root) return;
+    if (!token()) {
+        root.innerHTML = '<a href="/account/login">Sign in to review requests</a>';
+        return;
+    }
+    root.textContent = 'Loading requests…';
+    try {
+        const { admin, requests } = await api('/cancellations?page=' + page);
+        if (!requests.data.length && page > 1) return loadCancellations(page - 1);
+        root.innerHTML = requests.data.map(group => `
+            <article class="shopping-panel min-w-0 break-words">
+                <h2>${esc(group.seller_order_number)}</h2>
+                <p>Adjustment: ${group.adjustment_amount == null ? 'Needs review' : money(group.adjustment_amount)}</p>
+                <ul>${group.items.filter(item => group.requested_lines?.[item.id]).map(item => `<li>${Number(group.requested_lines[item.id].quantity)} × ${esc(item.product_name)} ${esc(item.variant_name || '')}</li>`).join('')}</ul>
+                <p class="my-3">Customer reason: ${esc(group.reason)}</p>
+                <form class="grid gap-3">
+                    <label>Decision reason<input name="reason" required maxlength="500" class="block w-full rounded border p-2"></label>
+                    <div class="flex flex-wrap gap-3">
+                        <button type="submit" class="button" value="cancelled">Approve cancellation</button>
+                        <button type="submit" class="button" value="declined">Decline and resume fulfilment</button>
+                    </div>
+                    <span role="alert"></span>
+                </form>
+            </article>`).join('') || '<p>No cancellation requests awaiting review.</p>';
+        root.querySelectorAll('form').forEach((form, index) => {
+            const group = requests.data[index];
+            form.onsubmit = async event => {
+                event.preventDefault();
+                const status = event.submitter?.value;
+                if (!status || form.dataset.busy) return;
+                if (!confirm(status === 'cancelled' ? 'Cancel this seller order and restore stock?' : 'Resume fulfilment?')) return;
+                const path = admin ? `/admin/seller-orders/${group.id}/cancellation`
+                    : `/seller/accounts/${group.seller_account_id}/orders/${group.id}/status`;
+                form.dataset.busy = '1';
+                const message = form.querySelector('[role="alert"]');
+                message.textContent = 'Saving decision…';
+                try {
+                    await api(path, { method: 'PATCH', body: JSON.stringify({ status, reason: form.elements.reason.value }) });
+                    await loadCancellations(page);
+                } catch (error) {
+                    message.textContent = error.message;
+                    delete form.dataset.busy;
+                }
+            };
+        });
+        for (const next of [page - 1, page + 1]) {
+            if (next < 1 || next > requests.last_page) continue;
+            const button = document.createElement('button');
+            button.className = 'button';
+            button.textContent = next < page ? 'Previous page' : 'Next page';
+            button.onclick = () => loadCancellations(next);
+            root.append(button);
+        }
+    } catch (error) {
+        root.textContent = error.message;
+    }
+}
+loadCancellations();
+
+$('[data-orders]')?.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-return-item]');
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Submitting…';
+    try {
+        await api('/order-items/' + form.dataset.returnItem + '/returns', { method: 'POST', body: new FormData(form) });
+        location.reload();
+    } catch (error) {
+        form.querySelector('[role="alert"]').textContent = error.message;
+        button.disabled = false;
+        button.textContent = 'Request return';
+    }
+});
+
+function returnForm(item) {
+    if (!item.returnable_quantity) return '';
+    return `<details class="my-3">
+        <summary>Return items · eligible through ${esc(item.return_until)}</summary>
+        <form data-return-item="${Number(item.id)}" class="grid gap-3 py-4">
+            <label>Quantity <input class="w-20 rounded border p-2" name="quantity" type="number" min="1" max="${Number(item.returnable_quantity)}" value="1" required></label>
+            <label>Reason <textarea class="block w-full rounded border p-2" required maxlength="500" name="reason"></textarea></label>
+            <label>Optional photo · JPEG, PNG or WebP, up to 4 MB
+                <input class="block max-w-full" type="file" name="evidence" accept="image/jpeg,image/png,image/webp"></label>
+            <button type="submit" class="button">Request return</button><span role="alert"></span>
+        </form>
+    </details>`;
+}
+
+async function loadAdjustments(page = 1) {
+    const root = $('[data-adjustments]');
+    if (!root) return;
+    if (!token()) {
+        root.innerHTML = '<a href="/account/login">Sign in to review returns</a>';
+        return;
+    }
+    root.textContent = 'Loading decisions…';
+    try {
+        const { admin, requests } = await api('/adjustments?page=' + page);
+        const choices = {
+            requested: {accepted:'Accept return',declined:'Decline return'},
+            accepted: {received:'Confirm receipt'},
+            received: {refund_pending:'Recommend refund',declined:'Reject after inspection'},
+            refund_pending: admin ? {approved:'Approve refund',declined:'Decline refund'} : {},
+            approved: admin ? {refunded:'Reconcile completed refund'} : {},
+        };
+        root.innerHTML = requests.data.map(row => {
+            const actions = row.kind === 'cancel' && row.status === 'requested' ? {} : choices[row.status] || {};
+            return `<article class="shopping-panel min-w-0 break-words">
+                <h3>${esc(row.seller_order_number)} · ${esc(row.kind)} · ${money(row.amount_minor / 100)}</h3>
+                <ul>${row.lines.map(line => `<li>${Number(line.quantity)} × ${esc(line.name)}</li>`).join('')}</ul>
+                <ol class="my-3">${row.history.map(entry => `<li>${esc(entry.created_at)} · ${esc(entry.status)} · ${esc(entry.reason)}</li>`).join('')}</ol>
+                ${row.has_evidence ? '<button class="button" data-evidence>Download photo</button>' : ''}
+                ${admin && !row.collected ? `<form class="grid gap-3 my-4" data-collection>
+                    <strong>Record verified seller COD collection</strong>
+                    <label>Amount collected <input class="block w-full border p-2" name="amount" required placeholder="0.00"></label>
+                    <label>Collection reference <input class="block w-full border p-2" name="reference" required maxlength="100"></label>
+                    <button class="button">Record collection</button></form>` : ''}
+                ${row.can_submit_test_refund?'<button class="button" data-submit-refund>Submit Razorpay test refund</button>':''}
+                ${row.submission?'<p>Test submission · '+esc(row.submission.status)+' '+esc(row.submission.provider_reference||'Review provider records')+'</p>':''}
+                ${Object.keys(actions).length ? `<form class="grid gap-3">
+                    <label>Reason or inspection findings <textarea class="block w-full border p-2" name="reason" maxlength="500" required></textarea></label>
+                    ${row.status === 'received' ? '<label><input type="checkbox" name="restock"> Inspected and suitable for resale</label>' : ''}
+                    ${row.status === 'approved' ? `<label>${row.prepaid ? 'Processed Razorpay refund ID' : 'Completed manual transfer reference'}<input class="block w-full border p-2" name="reference" maxlength="100" required></label>` : ''}
+                    <div class="flex flex-wrap gap-3">${Object.entries(actions).map(([status,label])=>`<button class="button" value="${status}">${label}</button>`).join('')}</div>
+                </form>` : ''}
+                <p role="status"></p>
+            </article>`;
+        }).join('') || '<p>No returns or prepaid adjustments yet.</p>';
+        root.querySelectorAll('article').forEach((article, index) => {
+            const row = requests.data[index];
+            const path = '/adjustments/' + row.id;
+            const message = article.querySelector('[role="status"]');
+            article.querySelector('[data-submit-refund]')?.addEventListener('click',async event=>{
+                if(!confirm('Submit this approved amount in Razorpay Test Mode?'))return;
+                event.currentTarget.disabled=true;
+                try{await api(path+'/test-refund',{method:'POST'});await loadAdjustments(page);}
+                catch(error){message.textContent=error.message+' Reload and check submission history before proceeding.';}
+            });
+            article.querySelector('[data-evidence]')?.addEventListener('click', async () => {
+                try {
+                    const response = await fetch(API + path + '/evidence', { headers: { Authorization: 'Bearer ' + token(), Accept: 'application/json' } });
+                    if (!response.ok) throw new Error('Cannot access evidence.');
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(await response.blob());
+                    link.download = 'return-photo-' + row.id;
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+                } catch (error) { message.textContent = error.message; }
+            });
+            article.querySelectorAll('form').forEach(form => {
+                form.onsubmit = async event => {
+                    event.preventDefault();
+                    if (!event.submitter || article.dataset.busy || !confirm(event.submitter.textContent + '?')) return;
+                    article.dataset.busy = '1';
+                    message.textContent = 'Saving…';
+                    const data = Object.fromEntries(new FormData(form));
+                    const collection = form.hasAttribute('data-collection');
+                    if (!collection) {
+                        data.status = event.submitter.value;
+                        data.restock = Boolean(data.restock);
+                    }
+                    try {
+                        await api(collection ? '/admin/seller-orders/' + row.seller_order_id + '/collection' : path,
+                            { method: collection ? 'POST' : 'PATCH', body: JSON.stringify(data) });
+                        await loadAdjustments(page);
+                    } catch (error) {
+                        message.textContent = error.message;
+                        delete article.dataset.busy;
+                    }
+                };
+            });
+        });
+        for (const n of [page - 1, page + 1]) {
+            if (n < 1 || n > requests.last_page) continue;
+            const button = document.createElement('button');
+            button.className = 'button';
+            button.textContent = n < page ? 'Previous returns' : 'More returns';
+            button.onclick = () => loadAdjustments(n);
+            root.append(button);
+        }
+    } catch (error) { root.textContent = error.message; }
+}
+loadAdjustments();
+
+async function loadInbox(page = 1) {
+    const root = $('[data-notice-center]');
+    if (!root) return;
+    const inbox = root.querySelector('[data-inbox]');
+    const form = root.querySelector('form');
+    if (!token()) {
+        inbox.innerHTML = '<a href="/account/login">Sign in to see your notifications</a>';
+        return;
+    }
+    inbox.textContent = 'Loading messages…';
+    try {
+        const {items, unread_count, preferences, deliveries} = await api('/notifications?page=' + page);
+        form.hidden = false;
+        for (const [name, value] of Object.entries(preferences)) form.elements[name].checked = value;
+        form.onsubmit = async event => {
+            event.preventDefault();
+            const button = form.querySelector('button');
+            const message = form.querySelector('[role="status"]');
+            button.disabled = true;
+            message.textContent = 'Saving…';
+            try {
+                const body = Object.fromEntries(Object.keys(preferences).map(key => [key,form.elements[key].checked]));
+                await api('/notifications/preferences', {method:'PUT', body:JSON.stringify(body)});
+                message.textContent = 'Saved';
+            } catch (error) { message.textContent = error.message; }
+            finally { button.disabled = false; }
+        };
+        inbox.innerHTML = `<h2>Inbox · ${Number(unread_count)} unread</h2>
+            ${unread_count ? '<button class="button" data-read="read-all">Mark all read</button>' : ''}
+            ${items.data.map(item=>`<article class="shopping-panel my-3 break-words"><small>${esc(item.created_at)}</small>
+            <p>${esc(item.data.message || item.data.event || 'Account update')}</p>
+            ${item.read_at ? 'Read' : `<button class="button" data-read="${esc(item.id)}/read">Mark read</button>`}</article>`).join('') || '<p>No messages yet.</p>'}
+            ${page > 1 ? '<button class="button" data-step="-1">Previous</button>' : ''}
+            ${page < items.last_page ? '<button class="button" data-step="1">Next</button>' : ''}
+            <details class="my-4"><summary>Recent delivery history</summary>
+            ${deliveries.map(d=>`<p class="py-2 break-words">${esc(d.created_at)} · ${esc(d.channel)} · ${esc(d.status)} · ${esc(d.message)}</p>`).join('') || '<p>No delivery attempts.</p>'}</details>`;
+        inbox.onclick = async event => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            button.disabled = true;
+            try {
+                if (button.dataset.read) await api('/notifications/' + button.dataset.read,{method:'PATCH'});
+                await loadInbox(page + Number(button.dataset.step || 0));
+            } catch (error) { button.disabled = false; showToast(error.message,'error'); }
+        };
+    } catch (error) { inbox.textContent = error.message; }
+}
+loadInbox();
+
+async function loadReview() {
+    const root = $('[data-review-product]');
+    if (!root || !token()) return;
+    const path = '/products/' + root.dataset.reviewProduct + '/review';
+    root.textContent = 'Checking purchase…';
+    try {
+        const { eligible, review } = await api(path);
+        if (!eligible) {
+            root.textContent = 'You can review this item after delivery.';
+            return;
+        }
+        root.innerHTML = `<form class="shopping-panel grid gap-3">
+            <p>${review ? esc(review.status) + ' ' + esc(review.reason || '') : 'How was this product?'}</p>
+            <label>Rating <select name="rating" required><option value="">Choose</option>
+            ${[5,4,3,2,1].map(rating => `<option value="${rating}">${rating} / 5</option>`).join('')}</select></label>
+            <label>Review <textarea name="body" required maxlength="2000" class="block w-full border rounded p-3"></textarea></label>
+            <button class="button">${review ? 'Update review' : 'Submit for moderation'}</button>
+            <div role="status"></div></form>`;
+        const form = root.querySelector('form');
+        form.elements.rating.value = review?.rating || '';
+        form.elements.body.value = review?.body || '';
+        form.onsubmit = async event => {
+            event.preventDefault();
+            form.querySelector('button').disabled = true;
+            try {
+                await api(path, {method:review ? 'PUT':'POST', body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+                location.reload();
+            } catch (error) {
+                form.querySelector('[role="status"]').textContent = error.message;
+                form.querySelector('button').disabled = false;
+            }
+        };
+    } catch (error) { root.textContent = error.message; }
+}
+
+async function loadModeration(page = 1) {
+    const root = $('[data-moderation]');
+    if (!root) return;
+    try {
+        const pending = await api('/admin/reviews?page=' + page);
+        if (!pending.data.length && page > 1) return loadModeration(page - 1);
+        root.innerHTML = pending.data.map(row => `<form class="shopping-panel grid gap-3 break-words">
+            <h2>${esc(row.name)} · ${Number(row.rating)}/5</h2><p>${esc(row.body)}</p>
+            <label>Reason for rejection<input name="reason" class="block w-full border rounded p-2" maxlength="500"></label>
+            <div><button class="button" value="approved">Publish</button> <button class="button" value="rejected">Reject</button></div>
+            <span role="status"></span></form>`).join('') || '<p>No pending reviews.</p>';
+        root.querySelectorAll('form').forEach((form,index) => {
+            form.onsubmit = async event => {
+                event.preventDefault();
+                if (!event.submitter || form.dataset.busy) return;
+                form.dataset.busy = '1';
+                try {
+                    await api('/admin/reviews/' + pending.data[index].id, {method:'PATCH', body:JSON.stringify({status:event.submitter.value,reason:form.elements.reason.value})});
+                    await loadModeration(page);
+                } catch (error) {
+                    form.querySelector('[role="status"]').textContent = error.message;
+                    delete form.dataset.busy;
+                }
+            };
+        });
+        for (const n of [page-1,page+1]) {
+            if (n < 1 || n > pending.last_page) continue;
+            const button = document.createElement('button');
+            button.className = 'button';
+            button.textContent = n < page ? 'Previous' : 'Next';
+            button.onclick = () => loadModeration(n);
+            root.append(button);
+        }
+    } catch (error) { root.textContent = error.message; }
+}
+loadReview();
+loadModeration();
+
+let recentUpdate = Promise.resolve();
+const viewed = $('[data-review-product]');
+if (viewed) {
+    recentUpdate = api('/cart/lists/' + viewed.dataset.reviewProduct, {method:'POST', body:JSON.stringify({kind:'recent'})})
+        .catch(() => showToast('Recent view could not be saved.', 'error'));
+}
+document.querySelectorAll('[data-compare]').forEach(button => button.onclick = async () => {
+    button.disabled = true;
+    try {
+        await recentUpdate;
+        await api('/cart/lists/' + button.dataset.compare, {method:'POST', body:JSON.stringify({kind:'compare'})});
+        location.href = '/lists';
+    } catch (error) { button.disabled = false; showToast(error.message, 'error'); }
+});
+
+async function loadLists() {
+    const root = $('[data-lists]');
+    if (!root) return;
+    try {
+        const entries = await api('/cart/lists');
+        const remove = item => `<button class="text-button" data-remove="${item.kind}/${Number(item.id)}">Remove</button>`;
+        const title = item => item.url ? `<a class="font-semibold underline" href="${esc(item.url)}">${esc(item.name)}</a>` : 'Unavailable product';
+        const stock = item => item.available ? 'Available' : 'Unavailable';
+        const price = item => item.price != null ? money(item.price) : '—';
+        const compare = entries.filter(item => item.kind === 'compare');
+        const specs = {
+            Product:title, Brand:item => esc(item.brand || '—'), 'From':price, Stock:stock,
+            Specifications:item => esc(item.description || '—'),
+            Variants:item => item.variants.map(v => `<p>${esc(v.name)} ${Object.entries(v.attributes || {}).map(([key,val]) => esc(key) + ': ' + esc(typeof val === 'object' ? JSON.stringify(val) : val)).join(' · ')}</p>`).join(''),
+            Actions:remove,
+        };
+        root.innerHTML = `<h2 class="mt-6">Comparison</h2>` + (compare.length ?
+            `<div class="overflow-x-auto" tabindex="0"><table class="w-full text-left"><tbody>
+            ${Object.entries(specs).map(([label,render])=>`<tr class="border-b"><th scope="row" class="p-3">${label}</th>
+            ${compare.map(item=>`<td class="min-w-48 max-w-80 break-words p-3 align-top">${render(item)}</td>`).join('')}</tr>`).join('')}
+            </tbody></table></div>` : '<p>Add products from the catalogue to compare them.</p>');
+        for (const [kind,label] of [['saved','Saved for later'],['recent','Recently viewed']]) {
+            const items = entries.filter(item => item.kind === kind);
+            root.insertAdjacentHTML('beforeend',`<h2 class="mt-6">${label}</h2>
+                ${kind === 'recent' && items.length ? '<button class="text-button" data-remove="recent">Clear history</button>' : ''}
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${items.map(item=>`
+                <article class="shopping-panel min-w-0 break-words">${title(item)}
+                <p>${price(item)} · ${stock(item)}</p>
+                ${kind === 'saved' ? `<button class="button" data-restore="${Number(item.id)}" ${item.available ? '' : 'disabled'}>Restore ${Number(item.quantity)} to bag</button>` : ''}
+                ${remove(item)}</article>`).join('') || '<p>No products yet.</p>'}</div>`);
+        }
+        root.onclick = async event => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            button.disabled = true;
+            try {
+                if (button.dataset.restore) {
+                    await api('/cart/saved/' + button.dataset.restore + '/restore', {method:'POST'});
+                    await refreshCartCount();
+                } else {
+                    await api('/cart/lists/' + button.dataset.remove, {method:'DELETE'});
+                }
+                await loadLists();
+            } catch (error) { showToast(error.message,'error'); button.disabled = false; }
+        };
+    } catch (error) { root.textContent = error.message; }
+}
+loadLists();
+
+if ($('[data-portal]')) {
+    import('./seller-portal').then(({sellerPortal})=>sellerPortal({api,esc,money,token,tokenKey,API}))
+        .catch(()=>{ $('[data-portal-status]').textContent='Unable to load seller tools. Reload to retry.'; });
+}
+
+const auditForm = $('[data-audit]');
+async function loadAudit(page = 1) {
+    if (!auditForm) return;
+    const root = $('[data-audit-results]');
+    const query = new URLSearchParams(new FormData(auditForm));
+    query.set('page',page);
+    root.textContent = 'Loading audit…';
+    try {
+        const rows = await api('/admin/audits?' + query);
+        root.innerHTML = rows.data.length ? `<table class="w-full text-left"><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entities</th><th>Result</th></tr></thead><tbody>
+            ${rows.data.map(row=>`<tr class="border-b"><td class="p-2">${esc(row.created_at)}</td><td>${esc(row.actor_id || 'System')}</td>
+            <td>${esc(row.method)} ${esc(row.action)}</td><td class="p-2">${esc(row.entities)}</td><td>${esc(row.response_status)} ${esc(row.transition || '')}</td></tr>`).join('')}
+            </tbody></table>` : '<p>No matching events.</p>';
+        for (const n of [page-1,page+1]) {
+            if (n < 1 || n > rows.last_page) continue;
+            const button = document.createElement('button');
+            button.className = 'button';
+            button.textContent = n < page ? 'Previous' : 'Next';
+            button.onclick = () => loadAudit(n);
+            root.append(button);
+        }
+    } catch (error) { root.textContent = error.message; }
+}
+auditForm?.addEventListener('submit', event => {event.preventDefault(); loadAudit();});
+loadAudit();
+
+async function productQueue(page=1) {
+    const root=$('[data-product-queue]');
+    if(!root) return;
+    root.setAttribute('aria-busy','true');
+    try {
+        const pending=await api('/admin/products?status=pending_review&page='+page);
+        if(!pending.data.length && page>1) return productQueue(page-1);
+        root.innerHTML=pending.data.map(item=>`<form class="shopping-panel grid gap-3 min-w-0 break-words">
+            <h3>${esc(item.name)} · ${esc(item.category?.name||'')}</h3>
+            <p>${esc(item.brand?.name||'')} ${esc(item.description||'')}</p>
+            ${item.variants.map(row=>'<p>'+esc(row.name)+' '+esc(JSON.stringify(row.attribute_values||{}))+'</p>').join('')}
+            <div class="flex flex-wrap gap-2">${item.media.map(m=>'<img class="w-32 object-contain" data-image="'+Number(m.id)+'" alt="'+esc(m.alt_text||item.name)+'">').join('')}</div>
+            <label>Reason for rejection<input name="reason" class="block w-full border rounded p-2" maxlength="2000"></label>
+            <div><button class="button" value="approve">Approve product</button> <button class="button" value="reject">Reject product</button></div>
+            <span role="status"></span></form>`).join('') || '<p>No products waiting for review.</p>';
+        root.querySelectorAll('form').forEach((form,i)=>{
+            const path='/admin/products/'+pending.data[i].id;
+            for(const img of form.querySelectorAll('[data-image]')) {
+                fetch(API+path+'/images/'+img.dataset.image,{headers:{Authorization:'Bearer '+token()}})
+                    .then(response=>{if(!response.ok) throw new Error(); return response.blob();})
+                    .then(blob=>{
+                        const url=URL.createObjectURL(blob);
+                        img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+                        img.src=url;
+                    }).catch(()=>{img.alt='Photo unavailable';});
+            }
+            form.onsubmit=async event=>{
+                event.preventDefault();
+                if(!event.submitter||form.dataset.busy)return;
+                form.dataset.busy='1';
+                try {
+                    await api(path+'/'+event.submitter.value,{method:'POST',body:JSON.stringify({reason:form.elements.reason.value})});
+                    await productQueue(page);
+                } catch(error) {
+                    form.querySelector('[role=status]').textContent=error.message;
+                    delete form.dataset.busy;
+                }
+            };
+        });
+        for(const n of [page-1,page+1]){
+            if(n<1||n>pending.last_page)continue;
+            const button=document.createElement('button');
+            button.className='button';
+            button.textContent=n<page?'Previous products':'Next products';
+            button.onclick=()=>productQueue(n);
+            root.append(button);
+        }
+    } catch(error) {root.textContent=error.message;}
+    finally {root.removeAttribute('aria-busy');}
+}
+productQueue();

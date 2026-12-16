@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Notifications\LowStockNotification;
+use App\Services\OrderNotices;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,6 +23,29 @@ class InventoryItem extends Model
             'quantity_in_transit' => 'integer', 'low_stock_threshold' => 'integer',
             'lock_version' => 'integer',
         ];
+    }
+
+    public function notifyThresholdCrossing(int $previous, int $previousLimit): void
+    {
+        $available = $this->available_quantity;
+        if ($available > $this->low_stock_threshold || ($available === 0 ? $previous === 0 : $previous <= $previousLimit)) {
+            return;
+        }
+        $offer = $this->offer;
+        $seller = $offer->sellerAccount;
+        if ($seller->status !== 'approved') {
+            return;
+        }
+        $notices = app(OrderNotices::class);
+        foreach ($seller->users()->wherePivot('status', 'active')->get() as $member) {
+            if (! $member->hasVerifiedEmail() || ($member->pivot->membership_role !== 'owner' && ! $member->canForSeller($seller->id, 'inventory.view') && ! $member->canForSeller($seller->id, 'inventory.manage'))) {
+                continue;
+            }
+            if ($notices->preferences($member->id)['in_app']) {
+                $member->notify(new LowStockNotification($this->id, $offer->seller_sku, $available, $this->low_stock_threshold));
+            }
+            $notices->queue($member->id, "stock-$this->id-$this->lock_version", 'stock', [':sku' => $offer->seller_sku, ':status' => $available === 0 ? 'out of stock' : "low stock ($available remaining)"], externalOnly: true);
+        }
     }
 
     public function offer(): BelongsTo

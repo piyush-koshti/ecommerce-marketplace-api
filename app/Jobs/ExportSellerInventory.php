@@ -6,6 +6,7 @@ use App\Models\DataOperation;
 use App\Models\SellerAccount;
 use App\Models\SellerOffer;
 use App\Models\User;
+use App\Support\CsvCell;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -34,7 +35,7 @@ class ExportSellerInventory implements ShouldQueue
             || ! $seller
             || $seller->status !== 'approved'
             || ! $seller->users()->whereKey($actor->id)->wherePivot('status', 'active')->exists()
-            || (! $actor->hasPermissionTo('inventory.view') && ! $actor->hasPermissionTo('inventory.manage'))
+            || (! $actor->canForSeller($seller->id, 'inventory.view') && ! $actor->canForSeller($seller->id, 'inventory.manage'))
         ) {
             $operation->update([
                 'status' => 'failed',
@@ -81,7 +82,7 @@ class ExportSellerInventory implements ShouldQueue
                             continue;
                         }
 
-                        fputcsv($stream, [
+                        fputcsv($stream, array_map(CsvCell::format(...), [
                             $offer->seller_sku,
                             $offer->variant?->product?->name ?? '',
                             $offer->variant?->name ?? '',
@@ -91,7 +92,7 @@ class ExportSellerInventory implements ShouldQueue
                             $inventory->quantity_damaged,
                             $inventory->available_quantity,
                             $inventory->low_stock_threshold,
-                        ], ',', '"', '');
+                        ]), ',', '"', '');
                         $count++;
                     }
                 });

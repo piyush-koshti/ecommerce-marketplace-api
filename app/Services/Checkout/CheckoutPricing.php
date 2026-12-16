@@ -54,6 +54,7 @@ class CheckoutPricing
             $this->checkCoupon($coupon, $customerKey, $userId);
             foreach ($lines as $index => $line) {
                 if (($coupon->scope === 0 || $coupon->scope === (int) $line['offer']->seller_account_id)
+                    && (empty($coupon->settings['category_ids']) || in_array((int) $line['offer']->variant->product->category_id, array_map('intval', $coupon->settings['category_ids']), true))
                     && (empty($coupon->settings['offer_ids']) || in_array((int) $line['offer']->id, array_map('intval', $coupon->settings['offer_ids']), true))) {
                     $eligible[$index] = $line['gross'];
                 }

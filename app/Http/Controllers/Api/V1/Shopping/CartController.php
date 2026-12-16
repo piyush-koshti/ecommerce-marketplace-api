@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1\Shopping;
 use App\Http\Controllers\Controller;
 use App\Models\Cart;
 use App\Models\CartItem;
+use App\Models\OrderItem;
+use App\Models\Product;
 use App\Models\SellerOffer;
 use App\Models\User;
 use App\Support\Api\ApiResponse;
@@ -33,13 +35,33 @@ class CartController extends Controller
             'seller_offer_id' => ['required', 'integer', 'exists:seller_offers,id'],
             'quantity' => ['required', 'integer', 'min:1', 'max:1000'],
         ]);
-        $offer = SellerOffer::with(['variant.product', 'sellerAccount', 'inventory'])->findOrFail($data['seller_offer_id']);
-        abort_unless($this->offerIsPurchasable($offer), 422, 'This offer is not currently available.');
+
+        return $this->addOffer($request, (int) $data['seller_offer_id'], (int) $data['quantity']);
+    }
+
+    public function reorder(Request $request, OrderItem $item): JsonResponse
+    {
+        abort_unless((int) $item->sellerOrder->order->user_id === (int) $request->user()->id, 404);
+        abort_unless($item->seller_offer_id, 422, 'This offer is no longer available.');
+        $data = $request->validate(['quantity' => ['required', 'integer', 'min:1', 'max:1000']]);
+
+        return $this->addOffer($request, (int) $item->seller_offer_id, (int) $data['quantity'], $item);
+    }
+
+    private function addOffer(Request $request, int $offerId, int $quantity, ?OrderItem $original = null): JsonResponse
+    {
         $cart = $this->resolveCart($request, true);
-        $item = DB::transaction(function () use ($cart, $offer, $data) {
+        $item = DB::transaction(function () use ($cart, $offerId, $quantity, $original): CartItem {
             Cart::active()->lockForUpdate()->findOrFail($cart->id);
+            $offer = SellerOffer::with(['variant.product', 'sellerAccount'])->lockForUpdate()->findOrFail($offerId);
+            if ($original) {
+                abort_unless((int) $offer->seller_account_id === (int) $original->sellerOrder->seller_account_id
+                    && (int) $offer->product_variant_id === (int) $original->product_variant_id, 422, 'The original offer has changed.');
+            }
+            $offer->setRelation('inventory', $offer->inventory()->lockForUpdate()->first());
+            abort_unless($this->offerIsPurchasable($offer), 422, 'This offer is not currently available.');
             $item = CartItem::firstOrNew(['cart_id' => $cart->id, 'seller_offer_id' => $offer->id]);
-            $newQuantity = (int) $item->quantity + $data['quantity'];
+            $newQuantity = (int) $item->quantity + $quantity;
             abort_if($newQuantity > 1000, 422, 'Cart quantity limit exceeded.');
             abort_if(! $offer->inventory || ($offer->inventory->quantity_on_hand - $offer->inventory->quantity_reserved - $offer->inventory->quantity_damaged) < $newQuantity, 422, 'Insufficient available stock.');
             $item->quantity = $newQuantity;
@@ -106,6 +128,111 @@ class CartController extends Controller
         }, 3);
 
         return ApiResponse::success(['merged' => $merged, 'cart' => $userCart->fresh('items')]);
+    }
+
+    private function ownerKey(Cart $cart): string
+    {
+        return $cart->user_id ? 'user-'.$cart->user_id : 'guest-'.$cart->id;
+    }
+
+    public function lists(Request $request): JsonResponse
+    {
+        $cart = $this->resolveCart($request, false);
+        $rows = $cart ? DB::table('shopping_lists')->where('owner', $this->ownerKey($cart))->latest('id')->get() : collect();
+        $products = Product::whereKey($rows->pluck('product_id'))->where('status', 'approved')
+            ->with(['brand', 'variants' => fn ($query) => $query->where('is_active', true),
+                'variants.offers' => fn ($query) => $query->where('status', 'active')->whereHas('sellerAccount', fn ($seller) => $seller->where('status', 'approved')),
+                'variants.offers.inventory'])->get()->keyBy('id');
+        $items = $rows->map(function (object $row) use ($products): array {
+            $product = $products->get($row->product_id);
+            $offers = $product?->variants->flatMap->offers ?? collect();
+            if ($row->kind === 'saved') {
+                $offers = $offers->where('id', $row->target_id);
+            }
+            $available = $offers->filter(fn ($offer) => $offer->inventory && $offer->inventory->quantity_on_hand - $offer->inventory->quantity_reserved - $offer->inventory->quantity_damaged >= $row->quantity);
+
+            return [
+                'id' => $row->id, 'kind' => $row->kind, 'quantity' => $row->quantity, 'name' => $product?->name,
+                'url' => $product ? route('storefront.product', $product->slug, false) : null,
+                'brand' => $product?->brand?->name, 'description' => $product?->description,
+                'price' => $available->min('price') ?? $offers->min('price'), 'available' => $available->isNotEmpty(),
+                'variants' => $product?->variants->map(fn ($v) => ['name' => $v->name, 'attributes' => $v->attribute_values])->values() ?? [],
+            ];
+        });
+
+        return ApiResponse::success($items)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function track(Request $request, Product $product): JsonResponse
+    {
+        abort_unless($product->status === 'approved', 404);
+        $kind = $request->validate(['kind' => ['required', 'in:recent,compare']])['kind'];
+        $cart = $this->resolveCart($request, true);
+        DB::transaction(function () use ($cart, $kind, $product): void {
+            Cart::active()->lockForUpdate()->findOrFail($cart->id);
+            $owner = $this->ownerKey($cart);
+            $list = DB::table('shopping_lists')->where('owner', $owner)->where('kind', $kind);
+            (clone $list)->where('product_id', $product->id)->delete();
+            if ($kind === 'compare') {
+                abort_if((clone $list)->count() >= 4, 422, 'Compare up to four products.');
+                abort_if(Product::whereKey((clone $list)->pluck('product_id'))->where('category_id', '!=', $product->category_id)->exists(), 422, 'Choose products in the same category.');
+            }
+            DB::table('shopping_lists')->insert(['owner' => $owner, 'kind' => $kind, 'target_id' => $product->id, 'product_id' => $product->id, 'created_at' => now()]);
+            if ($kind === 'recent') {
+                $keep = (clone $list)->latest('id')->limit(max(1, min(100, (int) config('marketplace.recent_limit'))))->pluck('id');
+                $list->whereNotIn('id', $keep)->delete();
+            }
+        }, 3);
+
+        return $this->withGuestToken($request, ApiResponse::success(['added' => true]));
+    }
+
+    public function forget(Request $request, string $kind, ?int $entry = null): JsonResponse
+    {
+        $cart = $this->resolveCart($request, false);
+        abort_unless($cart && in_array($kind, ['saved', 'recent', 'compare'], true), 404);
+        $list = DB::table('shopping_lists')->where('owner', $this->ownerKey($cart))->where('kind', $kind);
+        if ($entry) {
+            $list->where('id', $entry);
+        } else {
+            abort_unless($kind === 'recent' && $entry === null, 404);
+        }
+        $list->delete();
+
+        return ApiResponse::success(['removed' => true]);
+    }
+
+    public function saveItem(Request $request, CartItem $item): JsonResponse
+    {
+        $cart = $this->resolveCart($request, false);
+        abort_unless($cart && $cart->id === $item->cart_id, 404);
+        DB::transaction(function () use ($cart, $item): void {
+            Cart::active()->lockForUpdate()->findOrFail($cart->id);
+            $line = $cart->items()->lockForUpdate()->findOrFail($item->id);
+            $key = ['owner' => $this->ownerKey($cart), 'kind' => 'saved', 'target_id' => $line->seller_offer_id];
+            $quantity = (int) DB::table('shopping_lists')->where($key)->value('quantity') + $line->quantity;
+            abort_if($quantity > 1000, 422, 'Saved quantity limit exceeded.');
+            DB::table('shopping_lists')->updateOrInsert($key, ['quantity' => $quantity, 'product_id' => $line->offer->variant->product_id, 'created_at' => now()]);
+            $line->delete();
+        }, 3);
+
+        return ApiResponse::success(['saved' => true]);
+    }
+
+    public function restoreItem(Request $request, int $entry): JsonResponse
+    {
+        $cart = $this->resolveCart($request, false);
+        abort_unless($cart, 404);
+
+        return DB::transaction(function () use ($cart, $request, $entry): JsonResponse {
+            Cart::active()->lockForUpdate()->findOrFail($cart->id);
+            $query = DB::table('shopping_lists')->where('id', $entry)->where('kind', 'saved')->where('owner', $this->ownerKey($cart));
+            $row = $query->lockForUpdate()->firstOrFail();
+            $result = $this->addOffer($request, $row->target_id, $row->quantity);
+            $query->delete();
+
+            return $result;
+        }, 3);
     }
 
     private function resolveCart(Request $request, bool $create): ?Cart

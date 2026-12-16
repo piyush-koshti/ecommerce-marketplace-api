@@ -65,6 +65,8 @@ class MarketplaceDatabaseBackup extends Command
                 $binary,
                 '--defaults-extra-file='.$defaultsFile,
                 '--single-transaction',
+                '--skip-add-drop-table',
+                '--set-gtid-purged=OFF',
                 '--quick',
                 '--routines',
                 '--triggers',
@@ -81,6 +83,7 @@ class MarketplaceDatabaseBackup extends Command
                 return self::FAILURE;
             }
 
+            chmod($outputPath, 0600);
             $this->info('Database backup created: storage/app/private/'.$relativePath);
             $this->line('Size: '.number_format(filesize($outputPath)).' bytes');
 

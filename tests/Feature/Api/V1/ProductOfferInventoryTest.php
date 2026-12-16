@@ -9,6 +9,8 @@ use App\Models\SellerAccount;
 use App\Models\SellerOffer;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
@@ -40,6 +42,33 @@ class ProductOfferInventoryTest extends TestCase
         return [$user, $seller];
     }
 
+    public function test_duplicate_variant_edit_and_suspended_media_access_are_rejected(): void
+    {
+        [$user,$seller] = $this->approvedSeller();
+        [$other,$different] = $this->approvedSeller();
+        Sanctum::actingAs($user);
+        Storage::fake('public');
+        $url = "/api/v1/seller/accounts/{$seller->id}/products";
+        $category = Category::create(['name' => 'Clothing', 'slug' => 'clothing']);
+        $red = ['name' => 'Red', 'attribute_values' => ['colour' => 'Red', 'size' => 'M']];
+        $input = ['category_id' => $category->id, 'slug' => 'cotton', 'name' => 'Cotton', 'variants' => [$red]];
+        $id = $this->postJson($url, $input)->assertCreated()->json('data.id');
+        $duplicate = ['name' => 'Second', 'attribute_values' => ['size' => 'm', 'colour' => 'red']];
+        $this->putJson("$url/$id", ['variants' => [$duplicate], 'name' => 'Edited'] + $input)->assertUnprocessable();
+        $this->assertDatabaseHas('products', ['id' => $id, 'name' => 'Cotton']);
+        $this->assertDatabaseCount('product_variants', 1);
+        $media = "$url/$id/media";
+        $photo = $this->postJson($media, ['file' => UploadedFile::fake()->image('test.jpg')])->assertCreated()->json('data.id');
+        $this->getJson("$media/$photo")->assertOk()->assertHeader('Content-Type', 'image/webp');
+        Sanctum::actingAs($other);
+        $this->getJson("$media/$photo")->assertNotFound();
+        $this->deleteJson("/api/v1/seller/accounts/{$different->id}/products/$id/media/$photo")->assertNotFound();
+        Sanctum::actingAs($user);
+        $seller->update(['status' => 'suspended']);
+        $this->getJson("$media/$photo")->assertForbidden();
+        $this->deleteJson("$media/$photo")->assertForbidden();
+    }
+
     public function test_seller_can_create_product_and_submit_for_review(): void
     {
         [$user, $seller] = $this->approvedSeller();
@@ -54,6 +83,13 @@ class ProductOfferInventoryTest extends TestCase
         ])->assertCreated();
 
         $productId = $response->json('data.id');
+        Storage::fake('public');
+        $media = "/api/v1/seller/accounts/{$seller->id}/products/{$productId}/media";
+        $first = $this->post($media, ['file' => UploadedFile::fake()->image('one.jpg', 60, 60)], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.mime_type', 'image/webp')->json('data.id');
+        $second = $this->post($media, ['file' => UploadedFile::fake()->image('two.png', 40, 40)], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+        $this->putJson($media, ['ids' => [$first, 999999]])->assertUnprocessable();
+        $this->putJson($media, ['ids' => [$second, $first]])->assertOk()->assertJsonPath('data.0.id', $second);
+        $this->deleteJson($media.'/'.$first)->assertOk();
         $this->postJson("/api/v1/seller/accounts/{$seller->id}/products/{$productId}/submit")
             ->assertOk()->assertJsonPath('data.status', 'pending_review');
     }
@@ -97,8 +133,13 @@ class ProductOfferInventoryTest extends TestCase
         $admin = User::factory()->create();
         $admin->roles()->attach(Role::where('name', 'operations_admin')->value('id'));
         Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/user')->assertOk()->assertJsonPath('data.workspaces.operations', true)->assertJsonPath('data.workspaces.audit', false);
+        $this->get('/account/moderation')->assertOk()->assertSee('data-product-queue');
+        $this->getJson('/api/v1/admin/products?status=pending_review')->assertOk()->assertJsonPath('data.data.0.id', $product->id);
+        $this->getJson("/api/v1/admin/products/$product->id/images/9999")->assertNotFound();
         $this->postJson("/api/v1/admin/products/{$product->id}/approve")
             ->assertOk()->assertJsonPath('data.status', 'approved');
+        $this->postJson("/api/v1/admin/products/$product->id/reject", ['reason' => 'Stale page'])->assertConflict();
     }
 
     public function test_seller_offer_starts_draft_and_inventory_adjustment_is_ledgered(): void

@@ -22,7 +22,7 @@ class SellerOfferController extends Controller
         return ApiResponse::success(
             SellerOffer::where('seller_account_id', $sellerAccount->id)
                 ->with(['variant.product:id,name,slug,status', 'inventory'])
-                ->latest()->paginate(25)
+                ->latest('id')->paginate(25)
         );
     }
 
@@ -32,7 +32,7 @@ class SellerOfferController extends Controller
         abort_unless($sellerAccount->status === 'approved', 403, 'Seller account must be approved.');
 
         $data = $request->validate([
-            'product_variant_id' => ['required', 'integer', 'exists:product_variants,id'],
+            'product_variant_id' => ['required', 'integer', 'exists:product_variants,id', Rule::unique('seller_offers', 'product_variant_id')->where('seller_account_id', $sellerAccount->id)],
             'seller_sku' => [
                 'required', 'string', 'max:100',
                 Rule::unique('seller_offers', 'seller_sku')->where('seller_account_id', $sellerAccount->id),
@@ -90,7 +90,7 @@ class SellerOfferController extends Controller
         $this->authorizeSeller($request->user(), $sellerAccount);
         abort_unless((int) $offer->seller_account_id === (int) $sellerAccount->id, 404);
         abort_unless($sellerAccount->status === 'approved', 403);
-        abort_unless($offer->variant()->whereHas('product', fn ($q) => $q->where('status', 'approved'))->exists(), 422);
+        abort_unless($offer->variant()->where('is_active', true)->whereHas('product', fn ($q) => $q->where('status', 'approved'))->exists(), 422);
         $offer->update(['status' => 'active']);
 
         return ApiResponse::success($offer->fresh());
@@ -108,6 +108,6 @@ class SellerOfferController extends Controller
     private function authorizeSeller(User $user, SellerAccount $seller): void
     {
         abort_unless($seller->users()->whereKey($user->id)->wherePivot('status', 'active')->exists(), 404);
-        abort_unless($user->hasPermissionTo('products.create') || $user->hasPermissionTo('products.update'), 403);
+        abort_unless($seller->status === 'approved' && ($user->canForSeller($seller->id, 'products.view') || $user->canForSeller($seller->id, 'products.create') || $user->canForSeller($seller->id, 'products.update')), 403);
     }
 }

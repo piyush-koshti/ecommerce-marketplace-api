@@ -95,9 +95,9 @@ class DataOperationController extends Controller
         );
 
         $allowed = $manage
-            ? $request->user()->hasPermissionTo('inventory.manage')
-            : ($request->user()->hasPermissionTo('inventory.view')
-                || $request->user()->hasPermissionTo('inventory.manage'));
+            ? $request->user()->canForSeller($sellerAccount->id, 'inventory.manage')
+            : ($request->user()->canForSeller($sellerAccount->id, 'inventory.view')
+                || $request->user()->canForSeller($sellerAccount->id, 'inventory.manage'));
 
         abort_unless($allowed, 403);
     }

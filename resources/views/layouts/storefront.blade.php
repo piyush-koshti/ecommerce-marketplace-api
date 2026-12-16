@@ -6,6 +6,16 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="@yield('meta_description', 'Discover products from approved marketplace sellers.')">
     <title>@yield('title', config('storefront.brand_name').' | Discover something good')</title>
+    @if(request()->routeIs('storefront.home','storefront.product','storefront.catalog','storefront.category'))
+        <link rel="canonical" href="@yield('canonical', request()->url())">
+        <meta property="og:url" content="@yield('canonical', request()->url())">
+        <meta property="og:title" content="@yield('title', config('storefront.brand_name'))">
+        <meta property="og:type" content="{{ request()->routeIs('storefront.product') ? 'product' : 'website' }}">
+        <meta property="og:description" content="@yield('meta_description','Discover products from approved marketplace sellers.')">
+        @stack('metadata')
+    @else
+        <meta name="robots" content="noindex,nofollow">
+    @endif
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="storefront-body">

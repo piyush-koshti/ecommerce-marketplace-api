@@ -45,6 +45,16 @@ class RazorpayGateway implements PaymentGateway
         return $this->request('GET', 'payments/'.rawurlencode($paymentId));
     }
 
+    public function submitTestRefund(PaymentIntent $intent, int $minor, string $key): array
+    {
+        abort_unless(config('razorpay.submit_test_refunds') && $intent->environment === 'test' && $intent->provider === 'razorpay' && $intent->captured_at && $minor > 0 && $minor <= $intent->amount_minor, 409);
+
+        return $this->request('POST', 'payments/'.rawurlencode($intent->provider_payment_id).'/refund', [
+            'headers' => ['X-Refund-Idempotency' => $key],
+            'json' => ['amount' => $minor, 'receipt' => $key, 'speed' => 'normal'],
+        ]);
+    }
+
     public function refund(string $refundId): array
     {
         return $this->request('GET', 'refunds/'.rawurlencode($refundId));

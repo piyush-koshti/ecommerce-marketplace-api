@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class SellerProductController extends Controller
 {
@@ -20,8 +21,8 @@ class SellerProductController extends Controller
 
         return ApiResponse::success(
             Product::where('created_by_seller_account_id', $sellerAccount->id)
-                ->with(['category:id,name,slug', 'brand:id,name,slug', 'variants'])
-                ->latest()->paginate(25)
+                ->with(['category:id,name,slug', 'brand:id,name,slug', 'variants', 'media'])
+                ->latest('id')->paginate(25)
         );
     }
 
@@ -44,6 +45,8 @@ class SellerProductController extends Controller
                 $product->variants()->create($variant);
             }
 
+            $this->checkCombinations($product);
+
             return $product;
         });
 
@@ -65,7 +68,9 @@ class SellerProductController extends Controller
         abort_if(in_array($product->status, ['approved', 'pending_review'], true), 409, 'Approved or submitted catalogue records cannot be edited directly.');
 
         $data = $this->validateProduct($request, $product);
-        DB::transaction(function () use ($data, $product) {
+        DB::transaction(function () use ($data, $product): void {
+            $product = Product::lockForUpdate()->findOrFail($product->id);
+            abort_unless(in_array($product->status, ['draft', 'rejected'], true), 409);
             $variants = $data['variants'];
             unset($data['variants']);
             $product->update($data);
@@ -78,6 +83,7 @@ class SellerProductController extends Controller
                     $product->variants()->create($variant);
                 }
             }
+            $this->checkCombinations($product);
         });
 
         return ApiResponse::success($product->fresh()->load('variants'));
@@ -87,26 +93,55 @@ class SellerProductController extends Controller
     {
         $this->authorizeSeller($request->user(), $sellerAccount);
         abort_unless((int) $product->created_by_seller_account_id === (int) $sellerAccount->id, 404);
-        abort_unless($product->status === 'draft' || $product->status === 'rejected', 409);
 
-        $product->load('category.attributes', 'variants');
-        abort_if($product->variants->where('is_active', true)->isEmpty(), 422, 'At least one active variant is required.');
+        return DB::transaction(function () use ($product): JsonResponse {
+            $product = Product::lockForUpdate()->findOrFail($product->id);
+            $this->checkCombinations($product);
+            abort_unless($product->status === 'draft' || $product->status === 'rejected', 409);
 
-        $requiredSlugs = $product->category->attributes
-            ->filter(fn ($attribute) => (bool) $attribute->pivot->is_required)
-            ->pluck('slug')->all();
+            $product->load('category.attributes', 'variants');
+            abort_if($product->variants->where('is_active', true)->isEmpty(), 422, 'At least one active variant is required.');
 
-        foreach ($product->variants->where('is_active', true) as $variant) {
-            $values = $variant->attribute_values ?? [];
-            foreach ($requiredSlugs as $slug) {
-                abort_if(! array_key_exists($slug, $values) || $values[$slug] === null || $values[$slug] === '',
-                    422, "Required category attribute [{$slug}] is missing from a variant.");
+            $requiredSlugs = $product->category->attributes
+                ->filter(fn ($attribute) => (bool) $attribute->pivot->is_required)
+                ->pluck('slug')->all();
+
+            foreach ($product->variants->where('is_active', true) as $variant) {
+                $values = $variant->attribute_values ?? [];
+                foreach ($requiredSlugs as $slug) {
+                    abort_if(! array_key_exists($slug, $values) || $values[$slug] === null || $values[$slug] === '',
+                        422, "Required category attribute [{$slug}] is missing from a variant.");
+                }
             }
+
+            $product->update(['status' => 'pending_review', 'submitted_at' => now(), 'moderation_note' => null]);
+
+            return ApiResponse::success($product->fresh());
+        }, 3);
+    }
+
+    private function checkCombinations(Product $product): void
+    {
+        $seen = [];
+        $variants = $product->variants()->get();
+        abort_if($variants->count() > 100, 422, 'At most 100 variants per product.');
+        $allowed = $product->category->attributes->pluck('slug')->all();
+        foreach ($variants->where('is_active', true) as $variant) {
+            $values = [];
+            foreach ($variant->attribute_values ?? [] as $key => $value) {
+                $slug = mb_strtolower(trim((string) $key));
+                if ($slug === '' || isset($values[$slug]) || ($allowed && ! in_array($key, $allowed, true)) || ! is_scalar($value) || trim((string) $value) === '') {
+                    throw ValidationException::withMessages(['variants' => 'Use unique category attribute keys and nonempty values.']);
+                }
+                $values[$slug] = mb_strtolower(trim((string) $value));
+            }
+            ksort($values);
+            $signature = json_encode($values ?: ['_name' => mb_strtolower(trim((string) $variant->name))], JSON_THROW_ON_ERROR);
+            if (isset($seen[$signature])) {
+                throw ValidationException::withMessages(['variants' => 'Each active variant needs a distinct combination.']);
+            }
+            $seen[$signature] = true;
         }
-
-        $product->update(['status' => 'pending_review', 'submitted_at' => now(), 'moderation_note' => null]);
-
-        return ApiResponse::success($product->fresh());
     }
 
     private function validateProduct(Request $request, ?Product $product = null): array
@@ -119,9 +154,10 @@ class SellerProductController extends Controller
             'description' => ['nullable', 'string', 'max:50000'],
             'tax_classification_code' => ['nullable', 'string', 'max:80'],
             'variants' => ['required', 'array', 'min:1', 'max:100'],
-            'variants.*.id' => ['sometimes', 'integer'],
+            'variants.*.id' => [$product ? 'sometimes' : 'prohibited', 'integer', 'distinct'],
             'variants.*.name' => ['nullable', 'string', 'max:180'],
-            'variants.*.attribute_values' => ['nullable', 'array'],
+            'variants.*.attribute_values' => ['nullable', 'array', 'max:60'],
+            'variants.*.attribute_values.*' => ['required', 'string', 'max:255'],
             'variants.*.barcode' => ['nullable', 'string', 'max:100'],
             'variants.*.weight_grams' => ['nullable', 'integer', 'min:0'],
             'variants.*.length_mm' => ['nullable', 'integer', 'min:0'],
@@ -134,6 +170,6 @@ class SellerProductController extends Controller
     private function authorizeSeller(User $user, SellerAccount $seller): void
     {
         abort_unless($seller->users()->whereKey($user->id)->wherePivot('status', 'active')->exists(), 404);
-        abort_unless($user->hasPermissionTo('products.create') || $user->hasPermissionTo('products.update'), 403);
+        abort_unless($seller->status === 'approved' && ($user->canForSeller($seller->id, 'products.view') || $user->canForSeller($seller->id, 'products.create') || $user->canForSeller($seller->id, 'products.update')), 403);
     }
 }

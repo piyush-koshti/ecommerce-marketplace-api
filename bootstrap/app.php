@@ -1,9 +1,9 @@
-
 <?php
 
 use App\Console\Commands\MarketplaceDatabaseBackup;
 use App\Console\Commands\MarketplaceOperationsStatus;
 use App\Http\Middleware\AssignRequestId;
+use App\Http\Middleware\AuditMarketplaceActions;
 use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\CheckRole;
 use App\Support\Api\ApiResponse;
@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(AssignRequestId::class);
+        $middleware->api(append: [AuditMarketplaceActions::class]);
 
         $middleware->alias([
             'role' => CheckRole::class,

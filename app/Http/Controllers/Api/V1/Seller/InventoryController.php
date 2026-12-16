@@ -7,7 +7,6 @@ use App\Models\InventoryItem;
 use App\Models\SellerAccount;
 use App\Models\SellerOffer;
 use App\Models\User;
-use App\Notifications\LowStockNotification;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +18,13 @@ class InventoryController extends Controller
     {
         $this->authorizeOffer($request->user(), $sellerAccount, $offer);
 
-        return ApiResponse::success($offer->inventory()->with('movements')->firstOrFail());
+        $item = $offer->inventory()->select('inventory_items.*')
+            ->selectSub(DB::table('stock_reservations')->whereColumn('inventory_item_id', 'inventory_items.id')->where('status', 'reserved')->selectRaw('COALESCE(SUM(quantity),0)'), 'active_holds')
+            ->selectSub(DB::table('stock_movements')->whereColumn('inventory_item_id', 'inventory_items.id')->latest('id')->limit(1)->select('quantity_after'), 'last_count')->firstOrFail();
+        $item->setAttribute('review_required', (int) $item->active_holds !== $item->quantity_reserved || $item->quantity_on_hand < $item->quantity_reserved + $item->quantity_damaged || ($item->last_count === null ? $item->quantity_on_hand !== 0 : (int) $item->last_count !== $item->quantity_on_hand));
+        $item->setAttribute('movements', $item->movements()->latest('id')->paginate(20, ['movement_type', 'quantity_before', 'quantity_after', 'reason', 'created_at']));
+
+        return ApiResponse::success($item)->header('Cache-Control', 'private, no-store');
     }
 
     public function adjust(Request $request, SellerAccount $sellerAccount, SellerOffer $offer): JsonResponse
@@ -32,7 +37,7 @@ class InventoryController extends Controller
             'reference_id' => ['nullable', 'string', 'max:100'],
         ]);
 
-        [$inventory, $wasAboveThreshold, $isAtOrBelowThreshold] = DB::transaction(function () use ($offer, $request, $data) {
+        $inventory = DB::transaction(function () use ($offer, $request, $data) {
             $item = InventoryItem::where('seller_offer_id', $offer->id)->lockForUpdate()->firstOrFail();
             $before = $item->quantity_on_hand;
             $beforeAvailable = $item->available_quantity;
@@ -57,29 +62,10 @@ class InventoryController extends Controller
                 'quantity_after' => $after,
             ]);
 
-            $fresh = $item->fresh();
+            $item->notifyThresholdCrossing($beforeAvailable, $item->low_stock_threshold);
 
-            return [
-                $fresh,
-                $beforeAvailable > $fresh->low_stock_threshold,
-                $fresh->available_quantity <= $fresh->low_stock_threshold,
-            ];
+            return $item;
         }, 3);
-
-        if ($wasAboveThreshold && $isAtOrBelowThreshold) {
-            try {
-                $sellerAccount->users()->wherePivot('status', 'active')->get()->each(
-                    fn (User $user) => $user->notify(new LowStockNotification(
-                        $inventory->id,
-                        $offer->seller_sku,
-                        $inventory->available_quantity,
-                        $inventory->low_stock_threshold,
-                    ))
-                );
-            } catch (\Throwable $exception) {
-                report($exception);
-            }
-        }
 
         return ApiResponse::success($inventory);
     }
@@ -88,8 +74,14 @@ class InventoryController extends Controller
     {
         $this->authorizeOffer($request->user(), $sellerAccount, $offer);
         $data = $request->validate(['low_stock_threshold' => ['required', 'integer', 'min:0', 'max:1000000']]);
-        $item = $offer->inventory()->firstOrFail();
-        $item->update($data);
+        $item = DB::transaction(function () use ($offer, $data): InventoryItem {
+            $item = $offer->inventory()->lockForUpdate()->firstOrFail();
+            $old = $item->low_stock_threshold;
+            $item->update($data + ['lock_version' => $item->lock_version + 1]);
+            $item->notifyThresholdCrossing($item->available_quantity, $old);
+
+            return $item;
+        }, 3);
 
         return ApiResponse::success($item->fresh());
     }
@@ -98,6 +90,6 @@ class InventoryController extends Controller
     {
         abort_unless($seller->users()->whereKey($user->id)->wherePivot('status', 'active')->exists(), 404);
         abort_unless((int) $offer->seller_account_id === (int) $seller->id, 404);
-        abort_unless($user->hasPermissionTo('inventory.view') || $user->hasPermissionTo('inventory.manage'), 403);
+        abort_unless($user->canForSeller($seller->id, 'inventory.view') || $user->canForSeller($seller->id, 'inventory.manage'), 403);
     }
 }

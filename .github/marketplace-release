@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 027
+root=/srv/marketplace
+repo="$root/repository.git"
+sha=$1
+health_url=$(cat "$root/shared/health-url")
+[[ "$health_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/api/v1/health$ ]]
+[[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+exec 9>"$root/release.lock"
+flock -n 9
+[[ -f "$root/shared/.env" && -d "$root/shared/storage/app" ]]
+[[ ! -e "$root/current" || -L "$root/current" ]]
+git --git-dir="$repo" fetch origin refs/heads/main:refs/remotes/origin/main
+git --git-dir="$repo" merge-base --is-ancestor "$sha" refs/remotes/origin/main
+release=$(mktemp -d "$root/releases/$sha.XXXXXXXX")
+chmod 750 "$release"
+git --git-dir="$repo" archive "$sha" | tar -x -C "$release"
+cd "$release"
+composer install --no-dev --no-scripts --prefer-dist --optimize-autoloader --no-interaction
+composer check-platform-reqs --no-dev
+npm ci
+npm run build
+test -s public/build/manifest.json
+test ! -e public/hot
+ln -s "$root/shared/.env" .env
+# Only uploaded data is shared. Framework caches stay local to each release.
+mkdir -p storage/app storage/framework/{sessions,views,cache/data} storage/logs bootstrap/cache
+for directory in private public; do
+    test -d "$root/shared/storage/app/$directory"
+    ln -sT "$root/shared/storage/app/$directory" "storage/app/$directory.shared"
+    if [[ -d "storage/app/$directory" ]]; then
+        mv -T "storage/app/$directory" "storage/app/$directory.dist"
+    fi
+    mv -T "storage/app/$directory.shared" "storage/app/$directory"
+done
+chmod -R g+rwX bootstrap/cache storage/framework storage/logs
+php artisan package:discover --no-interaction
+php artisan storage:link --no-interaction
+MARKETPLACE_RELEASE="$sha" php artisan config:cache --no-interaction
+php artisan view:cache --no-interaction
+php artisan marketplace:db-backup --no-interaction
+php artisan marketplace:app-backup --no-interaction
+php artisan migrate --force --no-interaction
+previous=$(readlink -f "$root/current" || true)
+activate() {
+    ln -s "$1" "$root/.current.$$"
+    mv -Tf "$root/.current.$$" "$root/current"
+}
+activate "$release"
+ready() {
+    curl -fsS --max-time 15 --proto '=https' -H 'Accept: application/json' "$health_url" |
+        php -r '$result=json_decode(stream_get_contents(STDIN),true)["data"] ?? [];
+            exit(($result["status"] ?? null)==="ok" && ($result["release"] ?? null)===$argv[1] ? 0 : 1);' "$sha"
+}
+if ! ready; then
+    if [[ -d "$previous" && "$previous" == "$root/releases/"* ]]; then
+        activate "$previous"
+    fi
+    exit 1
+fi
+php artisan queue:restart --no-interaction

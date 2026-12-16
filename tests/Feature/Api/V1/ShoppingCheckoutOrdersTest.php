@@ -5,16 +5,27 @@ namespace Tests\Feature\Api\V1;
 use App\Models\Address;
 use App\Models\Cart;
 use App\Models\Category;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\SellerAccount;
 use App\Models\SellerOffer;
+use App\Models\SellerOrder;
 use App\Models\User;
+use App\Notifications\EmailOtpNotification;
+use App\Services\Checkout\HistoricalPricing;
 use Database\Seeders\DemoCheckoutSeeder;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
 
@@ -65,6 +76,53 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $offer->inventory()->create(['quantity_on_hand' => 20]);
 
         return [$owner, $seller, $product, $offer];
+    }
+
+    public function test_lists_are_scoped_and_restore_rechecks_active_inventory(): void
+    {
+        [$owner,,$product,$offer] = $this->purchasableOffer();
+        [,,$other] = $this->purchasableOffer();
+        $lists = '/api/v1/cart/lists';
+        config(['marketplace.recent_limit' => 1]);
+        $guest = $this->guestCart($offer);
+        foreach ([$guest, $this->authHeaders($owner)] as $headers) {
+            foreach ([$other, $product, $product] as $viewed) {
+                $this->postJson($lists.'/'.$viewed->id, ['kind' => 'recent'], $headers)->assertOk();
+            }
+            $this->getJson($lists, $headers)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', $product->name);
+            $this->postJson($lists.'/'.$product->id, ['kind' => 'compare'], $headers)->assertOk();
+            $this->postJson($lists.'/'.$other->id, ['kind' => 'compare'], $headers)->assertUnprocessable();
+            $compare = $this->getJson($lists, $headers)->assertOk()->json('data.0.id');
+            $this->deleteJson($lists.'/compare/'.$compare, [], $headers)->assertOk();
+            $this->deleteJson($lists.'/recent', [], $headers)->assertOk();
+            if (isset($headers['Authorization'])) {
+                $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $headers)->assertCreated();
+            }
+            $line = $this->getJson('/api/v1/cart', $headers)->json('data.items.0.id');
+            $this->postJson('/api/v1/cart/items/'.$line.'/save', [], $headers)->assertOk();
+            $id = $this->getJson($lists, $headers)->assertJsonPath('data.0.kind', 'saved')->json('data.0.id');
+            $restore = '/api/v1/cart/saved/'.$id.'/restore';
+            $this->postJson($restore, [], $this->authHeaders(User::factory()->create()))->assertNotFound();
+            $offer->inventory()->update(['quantity_on_hand' => 0]);
+            $this->postJson($restore, [], $headers)->assertUnprocessable();
+            $offer->inventory()->update(['quantity_on_hand' => 2]);
+            $offer->update(['price' => '130.00']);
+            $this->postJson($restore, [], $headers)->assertCreated()->assertJsonPath('data.offer.price', '130.00');
+            $this->getJson($lists, $headers)->assertJsonCount(0, 'data');
+        }
+    }
+
+    public function test_seo_uses_published_products_and_omits_unverified_ratings(): void
+    {
+        $this->withoutVite();
+        [,,$product,$offer] = $this->purchasableOffer();
+        $this->get('/products/'.$product->slug)->assertOk()->assertSee('application/ld+json')->assertDontSee('aggregateRating');
+        $this->get('/categories/'.$product->category->slug)->assertOk()->assertSee($product->name);
+        $this->get('/products?q=test')->assertOk()->assertSee('noindex,follow');
+        $this->assertStringContainsString($product->slug, $this->get('/sitemap.xml')->assertOk()->streamedContent());
+        $offer->inventory()->update(['quantity_on_hand' => 0]);
+        $this->assertStringNotContainsString($product->slug, $this->get('/sitemap.xml')->assertOk()->streamedContent());
+        $this->get('/products/'.$product->slug)->assertNotFound();
     }
 
     public function test_guest_cart_token_is_returned_and_cart_is_token_scoped(): void
@@ -198,6 +256,8 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $sellerHeaders = $this->authHeaders($owner);
         $this->getJson('/api/v1/admin/checkout-rules', $sellerHeaders)->assertForbidden();
         $this->getJson("/api/v1/seller/accounts/$other->id/checkout-rules", $sellerHeaders)->assertNotFound();
+        $this->withoutVite();
+        $this->get('/account/checkout-rules')->assertOk()->assertSee('data-rule-editor', false);
         $sellerPath = "/api/v1/seller/accounts/$seller->id/checkout-rules";
         $this->putJson($sellerPath.'/coupon/sale', $this->coupon(), $sellerHeaders)->assertOk();
         $this->putJson('/api/v1/admin/checkout-rules/coupon/SALE', $this->coupon(['value' => '90']), $this->adminHeaders())
@@ -216,6 +276,10 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $headers = $this->guestCart($offer);
         $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $other->id, 'quantity' => 1], $headers)->assertCreated();
         $data = $this->quoteInput(['coupon_code' => 'seller']);
+        $this->putJson($path, $this->coupon(['category_ids' => [999999]]), $sellerHeaders)->assertUnprocessable();
+        $this->putJson($path, $this->coupon(['category_ids' => [$other->variant->product->category_id]]), $sellerHeaders)->assertOk();
+        $this->postJson('/api/v1/checkout/quote', $data, $headers)->assertUnprocessable();
+        $this->putJson($path, $this->coupon(['category_ids' => [$offer->variant->product->category_id], 'offer_ids' => [$offer->id], 'kind' => 'percentage', 'value' => '10']), $sellerHeaders)->assertOk();
         $this->postJson('/api/v1/checkout/quote', $data, $headers)->assertCreated()
             ->assertJsonPath('data.discount_total', '12.55')
             ->assertJsonPath('data.pricing_snapshot.lines.1.discount', '0.00')
@@ -250,7 +314,28 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('coupon_redemptions', 0);
         $offer->inventory()->update(['quantity_on_hand' => 20]);
-        $this->postJson($path.'/place', $payment, $first)->assertCreated();
+        $placed = $this->postJson($path.'/place', $payment, $first)->assertCreated();
+        $this->withoutVite();
+        Notification::fake();
+        config(['cache.default' => 'database']);
+        $tracking = ['order_number' => $placed->json('data.order_number'), 'email' => $data['email']];
+        $this->post('/track/send', ['email' => 'unrelated@example.com'] + $tracking)->assertRedirect('/track');
+        Notification::assertNothingSent();
+        $this->post('/track/send', $tracking)->assertRedirect('/track');
+        $code = null;
+        Notification::assertSentOnDemand(EmailOtpNotification::class, function ($notification) use (&$code): bool {
+            $code = $notification->otp;
+
+            return true;
+        });
+        $this->post('/track/verify', ['code' => '000000'])->assertSessionHasErrors('code');
+        $link = $this->post('/track/verify', ['code' => $code])->assertRedirect()->headers->get('Location');
+        $this->get($link)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')->assertSee($tracking['order_number'])->assertSee('Order history')->assertDontSee($data['email']);
+        $this->get($link.'&changed=1')->assertForbidden();
+        $this->post('/track/verify', ['code' => $code])->assertForbidden();
+        $this->travel(16)->minutes();
+        $this->get($link)->assertForbidden();
+        $this->travelBack();
         $this->getJson($path, $first)->assertOk()->assertJsonPath('data.guest_email', $data['email']);
         $this->postJson($path.'/place', $payment, $first)->assertConflict();
         $this->postJson('/api/v1/checkout/'.$duplicate->json('data.public_id').'/place', $payment, $first)->assertConflict();
@@ -363,6 +448,10 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->sendRazorpayEvent('evt_late', 'payment.authorized', $payment)->assertOk()->assertJsonPath('data.duplicate', false);
         $this->sendRazorpayEvent('evt_late', 'payment.authorized', $payment)->assertOk()->assertJsonPath('data.duplicate', true);
         $this->assertDatabaseHas('payment_intents', ['status' => 'captured', 'provider_payment_id' => 'pay_retry']);
+        $groupId = SellerOrder::query()->firstOrFail()->id;
+        $this->patchJson('/api/v1/admin/seller-orders/'.$groupId.'/cancellation', [
+            'status' => 'cancelled', 'reason' => 'Payment review needed',
+        ], $this->adminHeaders())->assertConflict();
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseCount('payment_intents', 1);
         $this->assertDatabaseCount('payment_transactions', 2);
@@ -384,6 +473,9 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $path = '/api/v1/checkout/'.$quote->json('data.public_id');
         Http::preventStrayRequests();
         Http::fake([
+            'https://api.razorpay.com/v1/payments/pay_buyer/refund' => Http::response(['id' => 'rfnd_test', 'amount' => 12550, 'currency' => 'INR', 'status' => 'pending', 'payment_id' => 'pay_buyer']),
+            'https://api.razorpay.com/v1/refunds/rfnd_test' => Http::response(['id' => 'rfnd_test', 'payment_id' => 'pay_buyer', 'amount' => 12550, 'currency' => 'INR', 'status' => 'processed']),
+            'https://api.razorpay.com/v1/refunds/rfnd_wrong' => Http::response(['id' => 'rfnd_wrong', 'payment_id' => 'pay_buyer', 'amount' => 12551, 'currency' => 'INR', 'status' => 'processed']),
             'https://api.razorpay.com/v1/orders' => fn (Request $request) => Http::response(['id' => 'order_buyer', ...$request->data()]),
             'https://api.razorpay.com/v1/payments/pay_buyer' => Http::response([
                 'id' => 'pay_buyer', 'order_id' => 'order_buyer', 'amount' => 12550,
@@ -401,6 +493,234 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->postJson($path.'/payment/reconcile', [], [
             'Authorization' => 'Bearer '.User::factory()->create()->createToken('other')->plainTextToken,
         ])->assertNotFound();
+        $id = SellerOrder::query()->sole()->id;
+        $reason = ['reason' => 'Changed plans'];
+        $this->postJson('/api/v1/seller-orders/'.$id.'/cancellation', $reason, $headers)->assertCreated();
+        $this->patchJson('/api/v1/admin/seller-orders/'.$id.'/cancellation', ['status' => 'cancelled'] + $reason, $this->adminHeaders())->assertOk();
+        $this->assertDatabaseHas('order_adjustments', ['seller_order_id' => $id, 'amount_minor' => 12550, 'status' => 'refund_pending']);
+        $this->assertDatabaseHas('orders', ['status' => 'cancelled', 'payment_status' => 'paid']);
+        $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $offer->id, 'quantity_on_hand' => 20]);
+        $admin = $this->adminHeaders();
+        $adjust = '/api/v1/adjustments/'.$this->getJson('/api/v1/adjustments', $admin)->assertOk()->json('data.requests.data.0.id');
+        $this->patchJson($adjust, ['status' => 'approved'] + $reason, $admin)->assertOk();
+        $this->patchJson($adjust, ['status' => 'refunded', 'reference' => 'rfnd_wrong'] + $reason, $admin)->assertConflict();
+        $this->postJson($adjust.'/test-refund', [], $admin)->assertStatus(503);
+        config(['razorpay.submit_test_refunds' => true]);
+        $this->postJson($adjust.'/test-refund', [], $headers)->assertForbidden();
+        $this->postJson($adjust.'/test-refund', [], $admin)->assertCreated()->assertJsonPath('data.status', 'pending');
+        $this->postJson($adjust.'/test-refund', [], $admin)->assertConflict();
+        $key = DB::table('refund_submissions')->value('request_key');
+        Http::assertSent(fn (Request $r): bool => $r->hasHeader('X-Refund-Idempotency', $key) && $r['amount'] === 12550 && $r['receipt'] === $key);
+        $this->patchJson($adjust, ['status' => 'refunded', 'reference' => 'rfnd_test'] + $reason, $admin)->assertOk();
+        $this->assertDatabaseHas('refund_submissions', ['status' => 'reconciled']);
+        $this->patchJson($adjust, ['status' => 'refunded', 'reference' => 'rfnd_test'] + $reason, $admin)->assertConflict();
+        $this->assertDatabaseHas('orders', ['payment_status' => 'refunded']);
+        $this->assertDatabaseHas('payment_transactions', ['transaction_type' => 'refund', 'amount' => 125.50, 'status' => 'processed']);
+    }
+
+    public function test_seller_dashboard_queries_are_bounded_and_private_as_orders_grow(): void
+    {
+        [$owner,$seller,,$offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false]);
+        $buyer = $this->authHeaders(User::factory()->create());
+        $staff = $this->authHeaders($owner);
+        $path = "/api/v1/seller/accounts/$seller->id/portal";
+        $counts = [];
+        for ($i = 1; $i <= 6; $i++) {
+            $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $buyer)->assertCreated();
+            $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
+            $this->postJson('/api/v1/checkout/'.$quote->json('data.public_id').'/place', ['payment_method' => 'cod'], $buyer)->assertCreated();
+            if ($i === 1 || $i === 6) {
+                DB::flushQueryLog();
+                DB::enableQueryLog();
+                $response = $this->getJson($path, $staff)->assertOk()->assertJsonPath('data.counts.confirmed', $i);
+                $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+                $counts[] = count(DB::getQueryLog());
+                DB::disableQueryLog();
+            }
+        }
+        $this->assertLessThanOrEqual($counts[0] + 1, $counts[1]);
+    }
+
+    public function test_invoice_history_accepts_verified_null_fallback_and_blocks_conflicting_snapshots(): void
+    {
+        [,,,$offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false]);
+        $buyer = $this->authHeaders(User::factory()->create());
+        $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $buyer)->assertCreated();
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
+        $this->postJson('/api/v1/checkout/'.$quote->json('data.public_id').'/place', ['payment_method' => 'cod'], $buyer)->assertCreated();
+        $order = Order::with('sellerOrders.items')->sole();
+        $item = $order->sellerOrders->first()->items->first();
+        $pricing = app(HistoricalPricing::class);
+        $verified = $pricing->groups($order)->all();
+        $snapshot = $item->tax_snapshot;
+        $this->assertIsArray($snapshot);
+        $item->tax_snapshot = null;
+        $this->assertSame($verified, $pricing->groups($order)->all());
+        $this->artisan('marketplace:invoice-review')->expectsOutputToContain('Orders checked 1, mapped NULL items 0, invalid pricing 0');
+        $item->tax_snapshot = ['seller_account_id' => 0] + $snapshot;
+        $this->expectException(HttpException::class);
+        $pricing->groups($order);
+    }
+
+    public function test_split_packing_rejects_excess_units_and_early_dispatch(): void
+    {
+        [$owner,$seller,,$offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false]);
+        $buyer = $this->authHeaders(User::factory()->create());
+        $staff = $this->authHeaders($owner);
+        $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 3], $buyer)->assertCreated();
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
+        $group = $this->postJson('/api/v1/checkout/'.$quote->json('data.public_id').'/place', ['payment_method' => 'cod'], $buyer)->assertCreated()->json('data.seller_orders.0');
+        $item = $group['items'][0]['id'];
+        $path = '/api/v1/seller/accounts/'.$seller->id.'/orders/'.$group['id'];
+        foreach (['accepted', 'processing', 'packed'] as $status) {
+            $this->patchJson($path.'/status', compact('status'), $staff)->assertOk();
+        }
+        config(['marketplace.couriers.local' => 'https://courier.example.test/track/{tracking}']);
+        $parcel = ['carrier_name' => 'Local', 'tracking_number' => 'AAA'];
+        $this->postJson($path.'/shipments', ['quantities' => [99999 => 1]] + $parcel, $staff)->assertUnprocessable();
+        $this->postJson($path.'/shipments', ['quantities' => [$item => 1]] + $parcel, $staff)->assertCreated()->assertJsonPath('data.tracking_url', 'https://courier.example.test/track/AAA');
+        $this->patchJson($path.'/status', ['status' => 'shipped'], $staff)->assertConflict();
+        $this->postJson($path.'/shipments', $parcel, $staff)->assertConflict();
+        $id = DB::table('shipments')->value('id');
+        $dispatch = $path.'/shipments/'.$id.'/dispatch';
+        $this->patchJson($dispatch, [], $buyer)->assertNotFound();
+        $this->patchJson($path.'/shipments/99999/dispatch', [], $staff)->assertNotFound();
+        $this->patchJson($dispatch, [], $staff)->assertOk()->assertJsonPath('data.status', 'in_transit')->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $this->patchJson($dispatch, [], $staff)->assertConflict();
+        $sent = DB::table('shipments')->where('id', $id)->value('shipped_at');
+        $this->travel(2)->minutes();
+        $parcel['tracking_number'] = 'BBB';
+        $this->postJson($path.'/shipments', ['quantities' => [$item => 3]] + $parcel, $staff)->assertUnprocessable();
+        $this->postJson($path.'/shipments', $parcel, $staff)->assertCreated()->assertJsonPath('data.items.0.quantity', 2);
+        $this->patchJson($path.'/status', ['status' => 'shipped'], $staff)->assertOk();
+        $this->assertDatabaseCount('shipments', 2);
+        $this->assertDatabaseHas('shipments', ['id' => $id, 'shipped_at' => $sent, 'status' => 'in_transit']);
+        $this->assertDatabaseHas('marketplace_audits', ['actor_id' => $owner->id, 'action' => 'api.v1.seller.orders.shipments.dispatch', 'method' => 'PATCH']);
+        $viewer = User::factory()->create();
+        $seller->users()->attach($viewer->id, ['membership_role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['orders.view'])]);
+        $headers = $this->authHeaders($viewer);
+        $base = '/api/v1/seller/accounts/'.$seller->id;
+        $this->getJson($base.'/orders', $headers)->assertOk()->assertJsonMissingPath('data.data.0.order.shipping_address_snapshot')->assertDontSee('Checkout Customer');
+        $this->getJson($base.'/portal', $headers)->assertOk()->assertJsonMissingPath('data.orders.data.0.destination')->assertJsonMissingPath('data.sales');
+        $this->patchJson($dispatch, [], $headers)->assertForbidden();
+        $this->patchJson($path.'/status', ['status' => 'delivered'], $headers)->assertForbidden();
+        $this->getJson('/api/v1/seller/accounts/'.$seller->id.'/portal', $staff)->assertOk()->assertJsonPath('data.orders.data.0.items.0.unpacked', 0)->assertJsonPath('data.orders.data.0.destination.recipient_name', 'Checkout Customer')->assertJsonPath('data.orders.data.0.timeline.3.to_status', 'parcel_shipped')->assertJsonPath('data.orders.data.0.timeline.4.to_status', 'shipped');
+    }
+
+    public function test_delivered_quantity_constrains_returns_and_seller_inspection(): void
+    {
+        Http::preventStrayRequests();
+        [$owner,$seller,$product,$offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false, 'marketplace.returns.categories.'.$product->category_id => 7]);
+        $buyer = $this->authHeaders(User::factory()->create());
+        $staff = $this->authHeaders($owner);
+        $financeAdmin = $this->adminHeaders();
+        $rule = ['seller_account_id' => $seller->id, 'rate_bps' => 1000, 'hold_days' => 1];
+        $this->postJson('/api/v1/admin/commissions', $rule, $staff)->assertForbidden();
+        $this->postJson('/api/v1/admin/commissions', $rule, $financeAdmin)->assertCreated();
+        $other = $this->adminHeaders('seller_owner');
+        $admin = $this->adminHeaders();
+        $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 3], $buyer)->assertCreated();
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
+        $receipt = $this->postJson('/api/v1/checkout/'.$quote->json('data.public_id').'/place', ['payment_method' => 'cod'], $buyer)->assertCreated();
+        $group = $receipt->json('data.seller_orders.0');
+        $item = $group['items'][0]['id'];
+        $path = '/api/v1/seller/accounts/'.$seller->id.'/orders/'.$group['id'];
+        $return = '/api/v1/order-items/'.$item.'/returns';
+        $reason = ['reason' => 'Defect'];
+        $reviewUrl = '/api/v1/products/'.$product->id.'/review';
+        $rating = ['rating' => 4, 'body' => 'Delivered safely'];
+        $this->postJson($reviewUrl, $rating, $buyer)->assertForbidden();
+        $this->postJson($return, ['quantity' => 1] + $reason, $buyer)->assertConflict();
+        $this->postJson('/api/v1/seller-orders/'.$group['id'].'/cancellation', ['quantities' => [$item => 1]] + $reason, $buyer)->assertCreated();
+        foreach (['cancelled', 'accepted', 'processing', 'packed'] as $status) {
+            $this->patchJson($path.'/status', compact('status') + $reason, $staff)->assertOk();
+        }
+        $this->postJson($path.'/shipments', ['carrier_name' => 'Test', 'tracking_number' => 'ABC'], $staff)->assertCreated()->assertJsonPath('data.items.0.quantity', 2);
+        foreach (['shipped', 'delivered'] as $status) {
+            $this->patchJson($path.'/status', compact('status'), $staff)->assertOk();
+        }
+        $this->getJson('/api/v1/orders/'.$receipt->json('data.id'), $buyer)->assertOk()->assertJsonPath('data.seller_orders.0.items.0.returnable_quantity', 2);
+        $this->postJson($reviewUrl, ['rating' => 6] + $rating, $buyer)->assertUnprocessable();
+        $this->postJson($reviewUrl, $rating, $buyer)->assertCreated();
+        $this->postJson($reviewUrl, $rating, $buyer)->assertConflict();
+        $this->putJson($reviewUrl, $rating, $other)->assertForbidden();
+        $this->getJson('/api/v1/admin/reviews', $staff)->assertForbidden();
+        $moderate = '/api/v1/admin/reviews/'.$this->getJson('/api/v1/admin/reviews', $admin)->assertOk()->json('data.data.0.id');
+        $this->patchJson($moderate, ['status' => 'approved'], $admin)->assertOk();
+        $this->withoutVite();
+        $this->get('/products/'.$product->slug)->assertOk()->assertSee('Delivered safely')->assertSee('4.0 / 5');
+        $this->putJson($reviewUrl, ['body' => 'Edited review'] + $rating, $buyer)->assertOk();
+        $this->get('/products/'.$product->slug)->assertOk()->assertDontSee('Edited review');
+        $this->patchJson($moderate, ['status' => 'rejected'], $admin)->assertUnprocessable();
+        $this->postJson($return, ['quantity' => 1] + $reason, $other)->assertNotFound();
+        config(['marketplace.returns.products.'.$product->id => 0]);
+        $this->postJson($return, ['quantity' => 1] + $reason, $buyer)->assertConflict();
+        config(['marketplace.returns.products.'.$product->id => 2]);
+        $this->postJson($return, ['quantity' => 3] + $reason, $buyer)->assertUnprocessable();
+        $this->postJson($return, ['quantity' => 1, 'evidence' => UploadedFile::fake()->create('bad.txt')] + $reason, $buyer)->assertUnprocessable();
+        Storage::fake('local');
+        $id = $this->postJson($return, ['quantity' => 1, 'evidence' => UploadedFile::fake()->image('proof.jpg')] + $reason, $buyer)->assertCreated()->json('data.id');
+        $proof = "/api/v1/adjustments/$id/evidence";
+        foreach ([$buyer, $staff, $admin] as $allowed) {
+            $this->getJson($proof, $allowed)->assertOk()->assertDownload()->assertHeader('X-Content-Type-Options', 'nosniff');
+        }
+        $this->getJson($proof, $other)->assertNotFound();
+        $this->postJson($return, ['quantity' => 1] + $reason, $buyer)->assertConflict();
+        $review = '/api/v1/adjustments/'.$id;
+        $this->patchJson($review, ['status' => 'accepted'] + $reason, $other)->assertNotFound();
+        foreach (['accepted', 'received', 'refund_pending'] as $status) {
+            $this->patchJson($review, compact('status') + $reason + ['restock' => true], $staff)->assertOk();
+        }
+        $this->patchJson($review, ['status' => 'refund_pending', 'restock' => true] + $reason, $staff)->assertConflict();
+        $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $offer->id, 'quantity_on_hand' => 19]);
+        $this->patchJson($review, ['status' => 'approved'] + $reason, $staff)->assertForbidden();
+        $this->patchJson($review, ['status' => 'approved'] + $reason, $admin)->assertConflict();
+        config(['marketplace.cod.refunds' => 'manual']);
+        $collection = '/api/v1/admin/seller-orders/'.$group['id'].'/collection';
+        $record = ['reference' => 'COD-001', 'amount' => '251.00'];
+        $this->postJson($collection, $record, $staff)->assertForbidden();
+        $this->postJson($collection, ['amount' => '376.50'] + $record, $admin)->assertConflict();
+        $this->getJson('/api/v1/seller/accounts/'.$seller->id.'/finance', $staff)->assertOk()->assertJsonPath('data.issues.0.reason', 'Payment or refund mismatch');
+        $this->postJson($collection, $record, $admin)->assertCreated();
+        $this->postJson($collection, $record, $admin)->assertUnprocessable();
+        $this->patchJson($review, ['status' => 'approved'] + $reason, $admin)->assertOk();
+        $this->patchJson($review, ['status' => 'refunded', 'reference' => 'COD-RETURN-1'] + $reason, $admin)->assertOk();
+        $this->assertDatabaseHas('cod_collections', ['amount_minor' => 25100]);
+        $base = '/api/v1/seller/accounts/'.$seller->id;
+        $this->postJson('/api/v1/admin/commissions', ['rate_bps' => 2000] + $rule, $financeAdmin)->assertCreated();
+        $this->getJson($base.'/portal', $staff)->assertOk()->assertJsonPath('data.sales.net', 11295)->assertJsonPath('data.sales.commission', 1255)->assertJsonPath('data.returned_orders', 1)->assertJsonMissingPath('data.orders.data.0.destination');
+        $this->getJson($base.'/finance', $other)->assertNotFound();
+        $this->getJson($base.'/finance', $staff)->assertOk()->assertJsonPath('data.balance.pending', 11295)->assertJsonPath('data.balance.commission', 1255);
+        config(['marketplace.onboarding.document' => false, 'marketplace.onboarding.gst' => false]);
+        $profile = $this->postJson($base.'/profile', ['display_name' => 'Store', 'contact_email' => 'test@example.test', 'contact_mobile' => '9999999999', 'address' => 'Test', 'bank_account' => '12345678', 'holder' => 'Synthetic Seller', 'ifsc' => 'TEST0123456'], $staff)->assertCreated()->json('data.id');
+        $this->patchJson('/api/v1/admin/seller-profiles/'.$profile, ['status' => 'approved'], $financeAdmin)->assertOk();
+        $payout = ['amount_minor' => 11295, 'request_key' => (string) Str::uuid()];
+        $this->postJson($base.'/payouts', $payout, $staff)->assertConflict();
+        $this->travel(2)->days();
+        $payoutId = $this->postJson($base.'/payouts', $payout, $staff)->assertCreated()->json('data.id');
+        $this->postJson($base.'/payouts', $payout, $staff)->assertConflict();
+        $this->getJson($base.'/finance', $staff)->assertOk()->assertJsonPath('data.balance.available', 0);
+        $this->patchJson('/api/v1/admin/payouts/'.$payoutId, ['status' => 'approved'] + $reason, $staff)->assertForbidden();
+        $this->patchJson('/api/v1/admin/payouts/'.$payoutId, ['status' => 'approved'] + $reason, $financeAdmin)->assertOk();
+        $instruction = "/api/v1/admin/payouts/$payoutId/instructions";
+        $this->getJson($instruction, $staff)->assertForbidden();
+        foreach ([1, 2] as $attempt) {
+            $this->getJson($instruction, $financeAdmin)->assertOk()->assertJsonPath('data.reference', $payout['request_key'])->assertJsonPath('data.profile_id', $profile)->assertJsonPath('data.amount_minor', 11295)->assertDontSee('12345678');
+        }
+        $this->assertDatabaseCount('payout_events', 2);
+        $this->getJson('/api/v1/admin/audits', $staff)->assertForbidden();
+        $this->getJson('/api/v1/admin/audits', $admin)->assertOk()->assertJsonFragment(['transition' => 'refunded'])->assertDontSee('COD-RETURN-1')->assertDontSee('Defect');
+        $this->travel(3)->days();
+        $this->postJson($return, ['quantity' => 1] + $reason, $buyer)->assertConflict();
+        Http::assertNothingSent();
     }
 
     public function test_razorpay_pending_checkout_expires_without_a_charge(): void
@@ -544,7 +864,15 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->postJson('/api/v1/checkout/quote', $input, $buyer)->assertCreated()->assertJsonPath('data.payment_methods', []);
         $this->postJson($place, $payment, $buyer)->assertUnprocessable();
         config(['marketplace.cod.excluded_offers' => []]);
-        $this->postJson($place, $payment, $buyer)->assertCreated()->assertJsonPath('data.payment_status', 'pending')->assertJsonCount(2, 'data.seller_orders');
+        $receipt = $this->postJson($place, $payment, $buyer)->assertCreated()->assertJsonPath('data.payment_status', 'pending')->assertJsonCount(2, 'data.seller_orders');
+        $search = '/api/v1/orders?q='.rawurlencode($receipt->json('data.seller_orders.0.items.0.product_name'));
+        $this->getJson($search.'&status=confirmed', $buyer)->assertOk()->assertJsonPath('data.total', 1);
+        $this->getJson($search.'&status=cancelled', $buyer)->assertOk()->assertJsonPath('data.total', 0);
+        $this->getJson('/api/v1/orders?q=%25', $buyer)->assertOk()->assertJsonPath('data.total', 0);
+        $this->getJson('/api/v1/orders?q[]=invalid', $buyer)->assertUnprocessable();
+        $other = $this->authHeaders(User::factory()->create());
+        $this->getJson($search, $other)->assertOk()->assertJsonPath('data.total', 0);
+        $this->getJson('/api/v1/orders/'.$receipt->json('data.id'), $other)->assertNotFound();
         $this->postJson($place, $payment, $buyer)->assertConflict();
         $this->assertDatabaseCount('coupon_redemptions', 1);
         $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 3], $buyer)->assertCreated();
@@ -553,6 +881,118 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertDatabaseHas('inventory_items', ['quantity_on_hand' => 18, 'quantity_reserved' => 0]);
         $this->assertDatabaseHas('inventory_items', ['quantity_on_hand' => 19, 'quantity_reserved' => 0]);
         $this->assertDatabaseCount('payment_intents', 0);
+        $line = collect($receipt->json('data.seller_orders'))->pluck('items')->collapse()->firstWhere('seller_offer_id', $offer->id);
+        $reorder = '/api/v1/order-items/'.$line['id'].'/reorder';
+        $this->postJson($reorder, ['quantity' => 1], $other)->assertNotFound();
+        $this->postJson($reorder, ['quantity' => 0], $buyer)->assertUnprocessable();
+        $this->postJson($reorder, ['quantity' => 18], $buyer)->assertUnprocessable();
+        $offer->update(['price' => '175.25']);
+        $this->postJson($reorder, ['quantity' => 1, 'seller_offer_id' => 999999], $buyer)
+            ->assertCreated()->assertJsonPath('data.quantity', 4)->assertJsonPath('data.offer.price', '175.25');
+        $offer->inventory()->update(['quantity_on_hand' => 0]);
+        $this->postJson($reorder, ['quantity' => 1], $buyer)->assertUnprocessable();
+        $offer->inventory()->update(['quantity_on_hand' => 19]);
+        $path = '/seller-orders/'.$line['seller_order_id'].'/cancellation';
+        $this->getJson('/api/v1/orders/'.$receipt->json('data.id'), $buyer)
+            ->assertOk()->assertJsonPath('data.seller_orders.0.can_cancel', true);
+        $cancel = '/api/v1'.$path;
+        $review = '/api/v1/admin'.$path;
+        $reason = ['reason' => 'Ordered by mistake'];
+        $admin = $this->adminHeaders();
+        $this->postJson($cancel, $reason, $other)->assertNotFound();
+        $this->postJson($cancel, [], $buyer)->assertUnprocessable();
+        config(['marketplace.cancellation_statuses' => []]);
+        $this->postJson($cancel, $reason, $buyer)->assertConflict();
+        config(['marketplace.cancellation_statuses' => ['confirmed']]);
+        $this->postJson($cancel, $reason, $buyer)->assertCreated();
+        $this->postJson($cancel, $reason, $buyer)->assertConflict();
+        $owner = $this->authHeaders($offer->sellerAccount->users()->firstOrFail());
+        $outsider = $this->adminHeaders('seller_owner');
+        $this->getJson('/api/v1/cancellations', $buyer)->assertForbidden();
+        $this->getJson('/api/v1/cancellations', $owner)->assertOk()->assertJsonPath('data.requests.data.0.reason', $reason['reason'])
+            ->assertJsonMissingPath('data.requests.data.0.order');
+        $this->getJson('/api/v1/cancellations', $outsider)->assertOk()->assertJsonPath('data.requests.total', 0);
+        $this->getJson('/api/v1/cancellations', $admin)->assertOk()->assertJsonPath('data.requests.total', 1);
+        $sellerPath = '/api/v1/seller/accounts/'.$offer->seller_account_id.'/orders/'.$line['seller_order_id'].'/status';
+        $this->patchJson($sellerPath, ['status' => 'cancelled'], $outsider)->assertNotFound();
+        $this->patchJson($sellerPath, ['status' => 'accepted'], $owner)->assertConflict();
+        $this->patchJson($review, ['status' => 'cancelled'] + $reason, $buyer)->assertForbidden();
+        $this->patchJson($sellerPath, ['status' => 'declined', 'reason' => 'Please confirm'], $owner)
+            ->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->postJson($cancel, $reason, $buyer)->assertCreated();
+        $this->patchJson($review, ['status' => 'cancelled'] + $reason, $admin)
+            ->assertOk()->assertJsonPath('data.status', 'cancelled')->assertJsonMissingPath('data.order');
+        $this->patchJson($review, ['status' => 'cancelled'] + $reason, $admin)->assertConflict();
+        $this->assertSame(20, (int) $offer->inventory()->value('quantity_on_hand'));
+        $first = collect($receipt->json('data.seller_orders'))->pluck('items')->collapse()->firstWhere('quantity', 2);
+        $detail = '/api/v1/orders/'.$receipt->json('data.id');
+        $start = $this->getJson($detail, $buyer)->assertOk()->assertJsonPath('data.grand_total', fn ($amount): bool => (string) $amount === $receipt->json('data.grand_total'))->json('data.collection_due');
+        $partial = '/seller-orders/'.$first['seller_order_id'].'/cancellation';
+        $requestPath = '/api/v1'.$partial;
+        $reviewPath = '/api/v1/admin'.$partial;
+        foreach ([[$line['id'] => 1], [$first['id'] => 3], [$first['id'] => 0]] as $invalid) {
+            $this->postJson($requestPath, $reason + ['quantities' => $invalid], $buyer)->assertUnprocessable();
+        }
+        $one = $reason + ['quantities' => [$first['id'] => 1]];
+        $this->postJson($requestPath, $one, $buyer)->assertCreated();
+        $this->getJson($detail, $buyer)->assertJsonPath('data.collection_due', $start);
+        $this->patchJson($reviewPath, ['status' => 'cancelled'] + $reason, $admin)->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $first['seller_offer_id'], 'quantity_on_hand' => 19]);
+        $this->patchJson($reviewPath, ['status' => 'cancelled'] + $reason, $admin)->assertConflict();
+        $this->assertDatabaseHas('order_adjustments', ['seller_order_id' => $first['seller_order_id'], 'shipping_minor' => 0, 'status' => 'adjusted']);
+        $this->postJson($requestPath, $one, $buyer)->assertCreated();
+        $this->patchJson($reviewPath, ['status' => 'cancelled'] + $reason, $admin)->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->getJson($detail, $buyer)->assertJsonPath('data.collection_due', '0.00')->assertJsonPath('data.status', 'cancelled')->assertJsonPath('data.grand_total', fn ($amount): bool => (string) $amount === $receipt->json('data.grand_total'));
+        $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $first['seller_offer_id'], 'quantity_on_hand' => 20]);
+        $documents = $detail.'/documents';
+        $selection = ['seller_order_id' => $first['seller_order_id']];
+        $this->postJson($documents, [], $other)->assertNotFound();
+        $this->postJson($documents, $selection, $owner)->assertNotFound();
+        $this->postJson($documents, [], $buyer)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $file = $this->postJson($documents, $selection, $buyer)->assertOk();
+        $this->assertStringStartsWith('%PDF-', $file->getContent());
+        $this->postJson($documents, $selection, $buyer)->assertOk()->assertHeader('Content-Disposition', $file->headers->get('Content-Disposition'));
+        $adjustmentId = DB::table('order_adjustments')->where('seller_order_id', $first['seller_order_id'])->where('status', 'adjusted')->value('id');
+        $this->postJson($documents, $selection + ['credit_id' => $adjustmentId], $buyer)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->postJson($documents, ['seller_order_id' => $line['seller_order_id'], 'credit_id' => $adjustmentId], $buyer)->assertNotFound();
+        $issuer = SellerOrder::findOrFail($first['seller_order_id'])->sellerAccount;
+        $issuerOwner = $issuer->users()->wherePivot('membership_role', 'owner')->firstOrFail();
+        $issuerHeaders = $this->authHeaders($issuerOwner);
+        $credit = $selection + ['credit_id' => $adjustmentId];
+        $portal = '/api/v1/seller/accounts/'.$issuer->id.'/portal';
+        $this->getJson($portal, $issuerHeaders)->assertOk()->assertJsonPath('data.orders.data.0.documents.invoice', true)->assertJsonPath('data.orders.data.0.documents.credits.0', $adjustmentId);
+        $this->postJson($documents, [], $issuerHeaders)->assertNotFound();
+        $this->postJson($documents, $selection, $issuerHeaders)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->postJson($documents, $credit, $issuerHeaders)->assertOk();
+        $this->postJson($documents, $selection, $admin)->assertOk();
+        $staff = User::factory()->create();
+        $issuer->users()->attach($staff->id, ['membership_role' => 'staff', 'status' => 'active', 'permissions' => json_encode(['orders.manage'])]);
+        $staffHeaders = $this->authHeaders($staff);
+        $this->getJson($portal, $staffHeaders)->assertOk()->assertJsonMissingPath('data.orders.data.0.documents');
+        $this->postJson($documents, $selection, $staffHeaders)->assertNotFound();
+        $unverified = User::factory()->unverified()->create();
+        $issuer->users()->attach($unverified->id, ['membership_role' => 'owner', 'status' => 'active']);
+        $unverifiedHeaders = $this->authHeaders($unverified);
+        $this->postJson($documents, $selection, $unverifiedHeaders)->assertNotFound();
+        $this->postJson($documents, $credit, $unverifiedHeaders)->assertNotFound();
+        $issuer->users()->updateExistingPivot($issuerOwner->id, ['status' => 'inactive']);
+        $this->postJson($documents, $credit, $issuerHeaders)->assertNotFound();
+        $issuer->users()->updateExistingPivot($issuerOwner->id, ['status' => 'active']);
+        $issuer->update(['status' => 'suspended']);
+        $this->postJson($documents, $selection, $issuerHeaders)->assertNotFound();
+        $issuer->update(['status' => 'approved']);
+        $this->assertDatabaseCount('invoice_versions', 3);
+        foreach (['invoice_versions', 'seller_ledger', 'marketplace_audits'] as $table) {
+            $history = DB::table($table);
+            $this->assertGreaterThan(0, $history->count());
+            try {
+                $history->update(['created_at' => now()]);
+                $this->fail("Mutable history in $table");
+            } catch (QueryException $exception) {
+                $this->assertStringContainsString('Append-only history', $exception->getMessage());
+            }
+        }
+        $this->assertSame(43219, (int) DB::table('order_adjustments')->where('status', 'adjusted')->sum('amount_minor'));
         Http::assertNothingSent();
     }
 
