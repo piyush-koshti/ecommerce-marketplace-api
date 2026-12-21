@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\StorefrontContent;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DiscoveryController extends Controller
@@ -18,6 +20,8 @@ class DiscoveryController extends Controller
     private function available(): Builder
     {
         return Product::query()->where('status', 'approved')
+            ->whereHas('category', fn (Builder $category) => $category->where('is_active', true))
+            ->where(fn (Builder $q) => $q->whereNull('brand_id')->orWhereHas('brand', fn (Builder $brand) => $brand->where('is_active', true)))
             ->whereHas('variants', fn ($v) => $v->where('is_active', true)->whereHas('offers', fn ($o) => $o->where('status', 'active')
                 ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
                 ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'))))
@@ -37,8 +41,20 @@ class DiscoveryController extends Controller
             };
             $emit(route('storefront.home'));
             $emit(route('storefront.catalog'));
+            if (Schema::hasTable('storefront_content')) {
+                $content = app(StorefrontContent::class);
+                foreach ($content->published('page')->pluck('slug') as $slug) {
+                    $emit(route('storefront.page', $slug));
+                }
+                if ($content->published('faq')->exists()) {
+                    $emit(route('storefront.faq'));
+                }
+            }
             foreach (Category::where('is_active', true)->select('id', 'slug')->lazyById() as $category) {
                 $emit(route('storefront.category', $category->slug));
+            }
+            foreach (Brand::where('is_active', true)->whereIn('id', $this->available()->withoutEagerLoads()->select('brand_id'))->select('id', 'slug')->lazyById() as $brand) {
+                $emit(route('storefront.brand', $brand->slug));
             }
             foreach ($this->available()->withoutEagerLoads()->select('id', 'slug')->lazyById() as $product) {
                 $emit(route('storefront.product', $product->slug));
@@ -47,7 +63,14 @@ class DiscoveryController extends Controller
         }, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
     }
 
-    public function index(Request $request, ?Category $category = null): View
+    public function brand(Request $request, Brand $brand): View
+    {
+        abort_unless($brand->is_active, 404);
+
+        return $this->index($request, null, $brand);
+    }
+
+    public function index(Request $request, ?Category $category = null, ?Brand $listingBrand = null): View
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'], 'category_id' => ['nullable', 'integer', 'min:1'],
@@ -55,6 +78,9 @@ class DiscoveryController extends Controller
             'max_price' => ['nullable', 'numeric', 'gte:min_price'], 'sort' => ['nullable', 'in:latest,price_asc,price_desc,name_asc,name_desc'],
             'view' => ['nullable', 'in:grid,list'],
         ]);
+        if ($listingBrand) {
+            $filters['brand_id'] = $listingBrand->id;
+        }
         if ($category) {
             abort_unless($category->is_active, 404);
             $filters['category_id'] = $category->id;
@@ -100,6 +126,7 @@ class DiscoveryController extends Controller
 
         return view('storefront.catalog.index', [
             'category' => $category,
+            'listingBrand' => $listingBrand,
             'products' => $query->paginate(12)->withQueryString(),
             'categories' => Category::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug']),
             'brands' => Brand::where('is_active', true)->orderBy('name')->get(['id', 'name']),

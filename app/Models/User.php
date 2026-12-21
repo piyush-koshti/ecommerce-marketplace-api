@@ -6,6 +6,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,11 +16,28 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'mobile', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'admin_session_version', 'suspended_at'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
+
+    public const ADMIN_ROLES = [
+        'super_admin', 'operations_admin', 'finance_admin',
+        'support_agent', 'warehouse_fulfilment', 'auditor_analyst',
+    ];
+
+    public function hasAdminPermission(string $permission): bool
+    {
+        return $this->roles()->whereIn('roles.name', self::ADMIN_ROLES)
+            ->whereHas('permissions', fn ($query) => $query->where('permissions.name', $permission))->exists();
+    }
+
+    public function canEnterAdministration(): bool
+    {
+        return $this->suspended_at === null && $this->hasVerifiedEmail()
+            && $this->roles()->whereIn('roles.name', self::ADMIN_ROLES)->exists();
+    }
 
     protected function casts(): array
     {
@@ -27,6 +45,13 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    public static function customerAccounts(): Builder
+    {
+        return self::whereHas('roles', fn (Builder $roles) => $roles->where('roles.name', 'customer'))
+            ->whereDoesntHave('roles', fn (Builder $roles) => $roles->where('roles.name', '!=', 'customer'))
+            ->doesntHave('sellerAccounts');
     }
 
     public function roles(): BelongsToMany

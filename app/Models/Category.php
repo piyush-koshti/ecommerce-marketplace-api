@@ -15,7 +15,7 @@ class Category extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'sort_order' => 'integer'];
+        return ['is_active' => 'boolean', 'sort_order' => 'integer', 'featured_from' => 'datetime', 'featured_until' => 'datetime'];
     }
 
     public function parent(): BelongsTo

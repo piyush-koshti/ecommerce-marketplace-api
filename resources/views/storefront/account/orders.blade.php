@@ -2,6 +2,7 @@
 @section('title','My orders')
 @section('content')
 <section class="container page-shell">
+    @php($orderLabels = \App\Support\MarketplaceLabels::display())
     <h1>My orders</h1>
     <a href="{{ route('storefront.notifications') }}">Notifications and preferences</a>
     <a href="{{ route('tracking.form') }}">Track a guest order</a>
@@ -13,15 +14,14 @@
             <label>Order status
                 <select class="block border rounded p-2" name="status">
                     <option value="">All statuses</option>
-                    <option value="pending_payment">Pending payment</option>
-                    <option value="confirmed">Confirmed</option>
-                    <option value="delivered">Delivered</option>
-                    <option value="cancelled">Cancelled</option>
+                    @foreach($orderLabels as $code=>$definition)
+                        <option value="{{ $code }}">{{ $definition['label'] }}</option>
+                    @endforeach
                 </select>
             </label>
             <button class="button" type="submit">Find orders</button>
         </form>
     @endunless
-    <div class="shopping-panel" data-orders data-order-id="{{ request()->route('order') }}" aria-live="polite"><p>Loading orders…</p></div>
+    <div class="shopping-panel" data-orders data-order-labels="{{ json_encode($orderLabels, JSON_THROW_ON_ERROR) }}" data-return-reasons="{{ json_encode(\App\Support\ReturnReasons::active(), JSON_THROW_ON_ERROR) }}" data-order-id="{{ request()->route('order') }}" aria-live="polite"><p>Loading orders…</p></div>
 </section>
 @endsection

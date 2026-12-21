@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Checkout;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RecordStorefrontVisit;
 use App\Models\Cart;
 use App\Models\CheckoutSession;
 use App\Models\Order;
@@ -14,6 +15,7 @@ use App\Services\Checkout\CheckoutPlacement;
 use App\Services\Checkout\CheckoutQuoteService;
 use App\Services\Payments\RazorpayGateway;
 use App\Services\Payments\RazorpayPayments;
+use App\Services\StorefrontContent;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,10 +41,13 @@ class CheckoutController extends Controller
         $shipping = $addresses->resolve($request, $data, 'shipping');
         $billing = $addresses->resolve($request, $data, 'billing', $shipping);
 
-        return $this->quoteResponse($quotes->create(
+        $quote = $quotes->create(
             $cart, $user?->id, $data['address_id'] ?? null, $shipping, $billing,
             $user?->email ?? $data['email'], isset($data['coupon_code']) ? strtoupper($data['coupon_code']) : null,
-        ), 201);
+        );
+        RecordStorefrontVisit::attributeQuote($request, $quote->id);
+
+        return $this->quoteResponse($quote, 201);
     }
 
     public function show(Request $request, string $checkout): JsonResponse
@@ -61,6 +66,8 @@ class CheckoutController extends Controller
     {
         $checkout = $this->owned($request, $checkout);
         $data = $request->validate(['payment_method' => ['required', 'in:online,cod']]);
+        $settings = app(StorefrontContent::class)->settings();
+        abort_if(($settings['pause_checkout'] ?? false) || ($settings['pause_'.$data['payment_method']] ?? false), 503, 'This checkout method is temporarily unavailable.');
         if ($data['payment_method'] === 'online' && config('razorpay.enabled')) {
             return $this->paymentResponse(app(RazorpayPayments::class)->initiate($checkout));
         }

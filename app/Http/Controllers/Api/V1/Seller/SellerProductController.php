@@ -126,6 +126,7 @@ class SellerProductController extends Controller
         $variants = $product->variants()->get();
         abort_if($variants->count() > 100, 422, 'At most 100 variants per product.');
         $allowed = $product->category->attributes->pluck('slug')->all();
+        $options = $product->category->attributes->pluck('allowed_values', 'slug');
         foreach ($variants->where('is_active', true) as $variant) {
             $values = [];
             foreach ($variant->attribute_values ?? [] as $key => $value) {
@@ -134,6 +135,16 @@ class SellerProductController extends Controller
                     throw ValidationException::withMessages(['variants' => 'Use unique category attribute keys and nonempty values.']);
                 }
                 $values[$slug] = mb_strtolower(trim((string) $value));
+                if ($options->get($key)) {
+                    $choices = collect($options->get($key))->map(fn (string $choice): string => mb_strtolower($choice));
+                    $selected = $product->category->attributes->firstWhere('slug', $key)->data_type === 'multiselect'
+                        ? array_map('trim', explode(',', $values[$slug])) : [$values[$slug]];
+                    if (array_diff($selected, $choices->all()) || count(array_unique($selected)) !== count($selected)) {
+                        throw ValidationException::withMessages(['variants' => "Use configured choices for {$slug}."]);
+                    }
+                    sort($selected);
+                    $values[$slug] = implode(',', $selected);
+                }
             }
             ksort($values);
             $signature = json_encode($values ?: ['_name' => mb_strtolower(trim((string) $variant->name))], JSON_THROW_ON_ERROR);

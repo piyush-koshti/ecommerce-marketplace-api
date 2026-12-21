@@ -1,0 +1,87 @@
+const confirmation = document.querySelector('#confirmation');
+let confirmedForm;
+
+const navigation = document.querySelector('#administration');
+if (navigation) {
+    const toggle = document.querySelector('#toggle-navigation');
+    const groups = new Map();
+    const sections = {
+        Catalogue: ['products', 'catalogue', 'inventory', 'content'],
+        Operations: ['orders', 'customers', 'sellers', 'support', 'checkout'],
+        Finance: ['finance', 'balances', 'settlements'],
+    };
+    for (const link of [...navigation.querySelectorAll('a')]) {
+        const path = new URL(link.href).pathname;
+        if (path === location.pathname) {
+            link.setAttribute('aria-current', 'page');
+            link.classList.add('bg-white', 'text-teal-900', 'font-semibold');
+        }
+        if (path === '/admin') continue;
+        const key = path.split('/')[2];
+        const label = Object.keys(sections).find(name => sections[name].includes(key)) ?? 'Administration';
+        if (!groups.has(label)) {
+            const group = document.createElement('details');
+            const summary = document.createElement('summary');
+            summary.textContent = label;
+            group.append(summary);
+            group.open = true;
+            navigation.append(group);
+            groups.set(label, group);
+        }
+        groups.get(label).append(link);
+    }
+    toggle.addEventListener('click', () => {
+        navigation.hidden = !navigation.hidden;
+        toggle.setAttribute('aria-expanded', String(!navigation.hidden));
+        navigation.parentElement.classList.toggle('lg:w-64', !navigation.hidden);
+    });
+}
+
+const template = document.querySelector('[data-template-body]');
+if (template) {
+    const samples = JSON.parse(template.dataset.templateBody);
+    const preview = () => {
+        document.querySelector('[data-template-preview]').textContent =
+            template.value.replace(/:[a-zA-Z_][a-zA-Z0-9_]*/g, key => samples[key] ?? key);
+    };
+    template.addEventListener('input', preview);
+    preview();
+}
+
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    const button = event.submitter;
+    if (!button || form.method === 'dialog' || form.action.endsWith('/document')) return;
+
+    if (form.method === 'post' && !/\/(login|logout)$/.test(form.action) && confirmedForm !== form) {
+        event.preventDefault();
+        confirmation.returnValue = '';
+        const decision = form.elements.namedItem('decision')?.value;
+        confirmation.querySelector('[data-summary]').textContent =
+            [button.textContent.trim(), decision].filter(Boolean).join(' · ');
+        confirmation.addEventListener('close', () => {
+            if (confirmation.returnValue !== 'confirm') return;
+            confirmedForm = form;
+            form.requestSubmit(button);
+            confirmedForm = undefined;
+        }, { once: true });
+        confirmation.showModal();
+        return;
+    }
+
+    if (form.hasAttribute('aria-busy')) {
+        event.preventDefault();
+        return;
+    }
+    form.setAttribute('aria-busy', 'true');
+    button.dataset.originalLabel = button.textContent;
+    button.textContent = 'Loading…';
+});
+
+window.addEventListener('pageshow', () => {
+    for (const button of document.querySelectorAll('[data-original-label]')) {
+        button.form.removeAttribute('aria-busy');
+        button.textContent = button.dataset.originalLabel;
+        delete button.dataset.originalLabel;
+    }
+});

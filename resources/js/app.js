@@ -75,11 +75,66 @@ $('[data-send-otp]')?.addEventListener('click', async () => {
     catch(error) { if(message) message.textContent = error.message; }
 });
 
+async function loadCustomerFields(form, context) {
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+        const path = context === 'registration' ? '/auth/fields/registration'
+            : '/customer/fields/' + context + (form.dataset.id ? '/' + form.dataset.id : '');
+        const fields = await api(path);
+        for (const field of fields) {
+            const name = 'custom_fields.' + field.id;
+            const label = esc(field.label) + (field.required ? ' (required)' : '');
+            const attrs = 'name="' + name + '"' + (field.required ? ' required' : '');
+            const answer = esc(field.answer);
+            let control;
+            if (field.kind === 'radio') {
+                control = '<fieldset><legend>' + label + '</legend>' + field.choices.map(option =>
+                    '<label><input type="radio" ' + attrs + ' value="' + esc(option) + '"' +
+                    (option === field.answer ? ' checked' : '') + '>' + esc(option) + '</label>').join('') + '</fieldset>';
+            } else {
+                let input;
+                if (field.kind === 'select') {
+                    input = '<select ' + attrs + '><option value="">Choose an option</option>' + field.choices.map(option =>
+                        '<option value="' + esc(option) + '"' + (option === field.answer ? ' selected' : '') + '>' + esc(option) + '</option>').join('') + '</select>';
+                } else if (field.kind === 'textarea') {
+                    input = '<textarea maxlength="2000" ' + attrs + '>' + answer + '</textarea>';
+                } else if (field.kind === 'checkbox') {
+                    input = '<input type="checkbox" ' + attrs + ' value="1"' + (field.answer === '1' ? ' checked' : '') + '>';
+                } else {
+                    input = '<input type="' + esc(field.kind) + '" ' + attrs + ' value="' + answer + '"' +
+                        (field.kind === 'number' ? ' step="any"' : ' maxlength="255"') + '>';
+                }
+                control = '<label>' + label + input + '</label>';
+            }
+            button.insertAdjacentHTML('beforebegin', control);
+        }
+        button.disabled = false;
+    } catch {
+        button.insertAdjacentHTML('beforebegin', '<p role="alert">Could not load additional fields. Reload this page to retry.</p>');
+    }
+}
+
+function customerFormData(form) {
+    const data = Object.fromEntries(new FormData(form));
+    for (const input of form.querySelectorAll('[name^="custom_fields."]')) {
+        const key = input.name.split('.')[1];
+        data.custom_fields ??= {};
+        if (input.type === 'radio' && !input.checked) continue;
+        data.custom_fields[key] = input.type === 'checkbox' ? input.checked : input.value;
+        delete data[input.name];
+    }
+    return data;
+}
+
+const registration = $('[data-auth-form="register"]');
+if (registration) loadCustomerFields(registration, 'registration');
+
 document.querySelectorAll('[data-auth-form]').forEach(form => form.addEventListener('submit', async event => {
     event.preventDefault();
     const message = $('[data-form-message]', form);
     const button = $('button[type="submit"]', form);
-    const data = Object.fromEntries(new FormData(form).entries());
+    const data = customerFormData(form);
     clearErrors(form);
     button.disabled = true;
     if (message) message.textContent = 'Please wait…';
@@ -128,7 +183,8 @@ function updateOfferMeta() {
     const option = offerSelect?.selectedOptions[0];
     if (!option) return;
     $('[data-detail-price]').textContent = money(option.dataset.price);
-    $('[data-detail-meta]').textContent = `${option.dataset.sku ? `SKU: ${option.dataset.sku} · ` : ''}${option.dataset.seller} · ${option.dataset.stock} available`;
+    const stockText = [option.dataset.stockLabel, option.dataset.stockDescription].filter(Boolean).join(' / ');
+    $('[data-detail-meta]').textContent = `${option.dataset.sku ? `SKU: ${option.dataset.sku} · ` : ''}${option.dataset.seller} · ${option.dataset.stock} available / ${stockText}`;
     const qty = $('[data-detail-quantity]');
     if (qty) qty.max = Math.max(1, Number(option.dataset.stock || 1));
 }
@@ -174,9 +230,11 @@ async function loadAccountPage() {
         root.innerHTML = `<div class="account-layout"><nav aria-label="Account navigation">${nav.map(([url,label])=>`<a href="${url}" ${path===url?'aria-current="page"':''}>${label}</a>`).join('')}<button class="text-button" data-logout>Sign out</button></nav><section class="account-content">${content}</section></div>`;
         $('[data-logout]',root).onclick = async () => { try { await api('/auth/logout',{method:'POST'}); sessionStorage.removeItem(tokenKey); location.href='/'; } catch(e) { showToast(e.message,'error'); } };
         root.querySelectorAll('[data-delete-address]').forEach(btn=>btn.onclick=async()=>{ if(!confirm('Delete this address?'))return; try{await api(`/customer/addresses/${btn.dataset.deleteAddress}`,{method:'DELETE'});await loadAccountPage();}catch(e){showToast(e.message,'error');} });
+        const customForm = root.querySelector('[data-account-form="profile"],[data-account-form="address"]');
+        if (customForm) loadCustomerFields(customForm, customForm.dataset.accountForm);
         root.querySelectorAll('[data-account-form]').forEach(form=>form.onsubmit=async e=>{
             e.preventDefault(); clearErrors(form); const msg=$('[data-account-message]',form); const button=$('button[type="submit"]',form); button.disabled=true;
-            try { const kind=form.dataset.accountForm; const data=Object.fromEntries(new FormData(form));
+            try { const kind=form.dataset.accountForm; const data=customerFormData(form);
                 if(kind==='address'){ for(const key of ['is_default','is_default_billing']) data[key]=form.elements[key].checked; await api('/customer/addresses'+(form.dataset.id?'/'+form.dataset.id:''),{method:form.dataset.id?'PUT':'POST',body:JSON.stringify(data)}); location.href='/account/addresses'; }
                 else { await api(kind==='profile'?'/customer/profile':'/customer/security/'+kind,{method:'PUT',body:JSON.stringify(data)}); if(kind!=='profile'){sessionStorage.removeItem(tokenKey);location.href='/account/login';}else msg.textContent='Profile saved.'; }
             } catch(err){showFormErrors(form,err,msg);} finally{button.disabled=false;}
@@ -368,6 +426,11 @@ document.addEventListener('click', async event => {
 async function loadOrders(){
  const root=$('[data-orders]');if(!root)return;
  if(!token()){root.innerHTML='<p>Sign in to view your orders.</p><a href="/account/login">Sign in</a>';return;}
+ const orderLabels = JSON.parse(root.dataset.orderLabels || '{}');
+ const displayStatus = code => {
+     const entry = orderLabels[code];
+     return entry?.label ? esc([entry.label, entry.description].filter(Boolean).join(' / ')) : esc(code);
+ };
  const id=root.dataset.orderId;
  const filters=$('[data-order-search]');
  if(filters){
@@ -388,7 +451,8 @@ async function loadOrders(){
  params.set('page',String(n));
  const data=await api(id?'/orders/'+encodeURIComponent(id):'/orders?'+params);
  if(current!==latest)return;
- if(id){root.innerHTML=`<p><a href="/account/orders">All orders</a></p><h2>${esc(data.order_number)}</h2><p>Status: ${esc(data.status)} · Payment: ${esc(data.payment_method)} · ${esc(data.payment_status)}</p>${address("Shipping",data.shipping_address_snapshot)}${address("Billing",data.billing_address_snapshot)}<p>Original total: ${money(data.grand_total)}</p>
+ if(id){root.innerHTML=`<p><a href="/account/orders">All orders</a></p><h2>${esc(data.order_number)}</h2><p>Status: ${displayStatus(data.status)} · Payment: ${esc(data.payment_method)} · ${esc(data.payment_status)}</p>${address("Shipping",data.shipping_address_snapshot)}${address("Billing",data.billing_address_snapshot)}<p>Original total: ${money(data.grand_total)}</p>
+${data.customer_notes?.length ? `<section><h3>Messages about your order</h3>${data.customer_notes.map(note => `<p class="wrap-anywhere"><time>${esc(note.created_at)}</time> ${esc(note.body)}</p>`).join("")}</section>` : ""}
 ${data.histories?.some(h => h.to_status === 'confirmed') && !data.pricing_review_required ? '<button class="button" data-document>Order summary PDF</button>' : ''}
 ${data.pricing_review_required ? '<p role="alert">Historical pricing needs review. Contact support.</p>' : ''}
 ${data.collection_due != null ? `<p><strong>COD due: ${money(data.collection_due)}</strong></p>` : ''}${(data.seller_orders||[]).map(s=>`<article><h3>${esc(s.seller_order_number)} — ${esc(s.status)}</h3>
@@ -408,7 +472,7 @@ ${returnForm(i)}${i.seller_offer_id ? `<form data-reorder="${Number(i.id)}" clas
 <label>Quantity <input class="w-20 rounded border p-2" name="quantity" type="number" min="1" max="1000" value="${Number(i.quantity)}" required></label>
 <button class="button" type="submit">Buy again at current price</button>
 <span role="status"></span></form>` : '<p>Original offer unavailable</p>'}`).join('')}${(s.shipments||[]).map(t=>`<p>Shipment: ${esc(t.carrier_name)} · ${esc(t.tracking_number)} · ${esc(t.status)} ${t.tracking_url?'<a class="underline" rel="noreferrer noopener" href="'+esc(t.tracking_url)+'">Track with courier</a>':''}</p>`).join('')}</article>`).join('')}<h3>Order history</h3>${(data.histories||[]).map(h=>`<p>${esc(h.to_status)} ${esc(h.reason || "")} · ${esc(h.created_at)}</p>`).join('')}`;return;}
- root.innerHTML=(data.data||[]).map(o=>`<article><h3><a href="/account/orders/${Number(o.id)}">${esc(o.order_number)}</a></h3><p>${esc(o.status)} · ${money(o.grand_total)}</p></article>`).join('')||'<p>No orders yet.</p>';const nav=document.createElement('div');for(const [label,target] of [['Previous',n-1],['Next',n+1]]){if(target<1||target>Number(data.last_page))continue;const b=document.createElement('button');b.textContent=label;b.className='button';b.onclick=()=>page(target);nav.append(b);}root.append(nav);
+ root.innerHTML=(data.data||[]).map(o=>`<article><h3><a href="/account/orders/${Number(o.id)}">${esc(o.order_number)}</a></h3><p>${displayStatus(o.status)} · ${money(o.grand_total)}</p></article>`).join('')||'<p>No orders yet.</p>';const nav=document.createElement('div');for(const [label,target] of [['Previous',n-1],['Next',n+1]]){if(target<1||target>Number(data.last_page))continue;const b=document.createElement('button');b.textContent=label;b.className='button';b.onclick=()=>page(target);nav.append(b);}root.append(nav);
  }catch(error){if(current===latest)root.textContent=error.message;}}
  await page();
 }
@@ -493,13 +557,26 @@ $('[data-orders]')?.addEventListener('submit', async event => {
     }
 });
 
+$('[data-orders]')?.addEventListener('change', event => {
+    if (!event.target.matches('[name="reason_code"]')) return;
+    const form = event.target.form;
+    const required = event.target.selectedOptions[0]?.dataset.details === 'yes';
+    form.elements.reason.required = required;
+    form.querySelector('[data-detail-label]').textContent = required ? 'Details (required)' : 'Details (optional)';
+});
+
 function returnForm(item) {
     if (!item.returnable_quantity) return '';
+    const reasons = Object.entries(JSON.parse($('[data-orders]').dataset.returnReasons || '{}'));
+    const choices = reasons.map(([code, option]) => '<option value="' + esc(code) + '" data-details="' + (option.details ? 'yes' : 'no') + '">' + esc(option.label) + '</option>').join('');
+    const reasonInput = reasons.length
+        ? '<label>Reason<select name="reason_code" class="block w-full rounded border p-2" required><option value="">Choose a reason</option>' + choices + '</select></label><label><span data-detail-label>Details</span><textarea class="block w-full rounded border p-2" maxlength="450" name="reason"></textarea></label>'
+        : '<label>Reason <textarea class="block w-full rounded border p-2" required maxlength="500" name="reason"></textarea></label>';
     return `<details class="my-3">
         <summary>Return items · eligible through ${esc(item.return_until)}</summary>
         <form data-return-item="${Number(item.id)}" class="grid gap-3 py-4">
             <label>Quantity <input class="w-20 rounded border p-2" name="quantity" type="number" min="1" max="${Number(item.returnable_quantity)}" value="1" required></label>
-            <label>Reason <textarea class="block w-full rounded border p-2" required maxlength="500" name="reason"></textarea></label>
+            ${reasonInput}
             <label>Optional photo · JPEG, PNG or WebP, up to 4 MB
                 <input class="block max-w-full" type="file" name="evidence" accept="image/jpeg,image/png,image/webp"></label>
             <button type="submit" class="button">Request return</button><span role="alert"></span>
@@ -517,6 +594,7 @@ async function loadAdjustments(page = 1) {
     root.textContent = 'Loading decisions…';
     try {
         const { admin, requests } = await api('/adjustments?page=' + page);
+        const labels = JSON.parse(root.dataset.labels || '{}');
         const choices = {
             requested: {accepted:'Accept return',declined:'Decline return'},
             accepted: {received:'Confirm receipt'},
@@ -528,6 +606,7 @@ async function loadAdjustments(page = 1) {
             const actions = row.kind === 'cancel' && row.status === 'requested' ? {} : choices[row.status] || {};
             return `<article class="shopping-panel min-w-0 break-words">
                 <h3>${esc(row.seller_order_number)} · ${esc(row.kind)} · ${money(row.amount_minor / 100)}</h3>
+                ${row.kind === 'return' ? `<p>${esc(labels['return_' + row.status]?.label || row.status)} ${row.status === 'refunded' ? esc(labels.refund_completed.label) : ''}</p>` : ''}
                 <ul>${row.lines.map(line => `<li>${Number(line.quantity)} × ${esc(line.name)}</li>`).join('')}</ul>
                 <ol class="my-3">${row.history.map(entry => `<li>${esc(entry.created_at)} · ${esc(entry.status)} · ${esc(entry.reason)}</li>`).join('')}</ol>
                 ${row.has_evidence ? '<button class="button" data-evidence>Download photo</button>' : ''}
@@ -617,18 +696,31 @@ async function loadInbox(page = 1) {
         const {items, unread_count, preferences, deliveries} = await api('/notifications?page=' + page);
         form.hidden = false;
         for (const [name, value] of Object.entries(preferences)) form.elements[name].checked = value;
+        const unsubscribe = form.querySelector('[data-unsubscribe]');
+        unsubscribe.onclick = async () => {
+            const save = form.querySelector('[type="submit"]');
+            const message = form.querySelector('[role="status"]');
+            save.disabled = unsubscribe.disabled = true;
+            message.textContent = 'Unsubscribing...';
+            try {
+                await api('/notifications/unsubscribe', {method:'PATCH'});
+                form.elements.marketing.checked = false;
+                message.textContent = 'Marketing disabled';
+            } catch (error) { message.textContent = error.message; }
+            finally { save.disabled = unsubscribe.disabled = false; }
+        };
         form.onsubmit = async event => {
             event.preventDefault();
             const button = form.querySelector('button');
             const message = form.querySelector('[role="status"]');
-            button.disabled = true;
+            button.disabled = unsubscribe.disabled = true;
             message.textContent = 'Saving…';
             try {
                 const body = Object.fromEntries(Object.keys(preferences).map(key => [key,form.elements[key].checked]));
                 await api('/notifications/preferences', {method:'PUT', body:JSON.stringify(body)});
                 message.textContent = 'Saved';
             } catch (error) { message.textContent = error.message; }
-            finally { button.disabled = false; }
+            finally { button.disabled = unsubscribe.disabled = false; }
         };
         inbox.innerHTML = `<h2>Inbox · ${Number(unread_count)} unread</h2>
             ${unread_count ? '<button class="button" data-read="read-all">Mark all read</button>' : ''}
@@ -871,3 +963,101 @@ async function productQueue(page=1) {
     finally {root.removeAttribute('aria-busy');}
 }
 productQueue();
+
+async function supportTickets() {
+    const root = $('[data-support]');
+    if (!root) return;
+    const feedback = $('[data-feedback]', root);
+    if (!token()) {
+        feedback.innerHTML = '<a href="/account/login">Sign in to contact support</a>';
+        return;
+    }
+    const create = $('[data-new-ticket]', root);
+    const list = $('[data-ticket-list]', root);
+    const thread = $('[data-thread]', root);
+    const reply = $('form', thread);
+    let busy = false;
+    async function run(task) {
+        if (busy) return;
+        busy = true;
+        feedback.textContent = 'Please wait…';
+        root.setAttribute('aria-busy', 'true');
+        try {
+            await task();
+            feedback.textContent = '';
+        } catch (error) {
+            feedback.textContent = error.message;
+        } finally {
+            busy = false;
+            root.removeAttribute('aria-busy');
+        }
+    }
+    function action(container, label, task) {
+        const button = document.createElement('button');
+        button.className = 'button button-secondary';
+        button.textContent = label;
+        button.onclick = () => run(task);
+        container.append(button);
+    }
+    function pages(container, data, load) {
+        if (data.current_page > 1) action(container, 'Previous', () => load(data.current_page - 1));
+        if (data.current_page < data.last_page) action(container, 'Next', () => load(data.current_page + 1));
+    }
+    async function openTicket(ticket, page = 1) {
+        const messages = await api('/support/' + ticket.id + '?page=' + page);
+        const container = $('[data-messages]', thread);
+        const heading = $('h2', thread);
+        heading.textContent = '#' + ticket.id + ' · ' + ticket.subject;
+        thread.hidden = false;
+        heading.focus();
+        container.replaceChildren();
+        for (const message of messages.data) {
+            const row = document.createElement('p');
+            row.style.overflowWrap = 'anywhere';
+            row.textContent = message.created_at + ' · ' + message.kind + ' · ' + message.body;
+            container.append(row);
+        }
+        pages(container, messages, n => openTicket(ticket, n));
+        reply.hidden = page !== 1;
+        reply.reset();
+        $('button', reply).textContent = ticket.status === 'resolved' ? 'Reopen and reply' : 'Reply';
+        reply.onsubmit = event => {
+            event.preventDefault();
+            run(async () => {
+                await api('/support/' + ticket.id, {method:'POST', body:JSON.stringify({body:reply.elements.body.value,last_message:messages.data[0].id})});
+                reply.reset();
+                await load();
+                await openTicket({...ticket, status:'open'});
+            });
+        };
+    }
+    async function load(page = 1) {
+        const {tickets, categories} = await api('/support?page=' + page);
+        if (create.hidden) {
+            create.elements.category.replaceChildren(...categories.map(value => new Option(value, value)));
+            create.hidden = false;
+        }
+        list.replaceChildren();
+        if (!tickets.data.length) list.textContent = 'No tickets yet.';
+        for (const ticket of tickets.data) {
+            const row = document.createElement('p');
+            row.style.overflowWrap = 'anywhere';
+            row.textContent = '#' + ticket.id + ' · ' + ticket.subject + ' · ' + ticket.status + ' ';
+            action(row, 'View messages', () => openTicket(ticket));
+            list.append(row);
+        }
+        pages(list, tickets, load);
+    }
+    create.onsubmit = event => {
+        event.preventDefault();
+        run(async () => {
+            const fields = Object.fromEntries(new FormData(create));
+            const ticket = await api('/support', {method:'POST',body:JSON.stringify(fields)});
+            create.reset();
+            await load();
+            await openTicket({...ticket,subject:fields.subject,status:'open'});
+        });
+    };
+    await run(load);
+}
+supportTickets();

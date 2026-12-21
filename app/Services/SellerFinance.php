@@ -18,7 +18,12 @@ class SellerFinance
         $order->loadMissing('sellerOrders.items.variant.product');
         $prices = $this->pricing->groups($order);
         $lines = collect($order->pricing_snapshot['lines'])->keyBy('offer_id');
+        $at = now();
         $rules = DB::table('commission_rules')->where(fn ($q) => $q->whereNull('seller_account_id')->orWhereIn('seller_account_id', $order->sellerOrders->pluck('seller_account_id')))
+            ->where(fn ($q) => $q->whereNull('effective_from')->orWhere('effective_from', '<=', $at))
+            ->where(fn ($q) => $q->whereNull('effective_until')->orWhere('effective_until', '>', $at))
+            ->whereRaw('COALESCE((SELECT active FROM commission_rule_events WHERE commission_rule_id = commission_rules.id ORDER BY id DESC LIMIT 1), 1) = 1')
+            ->orderByDesc('priority')
             ->orderByRaw('CASE WHEN seller_account_id IS NULL THEN 1 ELSE 0 END, CASE WHEN category_id IS NULL THEN 1 ELSE 0 END')->latest('id')->get();
         foreach ($order->sellerOrders as $group) {
             $snapshot = [];
@@ -76,11 +81,11 @@ class SellerFinance
             'commission_minor' => $original->commission_minor === null ? null : -$fee, 'lines' => json_encode($parts, JSON_THROW_ON_ERROR), 'created_at' => now()]);
     }
 
-    public function balance(int $seller, array &$issues = []): array
+    public function balance(int $seller, array &$issues = [], ?\Closure $onEligible = null): array
     {
-        $summary = ['pending' => 0, 'available' => 0, 'commission' => 0, 'reserved' => 0, 'exceptions' => 0];
+        $summary = ['pending' => 0, 'pending_orders' => 0, 'available' => 0, 'commission' => 0, 'reserved' => 0, 'exceptions' => 0];
         $groups = SellerOrder::where('seller_account_id', $seller)->whereNotIn('status', ['pending_payment', 'expired'])->with('order.paymentIntents.transactions', 'order.sellerOrders.items', 'shipments');
-        $groups->chunkById(100, function ($batch) use (&$summary, &$issues): void {
+        $groups->chunkById(100, function ($batch) use (&$summary, &$issues, $onEligible): void {
             $ids = $batch->modelKeys();
             $ledger = DB::table('seller_ledger')->where('seller_account_id', $batch->first()->seller_account_id)->whereIn('seller_order_id', $ids)->orderBy('id')->get()->groupBy('seller_order_id');
             $cash = DB::table('cod_collections')->whereIn('seller_order_id', $ids)->pluck('amount_minor', 'seller_order_id');
@@ -88,7 +93,7 @@ class SellerFinance
             $refunds = DB::table('order_adjustments')->whereIn('payment_intent_id', $batch->flatMap(fn (SellerOrder $group) => $group->order->paymentIntents)->pluck('id'))->where('status', 'refunded')->get()->groupBy('payment_intent_id');
             foreach ($batch as $group) {
                 $entries = $ledger->get($group->id);
-                if (! $entries || $entries->first()->commission_minor === null) {
+                if (! $entries || $entries->containsStrict('commission_minor', null) || $entries->first()->hold_days === null) {
                     $summary['exceptions']++;
                     if (count($issues) < 100) {
                         $issues[] = ['order' => $group->seller_order_number, 'reason' => 'Missing sale or commission terms'];
@@ -108,7 +113,8 @@ class SellerFinance
                     continue;
                 }
                 $reversals = $adjustments->filter(fn (object $a): bool => $a->kind === 'cancel' ? in_array($a->status, ['adjusted', 'refund_pending', 'approved', 'refund_denied', 'refunded'], true) : $a->status === 'refunded');
-                if ($entries->first()->event_key !== 'order-'.$group->id || $entries->first()->amount_minor !== $price['amount'] || $entries->count() !== $reversals->count() + 1 || $reversals->contains(fn (object $a): bool => $entries->firstWhere('order_adjustment_id', $a->id)?->amount_minor !== -$a->amount_minor)) {
+                $manual = $entries->filter(fn (object $entry): bool => str_starts_with($entry->event_key, 'manual-') && $entry->commission_minor === 0 && $entry->order_adjustment_id === null);
+                if ($entries->first()->event_key !== 'order-'.$group->id || $entries->first()->amount_minor !== $price['amount'] || $entries->count() !== $reversals->count() + $manual->count() + 1 || $reversals->contains(fn (object $a): bool => $entries->firstWhere('order_adjustment_id', $a->id)?->amount_minor !== -$a->amount_minor)) {
                     $summary['exceptions']++;
                     if (count($issues) < 100) {
                         $issues[] = ['order' => $group->seller_order_number, 'reason' => 'Ledger allocation mismatch'];
@@ -117,8 +123,8 @@ class SellerFinance
                     continue;
                 }
                 $fees = $entries->sum('commission_minor');
-                $amount = $entries->sum('amount_minor');
-                $net = $amount - $fees;
+                $amount = $entries->sum('amount_minor') - $manual->sum('amount_minor');
+                $net = $amount - $fees + $manual->sum('amount_minor');
                 if ($net < 0 || $fees < 0 || ($group->status === 'cancelled' && $amount !== 0)) {
                     $summary['exceptions']++;
                     if (count($issues) < 100) {
@@ -129,7 +135,16 @@ class SellerFinance
                 }
                 $summary['commission'] += $fees;
 
-                $delivery = $group->shipments->firstWhere('status', 'delivered')?->delivered_at;
+                $delivered = $group->shipments->where('status', 'delivered');
+                $delivery = $delivered->max('delivered_at');
+                if ($group->status === 'delivered' && (! $delivery || $delivered->count() !== $group->shipments->count() || $delivered->containsStrict('delivered_at', null))) {
+                    $summary['exceptions']++;
+                    if (count($issues) < 100) {
+                        $issues[] = ['order' => $group->seller_order_number, 'reason' => 'Incomplete parcel delivery history'];
+                    }
+
+                    continue;
+                }
                 $captured = $group->order->paymentIntents->whereNotNull('captured_at');
                 $paid = $group->order->payment_method === 'cod'
                     ? $cash->get($group->id) === $amount + $adjustments->where('kind', 'return')->where('status', 'refunded')->sum('amount_minor')
@@ -154,6 +169,12 @@ class SellerFinance
                 $eligible = $paid && $group->status === 'delivered' && $delivery && $delivery->copy()->addDays($entries->first()->hold_days)->isPast()
                     && $adjustments->whereNotIn('status', ['declined', 'adjusted', 'refunded'])->isEmpty();
                 $summary[$eligible ? 'available' : 'pending'] += $net;
+                if ($eligible && $onEligible) {
+                    $onEligible($group, $entries);
+                }
+                if (! $eligible && $net > 0) {
+                    $summary['pending_orders']++;
+                }
             }
         });
         $summary['reserved'] = (int) DB::table('seller_payouts')->where('seller_account_id', $seller)->whereIn('status', ['requested', 'approved'])->sum('amount_minor');

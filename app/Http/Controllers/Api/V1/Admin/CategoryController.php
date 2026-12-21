@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Product;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class CategoryController extends Controller
@@ -42,17 +44,20 @@ class CategoryController extends Controller
     {
         $validated = $this->validatedData($request, $category);
 
-        if ($this->wouldCreateCycle($category, $validated['parent_id'] ?? null)) {
-            return ApiResponse::error(
-                'INVALID_CATEGORY_PARENT',
-                'A category cannot be its own ancestor.',
-                422
-            );
-        }
+        return DB::transaction(function () use ($category, $validated): JsonResponse {
+            $category = Category::lockForUpdate()->findOrFail($category->id);
+            if ($this->wouldCreateCycle($category, $validated['parent_id'] ?? null)) {
+                return ApiResponse::error(
+                    'INVALID_CATEGORY_PARENT',
+                    'A category cannot be its own ancestor.',
+                    422
+                );
+            }
 
-        $category->update($validated);
+            $category->update($validated);
 
-        return ApiResponse::success($category->fresh());
+            return ApiResponse::success($category->fresh());
+        }, 3);
     }
 
     public function destroy(Category $category): JsonResponse
@@ -65,6 +70,7 @@ class CategoryController extends Controller
             );
         }
 
+        abort_if($category->attributes()->exists() || Product::where('category_id', $category->id)->exists() || DB::table('commission_rules')->where('category_id', $category->id)->exists(), 409, 'Category has active references.');
         $category->delete();
 
         return ApiResponse::success(['message' => 'Category deleted successfully.']);
@@ -120,14 +126,16 @@ class CategoryController extends Controller
 
     private function wouldCreateCycle(Category $category, ?int $parentId): bool
     {
+        $visited = [$category->id => true];
         while ($parentId !== null) {
             $parentId = (int) $parentId;
 
-            if ($parentId === $category->id) {
+            if (isset($visited[$parentId])) {
                 return true;
             }
 
-            $parentId = Category::query()->whereKey($parentId)->value('parent_id');
+            $visited[$parentId] = true;
+            $parentId = Category::query()->whereKey($parentId)->lockForUpdate()->value('parent_id');
         }
 
         return false;

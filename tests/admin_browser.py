@@ -1,0 +1,500 @@
+"""Run from the API directory after building Vite assets. Requires Playwright Chromium."""
+import base64
+from contextlib import closing
+import csv
+import zipfile
+from xml.etree import ElementTree
+import os
+import re
+import secrets
+import socket
+import sqlite3
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+
+def check(page, origin, password, width, env):
+    page.set_viewport_size({"width": width, "height": 850})
+    page.goto(origin + "/admin")
+    expect(page).to_have_url(origin + "/admin/login")
+    page.get_by_label("Email").fill("staff@example.test")
+    page.get_by_label("Password", exact=True).fill(password)
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("heading", name="Overview")).to_be_visible()
+    for label, count in {"Orders": "1", "Customers": "1", "Sellers": "1", "Sellers / approved": "1",
+                         "Sellers / pending review": "0", "Products / pending review": "1" if width == 390 else "0",
+                         "Open returns": "0", "Requested payouts": "0", "Low-stock offers": "0"}.items():
+        card = page.locator("dt").filter(has_text=re.compile("^" + re.escape(label) + "$"))
+        expect(card.locator("xpath=following-sibling::dd")).to_have_text(count)
+    for name, orders in [("Selected period", 1), ("Previous period", 0)]:
+        period = page.get_by_role("region", name=name, exact=True)
+        expect(period).to_contain_text(f"Orders {orders}")
+        if orders:
+            expect(period).to_contain_text("INR 1.25")
+        else:
+            expect(period).to_contain_text("No commission records for this period.")
+    expect(page.locator("meter[aria-label^='Order count']")).to_have_attribute("value", "1")
+    menu = page.get_by_role("button", name="Menu", exact=True)
+    menu.click()
+    expect(page.locator("#administration")).to_be_hidden()
+    menu.click()
+    expect(page.locator('#administration [aria-current="page"]')).to_have_text("Overview")
+    group = page.locator("#administration summary").filter(has_text="Catalogue")
+    group.click()
+    expect(page.get_by_role("link", name="Products", exact=True)).to_be_hidden()
+    group.press("Enter")
+    if width == 390:
+        result = page.context.request.post(origin + "/admin/products/1/review", form={"decision": "approved"})
+        assert result.status == 419, result.status
+        page.get_by_role("link", name="Products", exact=True).click()
+        page.locator("summary").filter(has_text="Browser fixture").click()
+        page.get_by_label("Decision").select_option("approved")
+        page.get_by_role("button", name="Confirm decision for #1").click()
+        expect(page.get_by_role("button", name="Cancel")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("dialog")).not_to_be_visible()
+        page.get_by_role("button", name="Confirm decision for #1").click()
+        page.get_by_role("button", name="Confirm", exact=True).click()
+        expect(page.get_by_role("status")).to_have_text("Product review recorded.")
+        expect(page.locator("main summary").filter(has_text="Browser fixture")).to_contain_text("Approved")
+    for link in ["Customers", "Sellers", "Products", "Categories", "Brands", "Attributes",
+                 "Orders", "Inventory", "Finance", "GST rules", "Shipping rules", "Coupons", "Support", "Notifications", "Marketing", "Storefront content", "Settings", "System health", "Staff access", "Activity", "My profile", "Overview"]:
+        if link == "My profile":
+            page.locator("#account-menu summary").click()
+        page.get_by_role("link", name=link, exact=True).click()
+        expect(page.get_by_role("heading", name="Ledger" if link == "Finance" else link, exact=True)).to_be_visible()
+        if link == "Sellers" and width == 390:
+            page.get_by_text("Create seller group", exact=True).click()
+            page.get_by_label("Group name", exact=True).fill("Books")
+            page.locator("main details[open] input[name=current_password]:visible").fill(password)
+            page.get_by_role("button", name="Create group", exact=True).click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Seller grouping saved.")).to_be_visible()
+            page.locator("summary").filter(has_text="Sample Books").click()
+            page.get_by_text("Change seller group", exact=True).click()
+            page.get_by_label("Assign group").select_option(label="Books")
+            page.locator("main details[open] input[name=current_password]:visible").fill(password)
+            page.get_by_role("button", name="Save group", exact=True).click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            page.locator("summary").filter(has_text="Sample Books").click()
+            expect(page.get_by_text("Seller group Books", exact=True)).to_be_visible()
+        if link == "Notifications" and width == 390:
+            page.locator('select[name=topic]').select_option(label="marketing")
+            page.get_by_role("button", name="Load settings").click()
+            expect(page.get_by_text("Draft email preview only.", exact=False)).to_be_visible()
+            page.get_by_label("Template name").fill("Reader email")
+            page.get_by_label("Email subject").fill("Hello :name")
+            page.locator("textarea[name=html_body]").fill("<p>Hello :name. Preferences :link</p>")
+            page.locator("textarea[name=body]").fill("Hello :name. Preferences :link")
+            expect(page.locator("[data-template-preview]")).to_have_text("Hello Sample customer. Preferences https://example.test/preview")
+            page.get_by_label("Current password").first.fill(password)
+            page.get_by_role("button", name="Save template").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Template version saved. No message sent.", exact=True)).to_be_visible()
+            page.goto(origin + "/admin/marketing")
+            page.get_by_role("link", name="Campaign drafts").click()
+            page.get_by_label("Campaign name").fill("Browser campaign")
+            page.get_by_label("Current password").fill(password)
+            page.get_by_role("button", name="Save draft", exact=True).click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Campaign draft saved.")).to_be_visible()
+            page.locator("article input[name=current_password]").fill(password)
+            page.get_by_role("button", name="Test in memory").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Test captured in memory. No external message sent.")).to_be_visible()
+            page.locator("article input[name=current_password]").fill(password)
+            page.get_by_label("Eligible customer ID for queue test").fill("2")
+            page.get_by_role("button", name="Queue simulation").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Simulation queued (1)", exact=True)).to_be_visible()
+            with closing(sqlite3.connect(env["DB_DATABASE"])) as qa:
+                pending = qa.execute("select queue,payload from jobs").fetchall()
+                if len(pending) != 1 or "DeliverOrderNotice" not in pending[0][1]:
+                    raise AssertionError("Expected only the campaign test job")
+                assert qa.execute("select channel,status from notice_deliveries").fetchall() == [("campaign_test", "queued")]
+            subprocess.run(["php", "artisan", "queue:work", "database", "--once", "--queue=" + pending[0][0],
+                            "--no-interaction", "--quiet"], env=env, check=True, timeout=120)
+            page.reload()
+            expect(page.get_by_text("Captured in memory (1)", exact=True)).to_be_visible()
+            page.locator("article input[name=current_password]").fill(password)
+            page.get_by_role("button", name="Archive draft").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Campaign archived.", exact=True)).to_be_visible()
+            expect(page.get_by_role("button", name="Test in memory")).to_have_count(0)
+        if link == "Marketing":
+            page.get_by_label("Cart inactivity before").fill("2000-01-01")
+            if width == 390:
+                page.get_by_label("Audience group").select_option(label="Readers")
+            else:
+                expect(page.get_by_label("Audience group").locator("option", has_text="Readers")).to_have_count(0)
+            page.get_by_role("button", name="Apply filters").click()
+            expect(page.get_by_text("Matching carts 0", exact=True)).to_be_visible()
+            expect(page.get_by_role("link", name="Customer consent changes")).to_have_attribute("href", re.compile(r"activity\?module=marketing\.consent"))
+            if width == 390:
+                for action in ("Suppress", "Release"):
+                    page.get_by_text(action+" marketing for #2", exact=True).click()
+                    page.locator('main details[open] input[name=current_password]:visible').fill(password)
+                    page.get_by_role("button", name=action+" marketing", exact=True).click()
+                    page.get_by_role("button", name="Confirm", exact=True).click()
+                    expect(page.get_by_role("status")).to_have_text("Marketing consent remains off.")
+            expect(page.get_by_text("No matching subscribers.")).to_be_visible()
+            expect(page.get_by_text("No marketing email records for these dates.")).to_be_visible()
+        if link == "Orders" and width == 390:
+            page.locator("main summary").filter(has_text="QA-MESSAGE").click()
+            page.get_by_text("Publish a customer-visible note", exact=True).click()
+            page.get_by_label("Message for QA-MESSAGE").fill("<b>Collection ready</b>")
+            page.get_by_label("Show permanently").check()
+            page.get_by_role("button", name="Publish to customer").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_role("status")).to_have_text("Note published to the customer account.")
+            page.locator("main summary").filter(has_text="QA-MESSAGE").click()
+            expect(page.get_by_text("<b>Collection ready</b>")).to_be_visible()
+        if link == "Customers":
+            if width == 390:
+                page.get_by_text("Manage customer groups", exact=True).click()
+                page.get_by_label("Group name", exact=True).first.fill("Readers")
+                page.locator('input[name="description"]').first.fill("Book readers")
+                page.get_by_label("Group status").first.select_option("default")
+                page.get_by_role("button", name="Create group").click()
+                page.get_by_role("button", name="Confirm", exact=True).click()
+                expect(page.get_by_text("Group Readers (automatic)", exact=True)).to_be_visible()
+                page.get_by_label("Assignment for #2").select_option(label="Readers")
+                page.get_by_role("button", name="Update assignment").click()
+                page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Group Readers (assigned)", exact=True)).to_be_visible()
+            if width == 768:
+                page.get_by_text("Manage customer groups", exact=True).click()
+                expect(page.locator('input[name="description"]').last).to_have_value("Book readers")
+                page.get_by_label("Group status").last.select_option("inactive")
+                page.get_by_role("button", name="Save Readers").click()
+                page.get_by_role("button", name="Confirm", exact=True).click()
+                expect(page.get_by_role("status")).to_have_text("Customer group saved.")
+                expect(page.get_by_label("Assignment for #2").locator("option:checked")).to_have_text("Readers (inactive)")
+
+            group_select = page.locator('main select[name="group"]')
+            group_select.select_option(label="Readers")
+            page.get_by_role("button", name="Search", exact=True).click()
+            expect(group_select).to_have_value("1")
+            for extension in ("csv", "xlsx"):
+                with page.expect_download() as download:
+                    page.get_by_role("link", name=extension.upper(), exact=True).click()
+                assert download.value.suggested_filename.endswith("." + extension)
+                path = download.value.path()
+                if extension == "csv":
+                    with path.open(encoding="utf-8-sig", newline="") as stream:
+                        rows = list(csv.reader(stream))
+                else:
+                    with zipfile.ZipFile(path) as workbook:
+                        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+                        rows = [["".join(cell.itertext()) for cell in row] for row in sheet.findall(".//{*}row")]
+                assert rows == [["id", "group_name", "customers", "suspended"], ["1", "Readers", "1", "0"]], rows
+            page.get_by_label("Customer name").fill("NoMatchingCustomer")
+            page.get_by_role("button", name="Search", exact=True).click()
+            with page.expect_download() as empty:
+                page.get_by_role("link", name="CSV", exact=True).click()
+            assert len(empty.value.path().read_text().splitlines()) == 1
+            page.goto(origin + "/admin/customers")
+            if width == 390:
+                page.get_by_text("Manage customer groups", exact=True).click()
+                page.get_by_role("link", name="Configure customer fields").click()
+                page.get_by_text("New customer field", exact=True).click()
+                page.get_by_label("Label", exact=True).fill("Reading format")
+                page.get_by_role("combobox", name="Context", exact=True).select_option("profile")
+                page.get_by_role("combobox", name="Field type").select_option("select")
+                page.locator("textarea[name=choices]").fill("Paper\nDigital <book>")
+                page.locator("details[open] select[name=active]").select_option("1")
+                page.locator("details[open] select[name=required]").select_option("1")
+                page.get_by_role("button", name="Create field").click()
+                page.get_by_role("button", name="Confirm", exact=True).click()
+                expect(page.get_by_role("status")).to_have_text("Customer field saved.")
+                page.goto(origin + "/admin/customers")
+        if link == "Finance":
+            page.get_by_role("link", name="Voucher drafts").click()
+            expect(page.get_by_text("No matching drafts.")).to_be_visible()
+            if width == 390:
+                with page.expect_download() as draft:
+                    page.get_by_role("button", name="Draft CSV").click()
+                assert draft.value.path().read_bytes().strip() == b"id,issue_on,expires_on,enabled,synthetic,currency,value_minor,redeemed_minor"
+            page.get_by_text("Create voucher draft", exact=True).click()
+            expect(page.get_by_label("Value in paise")).to_be_visible()
+            page.get_by_role("link", name="Finance", exact=True).click()
+        if link == "Settings":
+            expect(page.locator("select[name=length_unit] option")).to_have_count(3)
+            expect(page.locator("select[name=weight_unit] option")).to_have_count(4)
+            if width == 390:
+                for key, value in {"country":"India","region_state":"Kerala","zone":"Central","service_language":"Malayalam"}.items():
+                    page.locator(f'textarea[name="directory[{key}]"]').fill(value)
+                page.locator("select[name=length_unit]").select_option("in")
+                page.locator("select[name=weight_unit]").select_option("g")
+                page.locator('select[name="return_reasons[faulty]"]').select_option("required")
+                page.get_by_text("Stock and order display labels, returns and actions", exact=True).click()
+                page.locator('input[name="display_labels[confirmed][label]"]').fill("Accepted QA")
+                page.locator('input[name="display_labels[return_accepted][label]"]').fill("Awaiting QA parcel")
+                page.locator('input[name="display_labels[refund_completed][label]"]').fill("Refund recorded")
+                page.locator('input[name="brand_name"]').fill("QA Marketplace")
+                page.get_by_label("Current password").fill(password)
+                page.get_by_role("button", name="Save settings").click()
+                page.get_by_role("button", name="Confirm", exact=True).click()
+                expect(page.get_by_role("status")).to_have_text("Marketplace settings saved.")
+            expect(page.locator('input[name="display_labels[return_accepted][label]"]')).to_have_value("Awaiting QA parcel")
+            expect(page.locator('input[name="display_labels[refund_completed][label]"]')).to_have_value("Refund recorded")
+            expect(page.locator("select[name=weight_unit]")).to_have_value("g")
+            expect(page.locator('select[name="return_reasons[faulty]"]')).to_have_value("required")
+            if width == 1440:
+                for unit, expected in [("oz", "35.273962"), ("lb", "2.204623")]:
+                    page.locator("select[name=length_unit]").select_option("mm")
+                    page.locator("select[name=weight_unit]").select_option(unit)
+                    page.get_by_label("Current password").fill(password)
+                    page.get_by_role("button", name="Save settings").click()
+                    page.get_by_role("button", name="Confirm", exact=True).click()
+                    expect(page.get_by_role("status")).to_have_text("Marketplace settings saved.")
+                    page.goto(origin + "/admin/products")
+                    expect(page.locator("main")).to_contain_text(f"Length 254 mm / Weight {expected} {unit}")
+                    page.goto(origin + "/admin/settings")
+            page.get_by_role("link", name="Manage store locations").click()
+            if width == 390:
+                page.get_by_text("New location", exact=True).click()
+                for name, value in {"code":"main-hall","name":"Main hall","address":"10 Test Street",
+                                    "hours":"Weekdays","contact":"desk@example.test","current_password":password}.items():
+                    page.locator(f'details[open] input[name="{name}"]').fill(value)
+                page.locator("details[open] select[name=active]").select_option("1")
+                for key, value in {"country":"India","region_state":"Kerala","zone":"Central","service_language":"Malayalam"}.items():
+                    page.locator(f'details[open] select[name="{key}"]').select_option(label=value)
+                page.get_by_role("button", name="Save location").click()
+                page.get_by_role("button", name="Confirm", exact=True).click()
+                expect(page.get_by_role("status")).to_have_text("Location saved.")
+            expect(page.get_by_text("Main hall / main-hall / Active")).to_be_visible()
+            page.get_by_role("link", name="Public directory").click()
+            expect(page.get_by_text("Central, Kerala, India")).to_be_visible()
+            expect(page.get_by_text("Service language Malayalam")).to_be_visible()
+            expect(page.get_by_text("Opening hours Weekdays")).to_be_visible()
+            page.goto(origin + "/admin/settings")
+        if link == "Products":
+            expect(page.locator("main")).to_contain_text("Length 25.4 cm / Weight 1 kg" if width == 390 else "Length 10 in / Weight 1000 g")
+            if width == 390:
+                page.get_by_text("Import approved product metadata", exact=True).click()
+                page.locator('input[name="sheet"]').set_input_files({"name":"seo.csv","mimeType":"text/csv","buffer":b"id,meta_title,meta_description\n1,Edited in browser,Summary\n"})
+                page.get_by_role("button", name="Import metadata", exact=True).click()
+                page.get_by_role("button", name="Confirm", exact=True).click()
+                expect(page.get_by_role("status")).to_have_text("Product metadata saved.")
+                with page.expect_download() as catalogue:
+                    page.get_by_role("link", name="Catalogue CSV", exact=True).click()
+                content = catalogue.value.path().read_bytes()
+                assert b"Browser fixture" in content and b"Edited in browser" in content
+            page.get_by_label("Variant barcode").fill("000123")
+            page.get_by_label("Sort products").select_option("name")
+            page.get_by_role("button", name="Apply filters").click()
+            expect(page.locator("main summary").filter(has_text="Browser fixture")).to_be_visible()
+            page.get_by_label("Variant barcode").fill("000124")
+            page.get_by_role("button", name="Apply filters").click()
+            expect(page.locator("main summary").filter(has_text="Browser fixture")).to_have_count(0)
+        if link in ("Categories", "Brands", "Attributes"):
+            page.locator("main select[name=sort]").select_option("reverse")
+            page.locator("main select[name=state]").select_option("no")
+            page.get_by_role("button", name="Search", exact=True).click()
+            expect(page.locator("main select[name=sort]")).to_have_value("reverse")
+            expect(page.locator("main select[name=state]")).to_have_value("no")
+        if link == "Overview":
+            expect(page.get_by_text("Visitor statistics unavailable.", exact=False)).to_be_visible()
+        if link == "Support" and width == 390:
+            buyer = page.context.browser.new_page(viewport={"width": width, "height": 850})
+            login = buyer.request.post(origin + "/api/v1/auth/login", data={"login": "author@example.test", "password": password})
+            assert login.ok, login.status
+            buyer.goto(origin + "/account/support")
+            buyer.evaluate("value => sessionStorage.setItem('marketplace_access_token', value)", login.json()["data"]["access_token"])
+            buyer.goto(origin + "/account/notifications")
+            consent = buyer.locator("input[name=marketing]")
+            expect(consent).to_be_checked()
+            buyer.get_by_role("button", name="Unsubscribe from marketing").click()
+            expect(buyer.get_by_text("Marketing disabled", exact=True)).to_be_visible()
+            buyer.reload()
+            expect(buyer.locator("input[name=email]")).to_be_checked()
+            expect(consent).not_to_be_checked()
+            consent.check()
+            buyer.get_by_role("button", name="Save preferences").click()
+            expect(buyer.get_by_text("Saved", exact=True)).to_be_visible()
+            buyer.goto(origin + "/account/orders/1")
+            expect(buyer.get_by_text("<b>Collection ready</b>")).to_be_visible()
+            buyer.goto(origin + "/account/profile")
+            buyer.get_by_label("First name").fill("Test")
+            buyer.get_by_label("Reading format").select_option(label="Digital <book>")
+            buyer.get_by_role("button", name="Save profile").click()
+            expect(buyer.get_by_text("Profile saved.", exact=True)).to_be_visible()
+            buyer.reload()
+            expect(buyer.get_by_label("Reading format")).to_have_value("Digital <book>")
+            buyer.goto(origin + "/account/addresses/create")
+            address = buyer.locator('[data-account-form="address"]')
+            for name, value in {"recipient_name":"Test Customer","mobile":"9876543210","address_line_1":"10 Test Road",
+                                "city":"Ahmedabad","state":"Gujarat","postal_code":"380001"}.items():
+                address.locator(f'input[name="{name}"]').fill(value)
+            address.get_by_label("Extra text (required)", exact=True).fill("Example")
+            address.get_by_label("Extra textarea").fill("<b>Sample</b>")
+            address.get_by_label("Extra number").fill("1.25")
+            address.get_by_label("Beta").check()
+            address.get_by_label("Extra checkbox").check()
+            address.get_by_label("Extra date").fill("2026-12-20")
+            address.get_by_role("button", name="Save address").click()
+            buyer.get_by_role("link", name="Edit", exact=True).click()
+            expect(buyer.get_by_label("Extra text (required)", exact=True)).to_have_value("Example")
+            expect(buyer.get_by_label("Extra textarea")).to_have_value("<b>Sample</b>")
+            expect(buyer.get_by_label("Extra number")).to_have_value("1.25")
+            expect(buyer.get_by_label("Beta")).to_be_checked()
+            expect(buyer.get_by_label("Extra checkbox")).to_be_checked()
+            expect(buyer.get_by_label("Extra date")).to_have_value("2026-12-20")
+            buyer.goto(origin + "/account/support")
+            form = buyer.locator("[data-new-ticket]")
+            form.get_by_label("Subject").fill("Delivery question")
+            form.get_by_label("Message").fill("Please check my order")
+            form.get_by_role("button", name="Create ticket").click()
+            expect(buyer.locator("[data-messages]")).to_contain_text("Please check my order")
+            page.reload()
+            page.get_by_role("link", name="Open conversation").click()
+            for kind, body in [("note", "Staff only"), ("resolved", "Delivery confirmed")]:
+                page.get_by_label("Action", exact=True).select_option(kind)
+                page.get_by_label("Message or private reason").fill(body)
+                page.get_by_role("button", name="Record action").click()
+                page.get_by_role("button", name="Confirm", exact=True).click()
+                expect(page.get_by_text(body, exact=True)).to_be_visible()
+            buyer.reload()
+            buyer.get_by_role("button", name="View messages").click()
+            expect(buyer.locator("[data-messages]")).to_contain_text("Delivery confirmed")
+            expect(buyer.locator("[data-messages]")).not_to_contain_text("Staff only")
+            buyer.locator("[data-thread]").get_by_label("Message").fill("Please reopen")
+            buyer.get_by_role("button", name="Reopen and reply").click()
+            expect(buyer.locator("[data-messages]")).to_contain_text("Please reopen")
+            assert buyer.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            buyer.close()
+        if link == "Customers":
+            page.get_by_text("Suspend account", exact=True).click()
+            page.get_by_label("Your password").fill(password)
+            page.get_by_role("button", name="Confirm suspension for #2").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Activate account", exact=True)).to_be_visible()
+            page.get_by_text("Activate account", exact=True).click()
+            page.get_by_label("Your password").fill(password)
+            page.get_by_role("button", name="Confirm activation for #2").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_text("Suspend account", exact=True)).to_be_visible()
+            page.get_by_role("link", name="Order and return history").click()
+            expect(page.get_by_text("QA-MESSAGE")).to_be_visible()
+        page.wait_for_load_state("load")
+        page.evaluate("() => document.fonts.ready.then(() => true)")
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), page.evaluate(
+            """[document.documentElement.scrollWidth,innerWidth,document.styleSheets.length,
+            [...document.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > innerWidth)
+            .slice(0,8).map(el=>[el.tagName,el.className,el.offsetWidth]),
+            getComputedStyle(document.querySelector('[role=region]') || document.body).overflowX]""")
+    old_session = page.context.cookies()
+    page.locator("#account-menu summary").click()
+    page.get_by_role("button", name="Sign out").click()
+    expect(page).to_have_url(origin + "/admin/login")
+    page.context.add_cookies(old_session)
+    page.goto(origin + "/admin/profile")
+    expect(page).to_have_url(origin + "/admin/login")
+    if width == 1440:
+        page.goto(origin + "/account/register")
+        registration = page.locator('[data-auth-form="register"]')
+        for name, value in {"name":"Fixture Reader","mobile":"9876543211","email":"reader@example.test",
+                            "password":password,"password_confirmation":password}.items():
+            registration.locator(f'input[name="{name}"]').fill(value)
+        registration.get_by_label("Reader alias").fill("Bookworm")
+        with page.expect_response("**/api/v1/auth/register") as registered:
+            registration.get_by_role("button", name="Create account").click()
+        assert registered.value.status == 201
+        expect(page).to_have_url(origin + "/")
+    print("Session and navigation passed", width)
+
+
+def run(directory, analytics=False):
+    assert not Path("bootstrap/cache/config.php").exists(), "Use uncached QA configuration"
+    db = Path(directory, "browser.sqlite")
+    db.touch(exist_ok=False)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        address = "127.0.0.1:" + str(sock.getsockname()[1])
+    origin = "http://" + address
+    env = dict(os.environ, DB_CONNECTION="sqlite", DB_DATABASE=str(db), DB_URL="(null)",
+               APP_ENV="testing", APP_DEBUG="false", APP_URL=origin, SESSION_DRIVER="database",
+               SESSION_DOMAIN="(null)", SESSION_SECURE_COOKIE="false", MAIL_MAILER="array",
+               CACHE_STORE="array", QUEUE_CONNECTION="database", DB_QUEUE_CONNECTION="sqlite",
+               APP_KEY="base64:" + base64.b64encode(os.urandom(32)).decode())
+    for command in [["migrate"], ["db:seed", "--class=RolePermissionSeeder"]]:
+        subprocess.run(["php", "artisan", *command, "--no-interaction", "--quiet"], env=env, check=True)
+    password = secrets.token_urlsafe(24)
+    hashed = subprocess.check_output(["php", "-r", "echo password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT);"],
+                                     input=password, text=True)
+    connection = sqlite3.connect(db)
+    with connection:
+        connection.execute("insert into users(name,email,email_verified_at,password) values(?,?,CURRENT_TIMESTAMP,?)",
+                           ("Test staff", "staff@example.test", hashed))
+        connection.execute("insert into user_roles(user_id,role_id) select 1,id from roles where name='super_admin'")
+        connection.execute("insert into users(name,email,email_verified_at,password) values(?,?,CURRENT_TIMESTAMP,?)",
+                           ("Test author", "author@example.test", hashed))
+        connection.execute("insert into user_roles(user_id,role_id) select 2,id from roles where name='customer'")
+        connection.execute("insert into seller_accounts(legal_business_name,slug,status) values('Sample Books','sample-books','approved')")
+        connection.execute("insert into notification_preferences(user_id,email,marketing,updated_at) values(2,1,1,CURRENT_TIMESTAMP)")
+        connection.execute("insert into carts(user_id,status) values(2,'converted')")
+        connection.execute("insert into checkout_sessions(public_id,user_id,cart_id,subtotal,grand_total,pricing_snapshot,expires_at) values('00000000-0000-4000-8000-000000000001',2,1,10,10,'{}',CURRENT_TIMESTAMP)")
+        connection.execute("insert into orders(order_number,user_id,checkout_session_id,payment_method,subtotal,grand_total,shipping_address_snapshot,placed_at,created_at) values('QA-MESSAGE',2,1,'cod',10,10,'{}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+        connection.execute("insert into seller_orders(order_id,seller_account_id,seller_order_number,created_at) values(1,1,'QA-S1',CURRENT_TIMESTAMP)")
+        connection.execute("insert into seller_ledger(seller_account_id,seller_order_id,event_key,amount_minor,commission_minor,hold_days,lines,created_at) values(1,1,'qa-entry',1000,125,1,'[]',CURRENT_TIMESTAMP)")
+        for position, kind in enumerate(("text", "textarea", "number", "radio", "checkbox", "date")):
+            connection.execute("insert into customer_fields(context,label,kind,choices,required,active,position) values(?,?,?,?,1,1,?)",
+                               ("address", "Extra " + kind, kind, '["Alpha","Beta"]' if kind == "radio" else "[]", position))
+        connection.execute("insert into customer_fields(context,label,kind,choices,required,active,position) values('registration','Reader alias','text','[]',1,1,1)")
+        connection.execute("insert into categories(name,slug) values('Books','books')")
+        connection.execute("insert into products(category_id,created_by,name,slug,status) "
+                           "values(1,2,'Browser fixture','browser-fixture','pending_review')")
+        connection.execute("insert into product_variants(product_id,name,barcode,length_mm,weight_grams) values(1,'Paperback','000123',254,1000)")
+    connection.close()
+    router = Path(directory, "server.php")
+    router.write_text("""<?php
+    if (str_starts_with($_SERVER['REQUEST_URI'], '/build/')) { return false; }
+    require '../vendor/autoload.php';
+    $app = require '../bootstrap/app.php';
+    $app->booted(fn () => $app->make(Illuminate\\Foundation\\Vite::class)->useHotFile(__DIR__.'/hot'));
+    $app->handleRequest(Illuminate\\Http\\Request::capture());
+    """)
+    if analytics:
+        from visit_browser import verify
+        router.write_text(router.read_text().replace("$app->handleRequest", """
+        $_SERVER['HTTPS'] = 'on';
+        $app->booted(function (): void {
+            config(['marketplace.measure_visits' => true, 'marketplace.synthetic_visits' => true]);
+        });
+        $app->handleRequest"""))
+    server = subprocess.Popen(["php", "-S", address, str(router)], cwd="public",
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        if analytics:
+            return verify(directory, address, db, password, env)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            failures = []
+            def monitor(page):
+                page.on("pageerror", lambda error: failures.append(str(error)[:160]))
+                page.on("console", lambda message: failures.append(message.text[:160]) if message.type == "error" else None)
+                page.on("response", lambda response: failures.append((response.status, response.url.split("?")[0])) if response.status >= 400 else None)
+                page.on("requestfailed", lambda req: failures.append((req.failure, req.url.split("?")[0]))
+                        if not (req.failure == "net::ERR_ABORTED" and req.is_navigation_request() and "format=" in req.url) else None)
+
+            for width in (390, 768, 1440):
+                page = browser.new_page()
+                monitor(page)
+                page.set_default_timeout(30000)
+                check(page, origin, password, width, env)
+                assert not failures, failures
+                page.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="marketplace-admin-") as directory:
+        run(directory)

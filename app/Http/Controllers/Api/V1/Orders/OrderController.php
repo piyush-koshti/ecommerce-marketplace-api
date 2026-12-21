@@ -49,6 +49,8 @@ class OrderController extends Controller
             $group->setAttribute('can_cancel', ! $order->pricing_review_required && $this->canCancel($order, $group));
         }
 
+        $order->setAttribute('customer_notes', DB::table('order_customer_notes')->where('order_id', $order->id)->latest('id')->get(['body', 'created_at']));
+
         return ApiResponse::success($order);
     }
 

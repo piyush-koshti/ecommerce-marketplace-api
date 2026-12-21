@@ -3,6 +3,7 @@
 use App\Models\Order;
 use App\Services\Checkout\HistoricalPricing;
 use App\Services\OrderNotices;
+use App\Services\StorefrontContent;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -14,9 +15,16 @@ Artisan::command('inspire', function () {
 
 // Opt-in backups; disabled until the operator configures a schedule.
 if (config('marketplace.backup.schedule_enabled')) {
-    Schedule::command('marketplace:app-backup')->cron(config('marketplace.backup.cron'))->withoutOverlapping();
+    $cron = config('marketplace.backup.cron');
+    if (app()->runningInConsole() && str_starts_with($_SERVER['argv'][1] ?? '', 'schedule:')) {
+        $time = app(StorefrontContent::class)->settings()['backup_time'] ?? null;
+        if ($time && preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/D', $time, $parts)) {
+            $cron = (int) $parts[2].' '.(int) $parts[1].' * * *';
+        }
+    }
+    Schedule::command('marketplace:app-backup')->cron($cron)->withoutOverlapping();
     Schedule::command('marketplace:db-backup')
-        ->cron(config('marketplace.backup.cron'))->withoutOverlapping();
+        ->cron($cron)->withoutOverlapping();
 }
 
 Artisan::command('marketplace:recover-notices', function (): void {
@@ -40,15 +48,7 @@ Artisan::command('marketplace:invoice-review', function (HistoricalPricing $pric
             continue;
         }
         $fallback += $order->sellerOrders->sum(fn ($group): int => $group->items->whereStrict('tax_snapshot', null)->count());
-        $missing = collect($order->pricing_snapshot['lines'])->contains(function (array $line): bool {
-            foreach (['seller_gst.address', 'seller_gst.gstin', 'seller_gst.legal_name', 'tax_rule.hsn'] as $path) {
-                if (blank(data_get($line, $path))) {
-                    return true;
-                }
-            }
-
-            return false;
-        });
+        $missing = $pricing->missingInvoiceFields($order);
         if ($missing) {
             $incomplete++;
             $this->warn("Order #{$order->id} needs invoice field review.");

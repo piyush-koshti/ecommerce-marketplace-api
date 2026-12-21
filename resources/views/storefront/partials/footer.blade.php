@@ -3,25 +3,29 @@
         <div class="footer-brand-column">
             <a class="brand footer-brand" href="{{ route('storefront.home') }}">
                 <span class="brand-mark">m</span>
-                <span class="brand-name">{{ config('storefront.brand_name') }}</span>
+                <span class="brand-name">{{ $identity['brand_name'] ?? config('storefront.brand_name') }}</span>
             </a>
             <p>A thoughtful marketplace experience, bringing customers and approved sellers together.</p>
         </div>
         <div class="footer-column">
             <h3>Explore</h3>
+            <a href="{{ route('storefront.locations') }}">Store locations</a>
             <a href="{{ route('storefront.home') }}#categories">Categories</a>
             <a href="{{ route('storefront.home') }}#featured">Featured products</a>
             <a href="{{ route('storefront.home') }}#new-arrivals">New arrivals</a>
         </div>
         <div class="footer-column">
             <h3>Customer care</h3>
-            <span>Help centre – coming soon</span>
-            <span>Shipping information – coming soon</span>
-            <span>Returns – coming soon</span>
+            <a href="{{ route('storefront.support') }}">Support tickets</a>
+            @if($hasFaq)<a href="{{ route('storefront.faq') }}">Frequently asked questions</a>@endif
+            @foreach($pages as $page)
+                <a href="{{ route('storefront.page',$page->slug) }}">{{ $page->title }}</a>
+            @endforeach
         </div>
         <div class="footer-column">
             <h3>Stay connected</h3>
-            <p>More ways to discover products are on the way.</p>
+            @if(!empty($identity['contact_email']))<a href="mailto:{{ $identity['contact_email'] }}">{{ $identity['contact_email'] }}</a>@endif
+            @if(!empty($identity['contact_phone']))<p>{{ $identity['contact_phone'] }}</p>@endif
         </div>
     </div>
     <div class="footer-bottom">

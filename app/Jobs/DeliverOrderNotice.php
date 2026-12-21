@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\User;
+use App\Services\CampaignPreview;
 use App\Services\OrderNotices;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -31,6 +32,11 @@ class DeliverOrderNotice implements ShouldQueue
         }
         $row = $record->first();
         try {
+            if ($row->channel === CampaignPreview::CHANNEL) {
+                app(CampaignPreview::class)->process($row);
+
+                return;
+            }
             $user = User::findOrFail($row->user_id);
             $prefs = $notices->preferences($user->id);
             $channel = $row->channel;
@@ -73,7 +79,7 @@ class DeliverOrderNotice implements ShouldQueue
             }
             $record->update(['status' => 'accepted', 'updated_at' => now()]);
         } catch (Throwable $exception) {
-            $record->update(['status' => 'retry', 'updated_at' => now()]);
+            $record->where('status', 'sending')->where('attempts', $row->attempts)->update(['status' => $row->channel === CampaignPreview::CHANNEL && $row->attempts >= $this->tries ? 'failed' : 'retry', 'updated_at' => now()]);
             throw new RuntimeException('Order notification dispatch failed.');
         }
     }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Brand;
+use App\Models\Product;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,7 @@ class BrandController extends Controller
 
     public function destroy(Brand $brand): JsonResponse
     {
+        abort_if(Product::where('brand_id', $brand->id)->exists(), 409, 'Brand is referenced by products.');
         $brand->delete();
 
         return ApiResponse::success(['message' => 'Brand deleted successfully.']);

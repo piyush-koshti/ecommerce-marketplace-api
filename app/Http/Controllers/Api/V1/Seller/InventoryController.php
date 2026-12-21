@@ -18,9 +18,7 @@ class InventoryController extends Controller
     {
         $this->authorizeOffer($request->user(), $sellerAccount, $offer);
 
-        $item = $offer->inventory()->select('inventory_items.*')
-            ->selectSub(DB::table('stock_reservations')->whereColumn('inventory_item_id', 'inventory_items.id')->where('status', 'reserved')->selectRaw('COALESCE(SUM(quantity),0)'), 'active_holds')
-            ->selectSub(DB::table('stock_movements')->whereColumn('inventory_item_id', 'inventory_items.id')->latest('id')->limit(1)->select('quantity_after'), 'last_count')->firstOrFail();
+        $item = $offer->inventory()->select('inventory_items.*')->withReconciliation()->firstOrFail();
         $item->setAttribute('review_required', (int) $item->active_holds !== $item->quantity_reserved || $item->quantity_on_hand < $item->quantity_reserved + $item->quantity_damaged || ($item->last_count === null ? $item->quantity_on_hand !== 0 : (int) $item->last_count !== $item->quantity_on_hand));
         $item->setAttribute('movements', $item->movements()->latest('id')->paginate(20, ['movement_type', 'quantity_before', 'quantity_after', 'reason', 'created_at']));
 
@@ -37,35 +35,7 @@ class InventoryController extends Controller
             'reference_id' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $inventory = DB::transaction(function () use ($offer, $request, $data) {
-            $item = InventoryItem::where('seller_offer_id', $offer->id)->lockForUpdate()->firstOrFail();
-            $before = $item->quantity_on_hand;
-            $beforeAvailable = $item->available_quantity;
-            $after = $before + $data['quantity_change'];
-            if ($after < ($item->quantity_reserved + $item->quantity_damaged)) {
-                abort(422, 'Adjustment would reduce stock below reserved and damaged quantities.');
-            }
-
-            $item->update([
-                'quantity_on_hand' => $after,
-                'lock_version' => $item->lock_version + 1,
-            ]);
-
-            $item->movements()->create([
-                'actor_id' => $request->user()->id,
-                'movement_type' => $data['quantity_change'] > 0 ? 'stock_in' : 'stock_out',
-                'reason' => $data['reason'],
-                'reference_type' => $data['reference_type'] ?? null,
-                'reference_id' => $data['reference_id'] ?? null,
-                'quantity_change' => abs($data['quantity_change']),
-                'quantity_before' => $before,
-                'quantity_after' => $after,
-            ]);
-
-            $item->notifyThresholdCrossing($beforeAvailable, $item->low_stock_threshold);
-
-            return $item;
-        }, 3);
+        $inventory = InventoryItem::adjustStock($offer, $request->user(), $data);
 
         return ApiResponse::success($inventory);
     }

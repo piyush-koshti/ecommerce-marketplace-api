@@ -14,11 +14,13 @@ use App\Services\Payments\RazorpayGateway;
 use App\Services\Payments\RazorpayPayments;
 use App\Services\Payments\RazorpayWebhooks;
 use App\Support\Api\ApiResponse;
+use App\Support\ReturnReasons;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -92,8 +94,14 @@ class ReturnController extends Controller
     {
         $actor = $request->user()->id;
         abort_unless($item->sellerOrder->order->user_id === $actor, 404);
-        $data = $request->validate(['quantity' => ['required', 'integer', 'min:1', 'max:1000'], 'reason' => ['required', 'string', 'max:500'],
+        $reasons = ReturnReasons::active();
+        $code = $request->validate(['reason_code' => ['sometimes', 'required', 'string', Rule::in(array_keys($reasons))]])['reason_code'] ?? null;
+        $required = $code === null || $reasons[$code]['details'];
+        $data = $request->validate(['quantity' => ['required', 'integer', 'min:1', 'max:1000'], 'reason' => [$required ? 'required' : 'nullable', 'string', $code ? 'max:450' : 'max:500'],
             'evidence' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:4096', 'dimensions:max_width=5000,max_height=5000']]);
+        if ($code !== null) {
+            $data['reason'] = '['.$code.'] '.$reasons[$code]['label'].($request->filled('reason') ? ' - '.$data['reason'] : '');
+        }
         $path = $request->file('evidence')?->store('returns', 'local');
         abort_if($path === false, 503, 'Evidence could not be stored.');
         try {

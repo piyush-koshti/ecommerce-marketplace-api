@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1\Auth;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
@@ -10,6 +11,18 @@ use Tests\TestCase;
 class RegisterTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_required_registration_field_rolls_back_incomplete_registration(): void
+    {
+        $id = DB::table('customer_fields')->insertGetId(['context' => 'registration', 'kind' => 'text', 'label' => 'Area', 'active' => 1, 'required' => 1, 'choices' => '[]', 'position' => 0]);
+        $data = ['name' => 'Sample', 'email' => 'fixture@example.test', 'mobile' => '9876543210', 'password' => 'StrongPassword@123', 'password_confirmation' => 'StrongPassword@123'];
+        $this->getJson('/api/v1/auth/fields/registration')->assertOk()->assertJsonPath('data.0.label', 'Area');
+        $this->postJson('/api/v1/auth/register', $data)->assertUnprocessable()->assertJsonValidationErrors('custom_fields.'.$id, 'error.fields');
+        $this->assertDatabaseMissing('users', ['email' => $data['email']]);
+        $this->postJson('/api/v1/auth/register', $data + ['custom_fields' => [$id => 'Central']])->assertCreated();
+        $this->assertDatabaseHas('customer_field_answers', ['field_id' => $id, 'answer' => 'Central']);
+        $this->getJson('/api/v1/auth/fields/registration')->assertJsonMissing(['answer' => 'Central']);
+    }
 
     public function test_customer_can_register_successfully(): void
     {

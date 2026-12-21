@@ -15,6 +15,10 @@ class OrderNotices
     {
         $row = DB::table('notification_preferences')->where('user_id', $user)->first();
 
+        if ($row?->marketing_suppressed_at) {
+            $row->marketing = false;
+        }
+
         return $row ? array_map('boolval', array_intersect_key((array) $row, self::DEFAULTS)) : self::DEFAULTS;
     }
 
@@ -60,13 +64,19 @@ class OrderNotices
         if ($marketing && ! $prefs['marketing']) {
             return;
         }
-        $message = strtr(config('marketplace.notices.templates.'.$topic), $values);
+        $default = config('marketplace.notices.templates.'.$topic);
+        $templates = DB::table('notice_templates')->whereIn('id', DB::table('notice_templates')->where('topic', $topic)->groupBy('channel')->selectRaw('MAX(id)'))->get()->keyBy('channel');
         foreach (['in_app', 'email', 'sms', 'whatsapp'] as $channel) {
             if ($externalOnly && $channel === 'in_app') {
                 continue;
             }
             if (! $prefs[$channel] && ! ($mandatory && ! $marketing && $channel === 'in_app')) {
                 continue;
+            }
+            $template = $templates->get($channel);
+            $message = strtr($template?->active ? $template->body : $default, $values);
+            if (mb_strlen($message) > 500) {
+                $message = strtr($default, $values);
             }
             $unique = ['user_id' => $user, 'channel' => $channel, 'event_key' => $key];
             $created = DB::table('notice_deliveries')->insertOrIgnore($unique + [

@@ -1,0 +1,370 @@
+﻿# Supplementary acceptance
+
+Use the audit status key. Each item requires a working integration and applicable permission, failure and browser checks.
+
+- 3.1 Navigation / Header â€” 1
+- 3.2 Navigation / Breadcrumbs â€” 1
+- 3.3 Navigation / Responsive links â€” 1
+- 3.4 Navigation / Confirmation dialog â€” 1
+- 3.5 Navigation / Loading and success feedback â€” 1
+- 3.6 Navigation / Permission navigation â€” 3
+- 3.7 Navigation / Empty and error states â€” 3
+- 3.8 Navigation / Tables forms pagination â€” 3
+- 3.9 Navigation / Sorting search filters â€” 3
+- 3.10 Navigation / Notifications â€” 3
+- 3.11 Navigation / Sidebar collapse â€” 1
+- 3.12 Navigation / Expandable groups â€” 1
+- 3.13 Navigation / Active link â€” 1
+- 3.14 Navigation / Profile dropdown â€” 1
+- 4.1 Dashboard / Seven-day order comparison â€” 1
+- 4.2 Dashboard / Revenue comparison â€” 1
+- 4.3 Dashboard / Date ranges â€” 3
+- 4.4 Dashboard / Gross and net sales â€” 3
+- 4.5 Dashboard / Marketplace commission â€” 3
+- 4.6 Dashboard / Seller earnings â€” 3
+- 4.7 Dashboard / Refund treatment â€” 3
+- 4.8 Dashboard / Sales chart â€” 3
+- 4.9 Dashboard / Order chart â€” 1
+- 4.10 Dashboard / Recent orders table â€” 3
+- 4.11 Dashboard / Seller performance â€” 3
+- 4.12 Dashboard / Operational alerts â€” 3
+- 4.13 Dashboard / Activity feed â€” 3
+- 4.14 Dashboard / Total orders â€” 1
+- 4.15 Dashboard / Customers â€” 1
+- 4.16 Dashboard / Sellers â€” 1
+- 4.17 Dashboard / Active sellers â€” 1
+- 4.18 Dashboard / Pending sellers â€” 1
+- 4.19 Dashboard / Pending products â€” 1
+- 4.20 Dashboard / Pending returns â€” 1
+- 4.21 Dashboard / Pending payouts â€” 1
+- 4.22 Dashboard / Low stock â€” 1
+- 4.23 Dashboard / Visitor tracking and exclusions â€” 1
+- 4.24 Dashboard / Online window â€” 1
+- 4.25 Dashboard / Conversion attribution â€” 1
+- 4.26 Dashboard / Previous week visits â€” 1
+- 4.27 Dashboard / Timezone and coverage disclosure â€” 1
+- 5.1 Catalogue / Category lifecycle â€” 3
+- 5.2 Catalogue / Products â€” 3
+- 5.3 Catalogue / Brands â€” 3
+- 5.4 Catalogue / Options and variants â€” 3
+- 5.5 Catalogue / Attributes â€” 3
+- 5.6 Catalogue / Groups â€” 3
+- 5.7 Catalogue / Reviews and ratings â€” 3
+- 5.8 Catalogue / Product media â€” 3
+- 5.9 Catalogue / Featured products â€” 3
+- 5.10 Catalogue / Stock visibility â€” 3
+- 5.11 Catalogue / Bulk import â€” 3
+- 5.12 Catalogue / Bulk export â€” 1
+- 5.13 Catalogue / Search â€” 3
+- 5.14 Catalogue / Filters â€” 3
+- 5.15 Catalogue / Sorting â€” 3
+- 5.16 Catalogue / Pagination â€” 3
+- 5.17 Catalogue / Validation â€” 3
+- 5.18 Catalogue / Duplicate prevention â€” 3
+- 5.19 Catalogue / Metadata â€” 3
+- 5.20 Catalogue / Slugs â€” 3
+- 5.21 Catalogue / Product links â€” 3
+- 5.22 Catalogue / Variant links â€” 3
+- 5.23 Catalogue / Offer links â€” 3
+- 5.24 Catalogue / History â€” 3
+- 5.25 Catalogue / Product approval â€” 1
+- 6.1 Orders / Listing â€” 3
+- 6.2 Orders / Detail â€” 3
+- 6.3 Orders / Search and filters â€” 3
+- 6.4 Orders / Seller splits â€” 3
+- 6.5 Orders / Payments â€” 3
+- 6.6 Orders / Addresses â€” 3
+- 6.7 Orders / History â€” 3
+- 6.8 Orders / Shipment controls â€” 3
+- 6.9 Orders / Tracking â€” 3
+- 6.10 Orders / Cancellation â€” 3
+- 6.11 Orders / Returns â€” 3
+- 6.12 Orders / Refunds â€” 3
+- 6.13 Orders / Evidence â€” 3
+- 6.14 Orders / Approvals â€” 3
+- 6.15 Orders / Private notes â€” 3
+- 6.16 Orders / Invoices â€” 1
+- 6.17 Orders / Credit notes â€” 1
+- 6.18 Orders / Customer-visible order notes â€” 1
+- 6.19 Orders / Order export â€” 1
+- 6.20 Vouchers / Code generation â€” 3
+- 6.21 Vouchers / Value â€” 1
+- 6.22 Vouchers / Currency â€” 1
+- 6.23 Vouchers / Recipient â€” 1
+- 6.24 Vouchers / Issue date â€” 3
+- 6.25 Vouchers / Expiry â€” 1
+- 6.26 Vouchers / Activation â€” 3
+- 6.27 Vouchers / Redemption journal â€” 3
+- 6.28 Vouchers / Balance â€” 3
+- 6.29 Vouchers / Duplicate prevention â€” 3
+- 6.30 Vouchers / Locks â€” 3
+- 6.31 Vouchers / Idempotency â€” 3
+- 6.32 Vouchers / Audit â€” 1
+- 6.33 Vouchers / Management â€” 3
+- 6.34 Vouchers / Real financial redemption â€” 5
+- 7.1 Sellers / Directory â€” 3
+- 7.2 Sellers / Onboarding â€” 3
+- 7.3 Sellers / Approval and rejection â€” 3
+- 7.4 Sellers / Activation and suspension â€” 3
+- 7.5 Sellers / Business profile â€” 3
+- 7.6 Sellers / Documents â€” 3
+- 7.7 Sellers / GST â€” 3
+- 7.8 Sellers / Bank masking â€” 3
+- 7.9 Sellers / Staff â€” 3
+- 7.10 Sellers / Products â€” 3
+- 7.11 Sellers / Orders â€” 3
+- 7.12 Sellers / Performance â€” 3
+- 7.13 Sellers / Stock â€” 3
+- 7.14 Sellers / Commission â€” 3
+- 7.15 Sellers / Balance â€” 3
+- 7.16 Sellers / Statements â€” 3
+- 7.17 Sellers / Payout requests â€” 3
+- 7.18 Sellers / Approval â€” 3
+- 7.19 Sellers / Payout history â€” 3
+- 7.20 Sellers / Suspension propagation â€” 3
+- 7.21 Sellers / Seller grouping â€” 1
+- 8.1 Finance / Transactions â€” 3
+- 8.2 Finance / Commission â€” 3
+- 8.3 Finance / Payables â€” 3
+- 8.4 Finance / Ledger â€” 3
+- 8.5 Finance / Settlements â€” 3
+- 8.6 Finance / Payouts â€” 3
+- 8.7 Finance / Refund matching â€” 3
+- 8.8 Finance / Payment matching â€” 3
+- 8.9 Finance / Discrepancies â€” 3
+- 8.10 Finance / Adjustments â€” 3
+- 8.11 Finance / Statements â€” 1
+- 8.12 Finance / GST reports â€” 1
+- 8.13 Finance / Exports â€” 3
+- 8.14 Finance / Concurrent ledger claim exclusion â€” 1
+- 9.1 Customers / Listing â€” 3
+- 9.2 Customers / Details â€” 3
+- 9.3 Customers / Search and filters â€” 3
+- 9.4 Customers / Addresses â€” 3
+- 9.5 Customers / Orders â€” 3
+- 9.6 Customers / Activity â€” 3
+- 9.7 Customers / Suspension and reactivation â€” 1
+- 9.8 Groups / Name â€” 1
+- 9.9 Groups / Description â€” 1
+- 9.10 Groups / Status â€” 1
+- 9.11 Groups / Default â€” 1
+- 9.12 Groups / Assignment â€” 1
+- 9.13 Groups / Filters and reports â€” 1
+- 9.14 Custom fields / Text â€” 1
+- 9.15 Custom fields / Textarea â€” 1
+- 9.16 Custom fields / Number â€” 1
+- 9.17 Custom fields / Select â€” 1
+- 9.18 Custom fields / Radio â€” 1
+- 9.19 Custom fields / Checkbox â€” 1
+- 9.20 Custom fields / Date â€” 1
+- 9.21 Custom fields / Required flags â€” 1
+- 9.22 Custom fields / Ordering â€” 1
+- 9.23 Custom fields / Status â€” 1
+- 9.24 Custom fields / Registration â€” 1
+- 9.25 Custom fields / Profile â€” 1
+- 9.26 Custom fields / Address â€” 1
+- 9.27 Custom fields / Validation â€” 1
+- 9.28 Custom fields / Rendering â€” 1
+- 9.29 Custom fields / Historical preservation â€” 1
+- 10.1 Marketing / Marketplace coupons â€” 3
+- 10.2 Marketing / Seller coupons â€” 3
+- 10.3 Marketing / Banners â€” 3
+- 10.4 Marketing / Restrictions â€” 3
+- 10.5 Marketing / Validity â€” 3
+- 10.6 Marketing / Limits â€” 3
+- 10.7 Marketing / Audit â€” 3
+- 10.8 Marketing / Consent â€” 3
+- 10.9 Marketing / Overview â€” 3
+- 10.10 Marketing / Campaigns â€” 3
+- 10.11 Marketing / Subscribers â€” 3
+- 10.12 Marketing / Abandoned carts â€” 3
+- 10.13 Marketing / Marketing email â€” 3
+- 10.14 Marketing / Performance â€” 3
+- 10.15 Marketing / Segmentation â€” 3
+- 10.16 Marketing / Unsubscribe â€” 1
+- 10.17 Marketing / Suppression â€” 1
+- 10.18 Marketing / Preview â€” 3
+- 10.19 Marketing / Test send â€” 1
+- 10.20 Marketing / Queue â€” 3
+- 10.21 Marketing / Duplicate prevention â€” 3
+- 10.22 Marketing / Outcomes â€” 3
+- 10.23 Marketing / Permissions â€” 3
+- 11.1 Templates / Order confirmation â€” 3
+- 11.2 Templates / Order status â€” 3
+- 11.3 Templates / Shipment â€” 3
+- 11.4 Templates / Delivery â€” 3
+- 11.5 Templates / Cancellation â€” 3
+- 11.6 Templates / Return request â€” 3
+- 11.7 Templates / Return approval â€” 3
+- 11.8 Templates / Refund â€” 3
+- 11.9 Templates / Seller approval â€” 3
+- 11.10 Templates / Payout â€” 3
+- 11.11 Templates / Variables â€” 3
+- 11.12 Templates / Preview â€” 3
+- 11.13 Templates / Activation â€” 3
+- 11.14 Templates / Versions â€” 3
+- 11.15 Templates / Fallback â€” 3
+- 11.16 Templates / Plain text â€” 3
+- 11.17 Templates / Mock delivery â€” 3
+- 11.18 Templates / Registration â€” 3
+- 11.19 Templates / Verification â€” 3
+- 11.20 Templates / Reset â€” 3
+- 11.21 Templates / Payment confirmation â€” 3
+- 11.22 Templates / Seller registration â€” 3
+- 11.23 Templates / Gift voucher â€” 3
+- 11.24 Templates / Abandoned cart â€” 3
+- 11.25 Templates / Marketing â€” 3
+- 11.26 Templates / Name â€” 3
+- 11.27 Templates / Subject â€” 3
+- 11.28 Templates / Sanitized HTML â€” 3
+- 12.1 Localisation / Location name â€” 1
+- 12.2 Localisation / Address â€” 1
+- 12.3 Localisation / Contact â€” 1
+- 12.4 Localisation / Hours â€” 1
+- 12.5 Localisation / Active â€” 1
+- 12.6 Localisation / Ownership â€” 1
+- 12.7 Localisation / Stock labels â€” 1
+- 12.8 Localisation / Availability mapping â€” 1
+- 12.9 Localisation / Status ordering â€” 1
+- 12.10 Localisation / Order labels â€” 1
+- 12.11 Localisation / Descriptions â€” 1
+- 12.12 Localisation / Safe activation â€” 1
+- 12.13 Localisation / Awaiting products â€” 1
+- 12.14 Localisation / Complete â€” 1
+- 12.15 Localisation / Pending â€” 1
+- 12.16 Localisation / Credit issued â€” 3
+- 12.17 Localisation / Refunded â€” 1
+- 12.18 Localisation / Replacement sent â€” 3
+- 12.19 Localisation / Dead on arrival â€” 1
+- 12.20 Localisation / Faulty â€” 1
+- 12.21 Localisation / Order error â€” 1
+- 12.22 Localisation / Other â€” 1
+- 12.23 Localisation / Wrong item â€” 1
+- 12.24 Localisation / Details required â€” 1
+- 12.25 Localisation / Reason history â€” 1
+- 12.26 Localisation / Centimeter â€” 1
+- 12.27 Localisation / Inch â€” 1
+- 12.28 Localisation / Millimeter â€” 1
+- 12.29 Localisation / Gram â€” 1
+- 12.30 Localisation / Kilogram â€” 1
+- 12.31 Localisation / Ounce â€” 1
+- 12.32 Localisation / Pound â€” 1
+- 12.33 Localisation / Countries â€” 1
+- 12.34 Localisation / Zones â€” 1
+- 12.35 Localisation / Languages â€” 1
+- 12.36 Localisation / Tax rates â€” 3
+- 12.37 Localisation / Classes â€” 3
+- 12.38 Localisation / Regions â€” 3
+- 12.39 Localisation / Effective dates â€” 3
+- 12.40 Localisation / Assignments â€” 3
+- 12.41 Localisation / Historical reference â€” 3
+- 12.42 Localisation / States â€” 1
+- 12.43 Localisation / Currencies â€” 3
+- 12.44 Localisation / Timezone â€” 3
+- 13.1 Reports / Sales â€” 3
+- 13.2 Reports / Orders â€” 3
+- 13.3 Reports / Products â€” 3
+- 13.4 Reports / Product performance â€” 3
+- 13.5 Reports / Customers â€” 3
+- 13.6 Reports / Seller performance â€” 3
+- 13.7 Reports / Seller sales â€” 3
+- 13.8 Reports / Inventory â€” 3
+- 13.9 Reports / Movements â€” 3
+- 13.10 Reports / Returns â€” 3
+- 13.11 Reports / Refunds â€” 3
+- 13.12 Reports / Coupons â€” 3
+- 13.13 Reports / Tax â€” 1
+- 13.14 Reports / Commission â€” 3
+- 13.15 Reports / Settlement â€” 3
+- 13.16 Reports / Payout â€” 3
+- 13.17 Reports / Reconciliation â€” 3
+- 13.18 Reports / Dates â€” 3
+- 13.19 Reports / Seller filters â€” 3
+- 13.20 Reports / Category filters â€” 3
+- 13.21 Reports / Status â€” 3
+- 13.22 Reports / Pagination â€” 3
+- 13.23 Reports / Totals â€” 3
+- 13.24 Reports / Charts â€” 3
+- 13.25 Reports / CSV â€” 3
+- 13.26 Reports / Excel â€” 3
+- 13.27 Reports / Permission scope â€” 3
+- 13.28 Reports / Formula protection â€” 3
+- 13.29 Reports / Customer groups â€” 3
+- 13.30 Reports / Vouchers â€” 3
+- 13.31 Reports / Marketing â€” 3
+- 13.32 Reports / Visits and conversion â€” 3
+- 14.1 System / General settings â€” 3
+- 14.2 System / Store details â€” 3
+- 14.3 System / Branding â€” 3
+- 14.4 System / Email â€” 3
+- 14.5 System / Notifications â€” 3
+- 14.6 System / Payments â€” 3
+- 14.7 System / Shipping â€” 3
+- 14.8 System / Checkout â€” 3
+- 14.9 System / Users â€” 3
+- 14.10 System / Roles â€” 3
+- 14.11 System / Activity â€” 3
+- 14.12 System / Audit â€” 3
+- 14.13 System / Health â€” 3
+- 14.14 System / Queue â€” 3
+- 14.15 System / Scheduler â€” 3
+- 14.16 System / Backup â€” 3
+- 14.17 System / Maintenance â€” 3
+- 15.1 Standards / Authorization â€” 3
+- 15.2 Standards / CSRF â€” 3
+- 15.3 Standards / IDOR â€” 3
+- 15.4 Standards / SQL safety â€” 3
+- 15.5 Standards / Escaping â€” 3
+- 15.6 Standards / Mass assignment â€” 3
+- 15.7 Standards / Privacy â€” 3
+- 15.8 Standards / Transactions â€” 3
+- 15.9 Standards / API compatibility â€” 3
+- 15.10 Standards / Migration preservation â€” 3
+- 15.11 Standards / Indexes â€” 3
+- 15.12 Standards / Query growth â€” 3
+- 15.13 Standards / Responsive UI â€” 3
+- 16.1 Verification / Authentication â€” 3
+- 16.2 Verification / Role matrix â€” 3
+- 16.3 Verification / Denied routes â€” 3
+- 16.4 Verification / Validation â€” 3
+- 16.5 Verification / Status â€” 3
+- 16.6 Verification / History â€” 3
+- 16.7 Verification / Search â€” 3
+- 16.8 Verification / Pagination â€” 3
+- 16.9 Verification / Exports â€” 3
+- 16.10 Verification / Isolation â€” 3
+- 16.11 Verification / Groups â€” 3
+- 16.12 Verification / Fields â€” 3
+- 16.13 Verification / Localisation â€” 3
+- 16.14 Verification / Conversions â€” 3
+- 16.15 Verification / Voucher safety â€” 3
+- 16.16 Verification / Template security â€” 3
+- 16.17 Verification / Consent â€” 3
+- 16.18 Verification / Finance â€” 3
+- 16.19 Verification / Analytics â€” 3
+- 16.20 Verification / SQLite â€” 3
+- 16.21 Verification / MySQL â€” 3
+- 16.22 Verification / Regression â€” 3
+- 16.23 Verification / Browser widths â€” 3
+- 16.24 Verification / Pint â€” 3
+- 16.25 Verification / JS â€” 3
+- 16.26 Verification / Build â€” 3
+- 16.27 Verification / Composer checks â€” 3
+- 16.28 Verification / Dependency audits â€” 3
+- 16.29 Verification / Whitespace â€” 3
+- 17.1 Integration / Phase 13 additions â€” 3
+- 17.2 Integration / Phase 14 additions â€” 3
+- 17.3 Integration / Phase 15 integration â€” 3
+- 18.1 Documentation / Audit â€” 3
+- 18.2 Documentation / Supplementary acceptance â€” 3
+- 18.3 Documentation / Implementation report â€” 3
+- 18.4 Documentation / User guide â€” 3
+- 18.5 Documentation / Progress â€” 3
+- 18.6 Documentation / Master report â€” 3
+- 18.7 Documentation / Phase reports â€” 3
+- 19.1 Safeguards / Data preservation â€” 3
+- 19.2 Safeguards / External side effects â€” 3
+- 19.3 Safeguards / Dependencies â€” 3
+- 19.4 Safeguards / Release controls â€” 3
+- 20.1 Acceptance / Totals and evidence â€” 3
+- 20.2 Acceptance / Release assessment â€” 3

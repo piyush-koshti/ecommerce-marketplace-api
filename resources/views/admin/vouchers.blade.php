@@ -1,0 +1,67 @@
+<x-admin-shell title="Voucher drafts">
+    <p>Draft records only. No funds, codes or messages are issued. Financial redemption is disabled. Amounts are INR minor units (paise).</p>
+    @php($manage = auth()->user()->hasRole('super_admin') && auth()->user()->hasAdminPermission('finance.reconcile'))
+    @if($manage)
+        <details class="my-4 rounded-xl bg-white p-5">
+            <summary>Create voucher draft</summary>
+            <form class="grid gap-4 sm:grid-cols-2" method="post" action="{{ route('admin.vouchers.save') }}">
+                @csrf
+                <input type="hidden" name="request_key" value="{{ Str::uuid() }}">
+                <input type="hidden" name="currency" value="INR">
+                <label>Recipient email<input type="email" maxlength="254" name="recipient" required></label>
+                <label>Value in paise<input type="number" min="1" max="999999999999" name="value_minor" required></label>
+                <label>Planned issue date<input type="date" name="issue_on" required></label>
+                <label>Expiry date (optional)<input type="date" name="expires_on"></label>
+                <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
+                <button>Save draft</button>
+            </form>
+        </details>
+    @endif
+    <form class="my-4 flex flex-wrap items-end gap-3">
+        <label>Draft ID<input name="voucher" type="number" min="1" value="{{ request('voucher') }}"></label>
+        <label>Draft state<select class="block rounded border p-3" name="state">
+            <option value="">All</option>
+            @foreach(['enabled','disabled'] as $state)
+                <option value="{{ $state }}" @selected(request('state')===$state)>{{ ucfirst($state) }}</option>
+            @endforeach
+        </select></label>
+        <label>Issue date from<input type="date" name="from" value="{{ request('from') }}"></label>
+        <label>Through<input type="date" name="until" value="{{ request('until') }}"></label>
+        <button>Filter drafts</button>
+        @if(auth()->user()->hasAdminPermission('reports.view'))
+            <button name="format" value="csv">Draft CSV</button>
+            <button name="format" value="xlsx">Draft Excel</button>
+        @endif
+    </form>
+    @foreach($totals as $total)
+        <p>{{ $total->synthetic ? 'Synthetic' : 'Unissued' }} drafts {{ $total->drafts }} / Face value {{ $total->face_total }} {{ $total->currency }} minor units</p>
+    @endforeach
+    @forelse($vouchers as $row)
+        <article class="mb-4 rounded-lg bg-white p-4">
+            <h2>Draft #{{ $row->id }} / ending {{ $row->suffix }} / {{ $row->enabled ? 'Enabled' : 'Disabled' }}</h2>
+            <p>{{ $row->issue_on }} through {{ $row->expires_on ?? 'no expiry set' }}</p>
+            <p>Face value {{ $row->value_minor }} / Unused draft amount {{ $row->value_minor - $spent->get($row->id,0) }}</p>
+            <a class="underline" href="{{ route('admin.vouchers',['voucher'=>$row->id]) }}">Redemption history</a>
+            @if($manage)
+                <form class="flex flex-wrap items-end gap-3" method="post" action="{{ route('admin.vouchers.save',$row->id) }}">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $row->revision }}">
+                    <input type="hidden" name="enabled" value="{{ $row->enabled ? 0 : 1 }}">
+                    <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
+                    <button>{{ $row->enabled ? 'Disable' : 'Enable' }} draft</button>
+                </form>
+            @endif
+        </article>
+    @empty
+        <p>No matching drafts.</p>
+    @endforelse
+    {{ $vouchers->links() }}
+    @if($history)
+        @forelse($history as $entry)
+            <p>{{ $entry->created_at }} / Amount {{ $entry->amount_minor }} / Remaining {{ $entry->remaining_minor }}</p>
+        @empty
+            <p>No redemptions recorded.</p>
+        @endforelse
+        {{ $history->links() }}
+    @endif
+</x-admin-shell>

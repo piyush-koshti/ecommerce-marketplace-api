@@ -1,0 +1,274 @@
+<x-admin-shell :title="match(request()->route()->getName()) {
+    'admin.login' => 'Staff sign in',
+    'admin.profile' => 'My profile',
+    'admin.activity' => 'Activity',
+    'admin.customers' => 'Customers',
+    'admin.customer.history' => 'Customer activity',
+    default => 'Overview'
+}">
+@if(request()->routeIs('admin.login'))
+    <form method="post" action="{{ route('admin.authenticate') }}" class="grid max-w-md gap-5 rounded-xl bg-white p-6 shadow-sm">
+        @csrf
+        <label>Email<input required type="email" name="email" autocomplete="username" value="{{ old('email') }}"></label>
+        <label>Password<input required type="password" name="password" autocomplete="current-password"></label>
+        <button>Sign in</button>
+        <a class="underline" href="{{ route('storefront.auth','forgot-password') }}">Forgot password?</a>
+    </form>
+@elseif(request()->routeIs('admin.profile'))
+    <form method="post" action="{{ route('admin.password') }}" class="grid max-w-lg gap-5 rounded-xl bg-white p-6 shadow-sm">
+        @csrf
+        <p class="break-all">{{ auth()->user()->name }} · {{ auth()->user()->email }}</p>
+        <label>Current password<input required type="password" name="current_password" autocomplete="current-password"></label>
+        <label>New password<input required type="password" name="password" autocomplete="new-password"></label>
+        <label>Confirm password<input required type="password" name="password_confirmation" autocomplete="new-password"></label>
+        <button>Change password and sign out</button>
+    </form>
+@elseif(isset($events))
+    <section class="mb-5 rounded-xl bg-white p-5">
+        <h2 class="text-xl font-semibold">{{ $account->name }} · #{{ $account->id }}</h2>
+        <p>Registered {{ $account->created_at }}</p>
+        <p>Email verified {{ $account->email_verified_at ?? '—' }}</p>
+        @if($account->suspended_at)<p>Suspended {{ $account->suspended_at }}</p>@endif
+        <a class="underline" href="{{ route('admin.orders',['customer'=>$account->id]) }}">View order details</a>
+    </section>
+    <h2 class="mb-3 text-lg font-semibold">Orders, cancellations and returns · current status</h2>
+    @forelse($events as $event)
+        <p class="mb-2 break-words rounded-lg bg-white p-4">{{ $event->created_at }} · {{ $event->order_number }} · {{ $event->kind }} · {{ $event->status }}</p>
+    @empty
+        <p>No order activity.</p>
+    @endforelse
+    {{ $events->links() }}
+@elseif(isset($customers))
+    <p>Only accounts without staff or seller access appear here.</p>
+    <p>Matching customers {{ $customers->total() }}. Unassigned accounts follow the current default. Inactive groups retain existing assignments. Groups do not change prices.</p>
+    @if(auth()->user()->hasRole('super_admin'))
+        <details class="my-4 rounded-lg bg-white p-4">
+            <summary>Manage customer groups</summary>
+            <a class="underline" href="{{ route('admin.fields.index') }}">Configure customer fields</a>
+            @foreach([null,...$groups->values()] as $group)
+                <form method="post" action="{{ route('admin.groups.save', $group?->id) }}" class="my-4 grid gap-3 border-t pt-3 sm:grid-cols-2">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $group?->revision ?? 0 }}">
+                    <input type="hidden" name="previous_default" value="{{ $defaultGroup }}">
+                    <label>Group name<input name="name" required maxlength="100" value="{{ $group?->name }}"></label>
+                    <label>Description<input name="description" maxlength="500" value="{{ $group?->description }}"></label>
+                    <label>Group status<select name="mode" class="block rounded border p-3">
+                        <option value="inactive">Inactive</option>
+                        <option value="active" @selected($group?->active && !$group?->default_slot)>Active</option>
+                        <option value="default" @selected($group?->default_slot)>Active and default</option>
+                    </select></label>
+                    <button>{{ $group ? 'Save '.$group->name : 'Create group' }}</button>
+                </form>
+            @endforeach
+        </details>
+    @endif
+    <form class="my-5 flex flex-wrap items-end gap-4">
+        <label>Customer group<select name="group" class="block rounded border bg-white p-3">
+            <option value="">All groups</option>
+            <option value="0" @selected(request('group')==='0')>No group</option>
+            @foreach($groups as $group)
+                <option value="{{ $group->id }}" @selected(request('group')===(string)$group->id)>{{ $group->name }}</option>
+            @endforeach
+        </select></label>
+        <label>Customer name<input name="search" value="{{ request('search') }}"></label>
+        <label>Status<select class="block rounded-lg border bg-white p-3" name="status">
+            <option value="">All</option>
+            <option value="active" @selected(request('status')==='active')>Active</option>
+            <option value="suspended" @selected(request('status')==='suspended')>Suspended</option>
+        </select></label>
+        <button>Search</button>
+    </form>
+    @if(auth()->user()->hasAdminPermission('reports.view'))
+        <p class="mb-4">Export filtered group counts
+            @foreach(['csv','xlsx'] as $format)
+                <a class="mx-2 underline" href="{{ route('admin.customers', request()->only(['group','status','search']) + ['format'=>$format]) }}">{{ strtoupper($format) }}</a>
+            @endforeach
+        </p>
+    @endif
+    @php($canUpdate = auth()->user()->hasAdminPermission('customers.update'))
+    @forelse($customers as $customer)
+        <article class="mb-3 rounded-xl bg-white p-5">
+            <h2 class="break-words font-semibold">#{{ $customer->id }} · {{ $customer->name }}</h2>
+            <p>Group {{ $groups->get($customer->group_id ?? $defaultGroup)?->name ?? 'None' }} {{ $customer->group_id ? '(assigned)' : '(automatic)' }}</p>
+            @if($canUpdate)
+                <form method="post" action="{{ route('admin.groups.assign',$customer->id) }}" class="my-3 flex flex-wrap items-end gap-3">
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="previous" value="{{ $customer->group_id ?? 0 }}">
+                    <label>Assignment for #{{ $customer->id }}<select name="group_id" class="block rounded border p-3">
+                        <option value="">Follow default</option>
+                        @foreach($groups as $group)
+                            @if($group->active || $customer->group_id===$group->id)
+                                <option value="{{ $group->id }}" @selected($customer->group_id===$group->id)>{{ $group->name }}{{ $group->active ? '' : ' (inactive)' }}</option>
+                            @endif
+                        @endforeach
+                    </select></label>
+                    <button>Update assignment</button>
+                </form>
+            @endif
+            <p>{{ $customer->suspended_at ? 'Suspended' : 'Active' }} · {{ $customer->email_verified_at ? 'Email verified' : 'Email unverified' }}</p>
+                <p>Registered {{ $customer->created_at }}</p>
+                @foreach($customer->addresses as $address)
+                    <p>{{ $address->city }}, {{ $address->state }} · {{ $address->postal_code }} · {{ $address->country_code }}</p>
+                @endforeach
+                <a class="underline" href="{{ route('admin.customer.history',$customer) }}">Order and return history</a>
+                <x-admin-notes subject="customer" :record="$customer->id" :notes="$notes->get($customer->id, [])" />
+            @if($canUpdate)
+                <details class="mt-3">
+                    <summary class="cursor-pointer">{{ $customer->suspended_at ? 'Activate' : 'Suspend' }} account</summary>
+                    <form class="mt-4 grid max-w-md gap-3" method="post" action="{{ route('admin.customers.update', $customer) }}">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="status" value="{{ $customer->suspended_at ? 'active' : 'suspended' }}">
+                        <label>Your password<input name="current_password" type="password" autocomplete="current-password" required></label>
+                        <button>Confirm {{ $customer->suspended_at ? 'activation' : 'suspension' }} for #{{ $customer->id }}</button>
+                    </form>
+                </details>
+            @endif
+        </article>
+    @empty
+        <p>No matching customers.</p>
+    @endforelse
+    {{ $customers->links() }}
+@elseif(isset($audits))
+    <form class="mb-6 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        @foreach(['actor_id'=>'number','action'=>'text','module'=>'text','from'=>'date','until'=>'date'] as $key=>$type)
+            <label>{{ str($key)->headline() }}<input type="{{ $type }}" name="{{ $key }}" value="{{ is_string(request($key)) ? request($key) : '' }}"></label>
+        @endforeach
+        <button>Filter activity</button>
+    </form>
+    <div class="mb-4 overflow-x-auto rounded-xl bg-white p-4" tabindex="0" role="region" aria-label="Audit records">
+        <table class="w-full whitespace-nowrap text-left text-sm [&_td]:p-3 [&_th]:p-3">
+            <thead><tr><th>Time</th><th>Actor ID</th><th>Action</th><th>References</th><th>Transition</th><th>HTTP</th></tr></thead>
+            <tbody>
+            @forelse($audits as $entry)
+                <tr class="border-t border-line">
+                    <td>{{ $entry->created_at }}</td><td>{{ $entry->actor_id ?? 'System' }}</td><td>{{ $entry->action }}</td>
+                    <td>@foreach(json_decode($entry->entities,true) ?? [] as $key=>$id) @if(is_int($id)) {{ $key }} #{{ $id }} @endif @endforeach</td>
+                    <td>{{ $entry->transition }}</td><td>{{ $entry->response_status }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="6">No matching activity.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    {{ $audits->links() }}
+@else
+    @if(isset($metrics['Orders']) || $finance)
+        <form class="mb-6 flex flex-wrap items-end gap-4">
+            <label>Orders created from<input type="date" name="from" value="{{ request('from') }}"></label>
+            <label>Through<input type="date" name="until" value="{{ request('until') }}"></label>
+            <button>Filter orders</button>
+        </form>
+    @endif
+    <dl class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        @foreach($metrics as $label=>$count)
+            <div class="rounded-xl border border-line bg-white p-5">
+                <dt class="text-sm text-slate-600">{{ $label }}</dt>
+                <dd class="mt-2 text-3xl font-semibold tabular-nums">{{ number_format($count) }}</dd>
+            </div>
+        @endforeach
+    </dl>
+    @if($finance)
+        <section class="mb-6 grid gap-3 rounded-xl bg-white p-6">
+            <h2 class="text-xl font-semibold">Order financial snapshots</h2>
+            <h3 class="font-semibold">Period comparison · {{ config('app.timezone') }}</h3>
+            <p>Defaults to seven calendar days including today. Commission includes subsequent ledger reversals for orders placed in each period.</p>
+            @if($finance['coverage'])
+                <p>People online (sessions active in the last five minutes) · {{ $finance['online'] }}</p>
+                <p>First recorded visit {{ $finance['coverage'] }}. Coverage may be partial. Conversion counts visits starting in each period with at least one resulting order, including later placements.</p>
+            @else
+                <p>Visitor statistics unavailable. No measured sessions.</p>
+            @endif
+            @foreach($finance['comparison'] as $period)
+                <section aria-label="{{ $loop->first ? 'Selected period' : 'Previous period' }}" class="my-3 rounded-lg border border-line p-3">
+                <h4 class="font-semibold">{{ $loop->first ? 'Selected period' : 'Previous period' }}</h4>
+                <p>{{ $period['from'] }} through {{ $period['through'] }} · Orders {{ $period['orders'] }}</p>
+                @if($period['sessions'])
+                    <p>Visits {{ $period['sessions'] }} · Converted {{ $period['converted'] }} · Conversion {{ number_format(100 * $period['converted'] / $period['sessions'], 2) }}%</p>
+                @else
+                    <p>No recorded visits in this period.</p>
+                @endif
+                @forelse($period['revenue'] as $amount)
+                    <p>Recorded commission · {{ $amount->currency }} {{ $amount->missing ? 'Incomplete ledger' : number_format($amount->fees / 100,2) }}</p>
+                @empty
+                    <p>No commission records for this period.</p>
+                @endforelse
+                </section>
+            @endforeach
+            <p class="text-sm text-slate-600">Filtered by order creation date. Gross merchandise value includes all placed merchandise before discounts, cancellations and returns. Order totals include taxes and shipping. Neither measures cash received.</p>
+            @forelse($finance['totals'] as $row)
+                <p>{{ $row->currency }} · GMV {{ number_format($row->gmv,2) }} · Order totals {{ number_format($row->payable,2) }}</p>
+            @empty
+                <p>No orders in this period.</p>
+            @endforelse
+            @foreach($finance['payments'] as $state=>$count)
+                <p>Payment {{ $state }} · {{ $count }} orders</p>
+            @endforeach
+            <h3 class="font-semibold">Recorded ledger entries</h3>
+            <p class="text-sm">Includes subsequent adjustments for these orders. Orders without ledger entries are excluded. Seller earnings are before payout eligibility checks.</p>
+            @foreach($finance['ledger'] as $row)
+                @if($row->missing)
+                    <p>{{ $row->currency }} · Commission review required for {{ $row->missing }} entries. Totals withheld.</p>
+                @else
+                    <p>{{ $row->currency }} · Net commission {{ number_format($row->commission/100,2) }} · Seller earnings {{ number_format($row->earnings/100,2) }}</p>
+                @endif
+            @endforeach
+            @foreach($finance['refunds'] as $row)
+                <p>Completed refunds · {{ $row->currency }} {{ number_format($row->refunded/100,2) }}</p>
+            @endforeach
+            <h3 class="font-semibold">Daily GMV · latest 14 date and currency combinations</h3>
+            @foreach($finance['trend'] as $day)
+                <p>{{ $day->orders }} orders · {{ $day->currency }}</p>
+                <meter class="w-full" aria-label="Order count {{ $day->sales_day }} {{ $day->currency }}" min="0" max="{{ $finance['trend']->max('orders') }}" value="{{ $day->orders }}"></meter>
+                <meter class="w-full" aria-label="Daily GMV {{ $day->sales_day }} {{ $day->currency }}" min="0" max="{{ max(1, $finance['trend']->where('currency', $day->currency)->max('gmv')) }}" value="{{ $day->gmv }}"></meter>
+                <p class="flex flex-wrap justify-between gap-2 border-t border-line pt-2"><span>{{ $day->sales_day }}</span><span>{{ $day->currency }} {{ number_format($day->gmv,2) }}</span></p>
+            @endforeach
+            <h3 class="font-semibold">Current seller balances · all dates</h3>
+            @if($finance['balance'])
+                <div class="rounded-xl bg-slate-100 p-4">
+                    <a class="underline" href="{{ route('admin.balance',$finance['selected']) }}">Seller #{{ $finance['selected'] }} · reconciliation details</a>
+                    @if($finance['balance']['exceptions'])
+                        <p role="alert">Reconciliation required. Balance withheld.</p>
+                    @else
+                        <p>Pending settlement eligibility · {{ $finance['balance']['pending_orders'] }} seller orders · INR {{ number_format($finance['balance']['pending']/100,2) }}</p>
+                        <p>Available after reservations · INR {{ number_format($finance['balance']['available']/100,2) }}</p>
+                        <p>Reserved for payouts · INR {{ number_format($finance['balance']['reserved']/100,2) }}</p>
+                    @endif
+                </div>
+            @endif
+            @foreach($finance['sellers'] as $seller)
+                <a class="underline" href="{{ route('admin.home',['balance_seller'=>$seller->id]+request()->only('from','until','balances')) }}">#{{ $seller->id }} · {{ $seller->legal_business_name }}</a>
+            @endforeach
+            {{ $finance['sellers']->links() }}
+        </section>
+    @endif
+    @foreach($registrations as $row)
+        @if($loop->first)<h2 class="mb-3 text-xl font-semibold">Recent seller registrations</h2>@endif
+        <p class="mb-3 break-words">{{ $row->created_at }} · {{ $row->legal_business_name }} · {{ $row->status }}</p>
+    @endforeach
+    @foreach($activity as $row)
+        @if($loop->first)<h2 class="mb-3 text-xl font-semibold">Recent staff activity</h2>@endif
+        <p class="mb-3 break-words">{{ $row->created_at }} · #{{ $row->actor_id }} · {{ $row->action }}</p>
+    @endforeach
+    @if(isset($metrics['Orders']))
+        <section class="mb-6 rounded-xl bg-white p-6">
+            <h2 class="mb-4 text-xl font-semibold">Recent orders</h2>
+            @forelse($recent as $order)
+                <div class="flex flex-wrap justify-between gap-2 border-t border-line py-3">
+                    <span>{{ $order->order_number }}</span>
+                    <span>{{ $order->created_at }}</span>
+                    <span class="rounded-full bg-teal-50 px-3 text-teal-900">{{ $order->status }}</span>
+                </div>
+            @empty
+                <p>No orders in this period.</p>
+            @endforelse
+        </section>
+    @endif
+    <section class="rounded-xl bg-white p-6 shadow-sm">
+        <h2 class="text-xl font-semibold">Welcome, {{ auth()->user()->name }}</h2>
+        <a href="{{ route('admin.profile') }}" class="mt-4 inline-block underline">Manage your sign-in details</a>
+    </section>
+@endif
+</x-admin-shell>

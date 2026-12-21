@@ -11,7 +11,7 @@ class Attribute extends Model
 
     protected function casts(): array
     {
-        return ['is_filterable' => 'boolean'];
+        return ['is_filterable' => 'boolean', 'allowed_values' => 'array'];
     }
 
     public function categories(): BelongsToMany

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\CustomerFields;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class RegisterController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $result = DB::transaction(function () use ($validated): array {
+        $result = DB::transaction(function () use ($validated, $request): array {
             $user = User::create([
                 'name' => $validated['name'],
                 'email' => strtolower(trim($validated['email'])),
@@ -42,6 +43,7 @@ class RegisterController extends Controller
 
             $user->roles()->syncWithoutDetaching([$customerRole->id]);
 
+            CustomerFields::save($request, 'registration', $user->id);
             $token = $user->createToken('customer-api');
 
             return [

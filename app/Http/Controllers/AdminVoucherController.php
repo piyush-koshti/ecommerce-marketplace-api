@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\MarketplaceExport;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class AdminVoucherController extends Controller
+{
+    public function index(Request $request): View|StreamedResponse
+    {
+        $filters = $request->validate(['from' => 'nullable|date_format:Y-m-d', 'until' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')], 'format' => 'nullable|in:csv,xlsx', 'state' => 'nullable|in:enabled,disabled', 'voucher' => 'nullable|integer|min:1']);
+        $query = DB::table('gift_vouchers')->select(['id', 'suffix', 'value_minor', 'currency', 'issue_on', 'expires_on', 'revision', 'enabled', 'synthetic']);
+        if (isset($filters['state'])) {
+            $query->where('enabled', $filters['state'] === 'enabled');
+        }
+        if (isset($filters['voucher'])) {
+            $query->where('id', $filters['voucher']);
+        }
+        if (isset($filters['from'])) {
+            $query->where('issue_on', '>=', $filters['from']);
+        }
+        if (isset($filters['until'])) {
+            $query->where('issue_on', '<=', $filters['until']);
+        }
+        if (isset($filters['format'])) {
+            abort_unless($request->user()->hasAdminPermission('reports.view'), 403);
+            $columns = ['id', 'issue_on', 'expires_on', 'enabled', 'synthetic', 'currency', 'value_minor', 'redeemed_minor'];
+            $export = (clone $query)->select(array_slice($columns, 0, -1))->selectSub(DB::table('gift_voucher_redemptions')->whereColumn('voucher_id', 'gift_vouchers.id')->selectRaw('COALESCE(SUM(amount_minor),0)'), 'redeemed_minor');
+            DB::table('marketplace_audits')->insert(['action' => 'admin.voucher.export', 'actor_id' => $request->user()->id, 'method' => 'GET', 'entities' => json_encode($filters, JSON_THROW_ON_ERROR), 'response_status' => 200, 'created_at' => now()]);
+
+            return app(MarketplaceExport::class)->download($export, $columns, 'voucher-drafts', $filters['format']);
+        }
+        $totals = (clone $query)->select(['currency', 'synthetic'])->selectRaw('COUNT(*) as drafts,SUM(value_minor) as face_total')->groupBy('currency', 'synthetic')->get();
+        $vouchers = $query->latest('id')->paginate(20)->withQueryString();
+        $spent = DB::table('gift_voucher_redemptions')->whereIn('voucher_id', $vouchers->pluck('id'))->groupBy('voucher_id')->selectRaw('voucher_id,sum(amount_minor) as spent')->pluck('spent', 'voucher_id');
+        $history = isset($filters['voucher']) && $vouchers->isNotEmpty() ? DB::table('gift_voucher_redemptions')->where('voucher_id', $filters['voucher'])->latest('id')->paginate(20, ['created_at', 'amount_minor', 'remaining_minor'], 'journal')->withQueryString() : null;
+
+        return view('admin.vouchers', compact('totals', 'vouchers', 'spent', 'history'));
+    }
+
+    public function save(Request $request, ?int $voucher = null): RedirectResponse
+    {
+        $request->validate(['current_password' => 'required|current_password:web']);
+        DB::transaction(function () use ($request, $voucher): void {
+            if ($voucher) {
+                $data = $request->validate(['revision' => 'required|integer|min:1', 'enabled' => 'required|boolean']);
+                $row = DB::table('gift_vouchers')->where('id', $voucher)->lockForUpdate()->firstOrFail();
+                abort_unless($row->revision === (int) $data['revision'] && (bool) $row->enabled !== (bool) $data['enabled'], 409);
+                abort_if($data['enabled'] && $row->expires_on && $row->expires_on < today()->toDateString(), 409);
+                DB::table('gift_vouchers')->where('id', $voucher)->update(['revision' => $row->revision + 1, 'enabled' => $data['enabled'], 'updated_at' => now()]);
+                $action = $data['enabled'] ? 'enable' : 'disable';
+            } else {
+                $data = $request->validate(['request_key' => 'required|uuid', 'recipient' => 'required|email:rfc|max:254', 'value_minor' => 'required|integer|min:1|max:999999999999', 'currency' => 'required|in:INR', 'issue_on' => 'required|date_format:Y-m-d', 'expires_on' => 'nullable|date_format:Y-m-d|after_or_equal:issue_on']);
+                DB::table('roles')->where('name', 'finance_admin')->lockForUpdate()->firstOrFail();
+                $prior = DB::table('gift_vouchers')->where('request_key', $data['request_key'])->first();
+                if ($prior) {
+                    abort_unless($prior->actor_id === $request->user()->id && $prior->value_minor === (int) $data['value_minor'] && $prior->issue_on === $data['issue_on'] && $prior->expires_on === ($data['expires_on'] ?? null) && Crypt::decryptString($prior->recipient) === $data['recipient'], 409);
+
+                    return;
+                }
+                $code = bin2hex(random_bytes(24));
+                $data['recipient'] = Crypt::encryptString($data['recipient']);
+                $voucher = DB::table('gift_vouchers')->insertGetId($data + ['code_hash' => hash('sha256', $code), 'suffix' => substr($code, -4), 'actor_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
+                $action = 'draft';
+            }
+            DB::table('marketplace_audits')->insert(['action' => 'admin.voucher.'.$action, 'actor_id' => $request->user()->id, 'method' => 'POST', 'entities' => json_encode(['voucher_id' => $voucher], JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
+        });
+
+        return back()->with('status', 'Voucher draft saved. Redemption remains disabled.');
+    }
+}

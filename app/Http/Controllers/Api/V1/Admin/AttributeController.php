@@ -43,6 +43,7 @@ class AttributeController extends Controller
 
     public function destroy(Attribute $attribute): JsonResponse
     {
+        abort_if($attribute->categories()->exists(), 409, 'Remove category mappings before deletion.');
         $attribute->delete();
 
         return ApiResponse::success(['message' => 'Attribute deleted successfully.']);

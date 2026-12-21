@@ -11,6 +11,7 @@
                 <label class="block py-2"><input name="{{ $key }}" type="checkbox"> {{ $label }}</label>
             @endforeach
             <button class="button" type="submit">Save preferences</button>
+            <button class="button" data-unsubscribe type="button">Unsubscribe from marketing</button>
             <p role="status"></p>
         </form>
         <div class="min-w-0 md:col-span-2" data-inbox aria-live="polite">Loading messages…</div>

@@ -16,7 +16,7 @@ class Product extends Model
 
     protected function casts(): array
     {
-        return ['submitted_at' => 'datetime', 'approved_at' => 'datetime'];
+        return ['submitted_at' => 'datetime', 'approved_at' => 'datetime', 'featured_from' => 'datetime', 'featured_until' => 'datetime'];
     }
 
     public function category(): BelongsTo

@@ -27,6 +27,9 @@ class OrderNoticesTest extends TestCase
         $this->putJson($path.'/preferences', ['sms' => 'bad'])->assertUnprocessable();
         $prefs = array_fill_keys(array_keys(OrderNotices::DEFAULTS), false);
         $this->putJson($path.'/preferences', $prefs + ['user_id' => $other->id])->assertOk();
+        DB::table('notification_preferences')->where('user_id', $owner->id)->update(['marketing_suppressed_at' => now()]);
+        $this->putJson($path.'/preferences', ['marketing' => true] + $prefs)->assertUnprocessable()->assertJsonValidationErrors('marketing', 'error.fields');
+        $this->putJson($path.'/preferences', $prefs)->assertOk();
         $notices = app(OrderNotices::class);
         $notices->queue($owner->id, 'promo', 'order', [], false, true);
         foreach ([1, 2] as $attempt) {
@@ -40,6 +43,49 @@ class OrderNoticesTest extends TestCase
         Sanctum::actingAs($owner);
         $this->patchJson($path.'/'.$id.'/read')->assertOk();
         $this->getJson($path)->assertJsonPath('data.unread_count', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_unsubscribe_preserves_other_channels_and_cannot_target_another_user(): void
+    {
+        $path = '/api/v1/notifications/unsubscribe';
+        $this->patchJson($path)->assertUnauthorized();
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        foreach ([$owner, $other] as $account) {
+            DB::table('notification_preferences')->insert(['user_id' => $account->id, 'marketing' => true, 'email' => true, 'updated_at' => now()]);
+        }
+        Sanctum::actingAs($owner);
+        foreach ([1, 2] as $attempt) {
+            $this->patchJson($path, ['user_id' => $other->id])->assertOk()->assertJsonPath('data.marketing', false);
+        }
+        $this->assertDatabaseHas('notification_preferences', ['user_id' => $owner->id, 'email' => true, 'marketing' => false]);
+        $this->assertDatabaseHas('notification_preferences', ['user_id' => $other->id, 'marketing' => true]);
+        $events = DB::table('marketplace_audits')->where('actor_id', $owner->id)->where('action', 'like', 'marketing.consent.%');
+        $this->assertSame('marketing.consent.withdrawn', $events->sole()->action);
+        $flags = array_fill_keys(array_keys(OrderNotices::DEFAULTS), true);
+        $this->putJson('/api/v1/notifications/preferences', $flags)->assertOk();
+        $this->putJson('/api/v1/notifications/preferences', $flags)->assertOk();
+        $this->assertSame(['marketing.consent.withdrawn', 'marketing.consent.granted'], $events->orderBy('id')->pluck('action')->all());
+    }
+
+    public function test_marketing_suppression_stops_already_queued_delivery_without_affecting_mandatory_notices(): void
+    {
+        Queue::fake();
+        Http::preventStrayRequests();
+        $owner = User::factory()->create();
+        $service = app(OrderNotices::class);
+        $prefs = DB::table('notification_preferences');
+        $prefs->insert(['user_id' => $owner->id, 'marketing' => true, 'in_app' => true, 'updated_at' => now()]);
+        $service->queue($owner->id, 'before', 'order', [], false, true);
+        $id = DB::table('notice_deliveries')->sole()->id;
+        $prefs->where('user_id', $owner->id)->update(['marketing_suppressed_at' => now()]);
+        (new DeliverOrderNotice($id))->handle($service);
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'status' => 'suppressed']);
+        $service->queue($owner->id, 'after', 'order', [], false, true);
+        $this->assertDatabaseCount('notice_deliveries', 1);
+        $service->queue($owner->id, 'mandatory', 'order', [], true);
+        $this->assertDatabaseHas('notice_deliveries', ['event_key' => 'mandatory', 'mandatory' => true]);
         Http::assertNothingSent();
     }
 

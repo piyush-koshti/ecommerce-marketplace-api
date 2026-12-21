@@ -91,7 +91,7 @@ class SellerOfferController extends Controller
         abort_unless((int) $offer->seller_account_id === (int) $sellerAccount->id, 404);
         abort_unless($sellerAccount->status === 'approved', 403);
         abort_unless($offer->variant()->where('is_active', true)->whereHas('product', fn ($q) => $q->where('status', 'approved'))->exists(), 422);
-        $offer->update(['status' => 'active']);
+        $this->changeAvailability($offer, 'active');
 
         return ApiResponse::success($offer->fresh());
     }
@@ -100,9 +100,18 @@ class SellerOfferController extends Controller
     {
         $this->authorizeSeller($request->user(), $sellerAccount);
         abort_unless((int) $offer->seller_account_id === (int) $sellerAccount->id, 404);
-        $offer->update(['status' => 'inactive']);
+        $this->changeAvailability($offer, 'inactive');
 
         return ApiResponse::success($offer->fresh());
+    }
+
+    private function changeAvailability(SellerOffer $offer, string $status): void
+    {
+        $offer->getConnection()->transaction(function () use ($offer, $status): void {
+            $locked = SellerOffer::lockForUpdate()->findOrFail($offer->id);
+            abort_if($locked->status === 'suspended', 409, 'An administrator has suspended this offer.');
+            $locked->update(['status' => $status]);
+        });
     }
 
     private function authorizeSeller(User $user, SellerAccount $seller): void

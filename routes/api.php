@@ -39,6 +39,8 @@ use App\Http\Controllers\Api\V1\Seller\SellerProductController;
 use App\Http\Controllers\Api\V1\Shopping\CartController;
 use App\Http\Controllers\Api\V1\Shopping\ReviewController;
 use App\Http\Controllers\Api\V1\Shopping\WishlistController;
+use App\Http\Controllers\SupportTicketController;
+use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\OptionalCustomerAuthentication;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -69,13 +71,14 @@ Route::prefix('v1')
         })->name('health');
 
         Route::prefix('auth')->name('auth.')->group(function (): void {
+            Route::get('/fields/{context}', [CustomerProfileController::class, 'fields'])->where('context', 'registration')->middleware('throttle:60,1')->name('registration.fields');
             Route::post('/register', RegisterController::class)
                 ->middleware('throttle:5,1')->name('register');
             Route::post('/login', LoginController::class)
                 ->middleware('throttle:5,1')->name('login');
             Route::post('/email/verification-notification', [
                 EmailVerificationController::class, 'send',
-            ])->middleware(['auth:sanctum', 'throttle:3,1'])
+            ])->middleware(['auth:sanctum', EnsureActiveAccount::class, 'throttle:3,1'])
                 ->name('email.verification-notification');
             Route::get('/email/verify/{id}/{hash}', [
                 EmailVerificationController::class, 'verify',
@@ -129,7 +132,13 @@ Route::prefix('v1')
             ])->name('category-attributes');
         });
 
-        Route::middleware('auth:sanctum')->group(function (): void {
+        Route::middleware(['auth:sanctum', EnsureActiveAccount::class])->group(function (): void {
+            Route::prefix('support')->name('support.')->controller(SupportTicketController::class)->group(function (): void {
+                Route::get('/', 'mine')->name('index');
+                Route::post('/', 'create')->middleware('throttle:10,1,ticket-create')->name('create');
+                Route::get('/{ticket}', 'conversation')->whereNumber('ticket')->name('conversation');
+                Route::post('/{ticket}', 'reply')->whereNumber('ticket')->middleware('throttle:20,1,ticket-reply')->name('reply');
+            });
             Route::post('/auth/logout', function (Request $request) {
                 $request->user()->currentAccessToken()->delete();
 
@@ -151,6 +160,7 @@ Route::prefix('v1')
             })->name('user');
 
             // Phase 10: in-app order and inventory notifications.
+            Route::patch('/notifications/unsubscribe', [NotificationController::class, 'unsubscribe'])->name('notifications.unsubscribe');
             Route::put('/notifications/preferences', [NotificationController::class, 'preferences'])->name('notifications.preferences');
             Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
             Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
@@ -226,6 +236,7 @@ Route::prefix('v1')
 
             // Phase 2: Customer profile and addresses. All queries are owner-scoped.
             Route::prefix('customer')->name('customer.')->group(function (): void {
+                Route::get('/fields/{context}/{address?}', [CustomerProfileController::class, 'fields'])->whereIn('context', ['profile', 'address'])->whereNumber('address')->name('fields');
                 Route::get('/profile', [CustomerProfileController::class, 'show'])->name('profile.show');
                 Route::put('/profile', [CustomerProfileController::class, 'update'])->name('profile.update');
                 Route::apiResource('addresses', AddressController::class);

@@ -1,0 +1,40 @@
+<x-admin-shell title="Seller balance">
+    <h2 class="mb-5 text-xl font-semibold">{{ $seller->legal_business_name }}</h2>
+    <a class="mb-4 inline-block underline" href="{{ route('admin.settlements',$seller) }}">Settlement statements</a>
+    <section class="mb-5 grid gap-4 rounded-xl bg-white p-6">
+        @if($balance['exceptions'])
+            <p role="alert">Balance withheld for reconciliation. {{ $balance['exceptions'] }} exceptions.</p>
+            @foreach($issues as $issue)
+                <p>{{ $issue['order'] }} · {{ $issue['reason'] }}</p>
+            @endforeach
+        @else
+            <p>Seller orders pending settlement eligibility · {{ $balance['pending_orders'] }}</p>
+            <p class="text-sm text-slate-600">Eligibility uses the final delivery date, recorded hold period, open adjustments and payment reconciliation. Payout reservations reduce the available balance.</p>
+            @foreach(['available'=>'Available after reservations','pending'=>'Pending eligibility','reserved'=>'Requested or approved payouts'] as $key=>$label)
+                <p>{{ $label }} · INR {{ number_format($balance[$key] / 100, 2) }}</p>
+            @endforeach
+        @endif
+    </section>
+    <h2 class="mb-3 text-xl font-semibold">Seller-specific commission history</h2>
+    @forelse($rules as $rule)
+        <p class="mb-3">{{ $rule->created_at }} · {{ $rule->category_id ? 'Category #'.$rule->category_id : 'All categories' }} · {{ $rule->rate_bps }} basis points · Hold {{ $rule->hold_days }} days</p>
+    @empty
+        <p>No seller-specific rules recorded.</p>
+    @endforelse
+    {{ $rules->links() }}
+    @if(auth()->user()->hasAdminPermission('finance.reconcile'))
+        <details class="mt-6 rounded-xl bg-white p-5">
+            <summary class="cursor-pointer font-semibold">Add commission rule for seller #{{ $seller->id }}</summary>
+            <p class="my-3">Enter authorized terms for future sales. Existing order snapshots will remain unchanged.</p>
+            <form method="post" action="{{ route('admin.commission',$seller) }}" class="grid max-w-lg gap-4">
+                @csrf
+                <input type="hidden" name="latest_rule" value="{{ $latestRule }}">
+                <label>Category ID · leave blank for all categories<input type="number" min="1" name="category_id"></label>
+                <label>Commission in basis points<input name="rate_bps" type="number" min="0" max="10000" required></label>
+                <label>Hold period in days<input name="hold_days" type="number" min="0" max="3650" required></label>
+                <label>Your password<input type="password" name="current_password" autocomplete="current-password" required></label>
+                <button>Confirm commission rule</button>
+            </form>
+        </details>
+    @endif
+</x-admin-shell>

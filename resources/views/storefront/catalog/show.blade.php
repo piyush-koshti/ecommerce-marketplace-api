@@ -1,6 +1,6 @@
 @extends('layouts.storefront')
-@section('title',$product->name.' | '.config('storefront.brand_name'))
-@section('meta_description', Str::limit(strip_tags($product->description ?: $product->name),155))
+@section('title',$product->meta_title ?? ($product->name.' | '.config('storefront.brand_name')))
+@section('meta_description', $product->meta_description ?? Str::limit(strip_tags($product->description ?: $product->name),155))
 @push('metadata')
 @php
     $offers = $product->variants->flatMap->offers;
@@ -38,11 +38,12 @@
                 </aside>
             @endforeach
             <label class="detail-label" for="offer-select">Choose seller / offer</label>
-            <select id="offer-select" data-offer-select>
+            @php $stockLabels=\App\Support\MarketplaceLabels::display(true); @endphp
+            <select id="offer-select"  data-offer-select>
                 @foreach($product->variants as $variant)
                     @foreach($variant->offers as $offer)
                         @php $available=max(0,$offer->inventory->quantity_on_hand-$offer->inventory->quantity_reserved-$offer->inventory->quantity_damaged); @endphp
-                        <option value="{{ $offer->id }}" data-price="{{ $offer->price }}" data-stock="{{ $available }}" data-sku="{{ $offer->seller_sku }}" data-variant="{{ $variant->name }}" data-seller="{{ $offer->sellerAccount->display_name ?? 'Marketplace seller' }}">
+                        <option value="{{ $offer->id }}" data-price="{{ $offer->price }}" data-stock="{{ $available }}" data-stock-label="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['label'] }}" data-stock-description="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['description'] }}" data-sku="{{ $offer->seller_sku }}" data-variant="{{ $variant->name }}" data-seller="{{ $offer->sellerAccount->display_name ?? 'Marketplace seller' }}">
                             {{ $variant->name }} · {{ $offer->sellerAccount->display_name ?? 'Seller' }} · ₹{{ number_format((float)$offer->price,2) }}
                         </option>
                     @endforeach

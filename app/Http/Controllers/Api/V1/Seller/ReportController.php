@@ -27,7 +27,7 @@ class ReportController extends Controller
                 ->select('s.seller_order_number', 's.status as fulfilment', 'parent.payment_method', 'parent.payment_status', 'l.hold_days', 'l.created_at')
                 ->selectSub(DB::table('shipments')->whereColumn('seller_order_id', 's.id')->selectRaw('MAX(delivered_at)'), 'delivered_at')
                 ->selectSub(DB::table('cod_collections')->whereColumn('seller_order_id', 's.id')->select('amount_minor'), 'collected_minor')
-                ->whereNull('l.order_adjustment_id')
+                ->whereNull('l.order_adjustment_id')->where('l.event_key', 'like', 'order-%')
                 ->selectSub(DB::table('seller_ledger as entries')->whereColumn('entries.seller_order_id', 's.id')->where('entries.seller_account_id', $seller)->selectRaw('SUM(amount_minor-commission_minor)'), 'net_minor'), 'l.created_at', 'l.id'],
             'commissions' => [$groups->join('seller_ledger as l', 'l.seller_order_id', '=', 's.id')->where('l.seller_account_id', $seller)->select('s.seller_order_number', 'l.event_key', 'l.created_at', 'l.amount_minor', 'l.commission_minor', 'l.lines as calculation'), 'l.created_at', 'l.id'],
             'sales' => [$groups->join('seller_ledger as l', 'l.seller_order_id', '=', 's.id')->where('l.seller_account_id', $seller)

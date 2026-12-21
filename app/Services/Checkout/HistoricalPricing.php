@@ -7,6 +7,19 @@ use Illuminate\Support\Collection;
 
 class HistoricalPricing
 {
+    public function missingInvoiceFields(Order $order): bool
+    {
+        return collect($order->pricing_snapshot['lines'])->contains(function (array $line): bool {
+            foreach (['seller_gst.address', 'seller_gst.gstin', 'seller_gst.legal_name', 'tax_rule.hsn'] as $path) {
+                if (blank(data_get($line, $path))) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+    }
+
     private function check(bool $condition): void
     {
         abort_unless($condition, 409, 'Historical pricing needs review. No adjustment has been made.');
@@ -35,6 +48,21 @@ class HistoricalPricing
     /** @return Collection<int,array{shipping:int,amount:int,items:array<int,int>}> */
     public function groups(Order $order): Collection
     {
+        return $this->checkedGroups($order);
+    }
+
+    /** @return array<string,string> */
+    public function sellerTax(Order $order, int $sellerOrderId): array
+    {
+        $taxes = collect();
+        $this->checkedGroups($order, $taxes);
+        $this->check($taxes->has($sellerOrderId));
+
+        return $taxes->get($sellerOrderId);
+    }
+
+    private function checkedGroups(Order $order, ?Collection $taxes = null): Collection
+    {
         $snapshot = $order->pricing_snapshot;
         $this->check(($snapshot['pricing_version'] ?? null) === '2' && ($snapshot['rules_pending'] ?? null) === []
             && ($snapshot['currency'] ?? null) === 'INR' && $order->currency === 'INR'
@@ -47,6 +75,7 @@ class HistoricalPricing
         $gross = $discount = $freight = $exclusive = 0;
         $deliveries = $snapshot['deliveries'];
         foreach ($order->sellerOrders as $group) {
+            $before = $components;
             $seller = $group->seller_account_id;
             $delivery = $deliveries[$seller] ?? null;
             unset($deliveries[$seller]);
@@ -71,6 +100,14 @@ class HistoricalPricing
                 $extra = $this->tax($line, $line['tax_rule']['mode'] ?? null, $components);
                 $exclusive += $extra;
                 $items[$item->id] = $base - $off + $extra;
+            }
+            if ($taxes !== null) {
+                $sellerTax = [];
+                foreach ($components as $key => $amount) {
+                    $sellerTax[$key] = CheckoutPricing::decimal($amount - $before[$key]);
+                }
+                $sellerTax['tax_total'] = CheckoutPricing::decimal(array_sum($components) - array_sum($before));
+                $taxes->put($group->id, $sellerTax);
             }
             $groups->put($group->id, ['shipping' => $shipping, 'items' => $items, 'amount' => array_sum($items) + $shipping]);
         }

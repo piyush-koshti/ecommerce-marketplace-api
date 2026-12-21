@@ -1,7 +1,14 @@
 <header class="site-header">
     <div class="announcement-bar"><div class="container announcement-inner"><span>Discover products from approved marketplace sellers</span><span class="announcement-right">A simpler way to shop</span></div></div>
     <div class="container header-main">
-        <a class="brand" href="{{ route('storefront.home') }}"><span class="brand-mark">m</span><span class="brand-name">{{ config('storefront.brand_name') }}</span></a>
+        <a class="brand" href="{{ route('storefront.home') }}">
+            @if(!empty($identity['logo']))
+                <img width="40" height="40" src="{{ Storage::disk('public')->url($identity['logo']) }}" alt="">
+            @else
+                <span class="brand-mark">m</span>
+            @endif
+            <span class="brand-name">{{ $identity['brand_name'] ?? config('storefront.brand_name') }}</span>
+        </a>
         <form class="search-form" action="{{ route('storefront.catalog') }}" method="GET" role="search" data-search-form>
             <label class="sr-only" for="store-search">Search products</label><span class="search-icon">⌕</span>
             <input id="store-search" name="q" type="search" value="{{ request('q') }}" placeholder="Search products, brands and more..." autocomplete="off" data-search-input>

@@ -7,8 +7,10 @@ use App\Models\Order;
 use App\Models\SellerOrder;
 use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
+use App\Services\CreditNoteReview;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
@@ -57,9 +59,13 @@ class InvoiceController extends Controller
     {
         $version = DB::table('invoice_versions')->where('document_key', $key)->orderByDesc('version')->first();
         if ($version) {
-            $document = json_decode(Crypt::decryptString($version->snapshot), true, flags: JSON_THROW_ON_ERROR);
+            try {
+                $document = json_decode(Crypt::decryptString($version->snapshot), true, flags: JSON_THROW_ON_ERROR);
+            } catch (DecryptException|\JsonException) {
+                abort(409, 'Historical document requires review.');
+            }
             abort_unless((int) $version->order_id === (int) $order->id && $version->seller_order_id === $group?->id, 409);
-            abort_unless($document['key'] === $key && $document['order'] === $order->order_number && $document['number'] === $version->number, 409);
+            abort_unless(($document['key'] ?? null) === $key && ($document['order'] ?? null) === $order->order_number && ($document['number'] ?? null) === $version->number, 409);
 
             return $document;
         }
@@ -140,40 +146,13 @@ class InvoiceController extends Controller
 
     private function credit(array $doc, object $adjustment): array
     {
-        $doc['type'] = 'Credit note';
-        $doc['original'] = $doc['number'];
-        $doc['original_date'] = $doc['issued'];
-        $group = $doc['groups'][0];
         $prior = [];
         foreach (DB::table('order_adjustments')->where('seller_order_id', $adjustment->seller_order_id)->where('id', '<', $adjustment->id)->whereNotIn('status', ['declined', 'requested'])->pluck('lines') as $json) {
             foreach (json_decode($json, true) as $id => $line) {
                 $prior[$id] = ($prior[$id] ?? 0) + $line['quantity'];
             }
         }
-        $rows = [];
-        $total = $adjustment->shipping_minor;
-        foreach (json_decode($adjustment->lines, true) as $id => $line) {
-            $row = $group['rows'][$id];
-            $before = $prior[$id] ?? 0;
-            $after = $before + $line['quantity'];
-            abort_if($after > $row['units'], 409);
-            $share = fn (int $minor): int => intdiv($minor * $after, $row['units']) - intdiv($minor * $before, $row['units']);
-            abort_unless($share($row['amount']) === $line['amount_minor'], 409);
-            $row['parts'] = array_map($share, $row['parts']);
-            $row['units'] = $line['quantity'];
-            $row['amount'] = $line['amount_minor'];
-            $rows[$id] = $row;
-            $total += $row['amount'];
-        }
-        abort_unless($total === $adjustment->amount_minor && (! $adjustment->shipping_minor || $adjustment->shipping_minor === $group['shipping']), 409);
-        $group['rows'] = $rows;
-        $group['amount'] = $doc['total'] = $total;
-        $group['shipping'] = $adjustment->shipping_minor;
-        if (! $group['shipping']) {
-            $group['freight'] = [];
-        }
-        $doc['groups'] = [$group];
 
-        return $doc;
+        return app(CreditNoteReview::class)->allocate($doc, $adjustment, $prior);
     }
 }

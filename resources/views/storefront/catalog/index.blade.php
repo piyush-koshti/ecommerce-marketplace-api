@@ -1,14 +1,15 @@
 @extends('layouts.storefront')
-@section('title',($category?->name ?? 'Shop products').' | '.config('storefront.brand_name'))
-@section('meta_description','Explore '.($category?->name ?? 'available products').' from approved sellers.')
-@section('canonical',($category ? route('storefront.category',$category->slug) : route('storefront.catalog')).($products->currentPage()>1 ? '?page='.$products->currentPage() : ''))
+@php($listing=$category ?? $listingBrand)
+@section('title',$listing?->meta_title ?? (($listing?->name ?? 'Shop products').' | '.config('storefront.brand_name')))
+@section('meta_description',$listing?->meta_description ?? ('Explore '.($listing?->name ?? 'available products').' from approved sellers.'))
+@section('canonical',($listingBrand ? route('storefront.brand',$listingBrand->slug) : ($category ? route('storefront.category',$category->slug) : route('storefront.catalog'))).($products->currentPage()>1 ? '?page='.$products->currentPage() : ''))
 @push('metadata')
     @if(request()->except(['page','category_id']) || $products->isEmpty())<meta name="robots" content="noindex,follow">@endif
 @endpush
 @section('content')
 <div class="container"><a class="text-button" href="{{ route('storefront.lists') }}">Compare and view recent products</a></div>
 <section class="page-shell container">
-    <div class="page-heading"><div><p class="eyebrow">THE MARKETPLACE</p><h1>{{ $category?->name ?? 'Discover products' }}</h1><p class="muted">Explore available products from approved marketplace sellers.</p></div><span class="result-count">{{ $products->total() }} products</span></div>
+    <div class="page-heading"><div><p class="eyebrow">THE MARKETPLACE</p><h1>{{ $listing?->name ?? 'Discover products' }}</h1><p class="muted">Explore available products from approved marketplace sellers.</p></div><span class="result-count">{{ $products->total() }} products</span></div>
     <div class="catalog-layout">
         <aside class="filter-panel">
             <form method="GET" action="{{ route('storefront.catalog') }}" class="filter-form">

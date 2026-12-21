@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'measure_visits' => env('MARKETPLACE_MEASURE_VISITS', false),
     'release' => env('MARKETPLACE_RELEASE'),
     'couriers' => json_decode((string) env('MARKETPLACE_COURIER_URLS', '{}'), true, flags: JSON_THROW_ON_ERROR),
     'cancellation_statuses' => array_filter(array_map('trim', explode(',', (string) env('MARKETPLACE_CANCELLATION_STATUSES', 'confirmed,accepted,processing')))),

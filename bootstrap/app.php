@@ -6,6 +6,7 @@ use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\AuditMarketplaceActions;
 use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\CheckRole;
+use App\Http\Middleware\RecordStorefrontVisit;
 use App\Support\Api\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -26,6 +27,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->encryptCookies(except: ['market_visit']);
+        $middleware->web(append: [RecordStorefrontVisit::class]);
         $middleware->append(AssignRequestId::class);
         $middleware->api(append: [AuditMarketplaceActions::class]);
 
@@ -37,7 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(
             fn (Request $request) => $request->is('api/*')
                 ? null
-                : route('login')
+                : ($request->is('admin', 'admin/*') ? route('admin.login') : route('storefront.auth', 'login'))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Jobs\DeliverOrderNotice;
+use App\Services\CampaignPreview;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class AdminNoticeController extends Controller
+{
+    private const CHANNELS = ['in_app', 'email', 'sms', 'whatsapp'];
+
+    private const DRAFTS = [
+        'registration' => 'Welcome, :name.',
+        'verification' => 'Verify your email using :link.',
+        'reset' => 'Reset your password using :link.',
+        'payment_confirmation' => 'Payment confirmed for :number.',
+        'seller_registration' => 'Registration received for :seller.',
+        'gift_voucher' => 'A gift voucher is available for :name.',
+        'abandoned_cart' => 'Your cart is available at :link.',
+        'marketing' => 'Hello :name. Manage marketing preferences at :link.',
+    ];
+
+    public function index(Request $request): View
+    {
+        $topics = config('marketplace.notices.templates') + self::DRAFTS;
+        $channels = self::CHANNELS;
+        $filters = $request->validate(['topic' => ['sometimes', Rule::in(array_keys($topics))], 'channel' => ['sometimes', Rule::in($channels)], 'status' => 'nullable|string|max:24']);
+        $topic = $filters['topic'] ?? 'order';
+        $draft = isset(self::DRAFTS[$topic]);
+        $channel = $draft ? 'email' : $filters['channel'] ?? 'in_app';
+        $history = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->paginate(10, ['*'], 'history')->withQueryString();
+        $current = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->first();
+        $body = $current->body ?? $topics[$topic];
+        $samples = CampaignPreview::SAMPLES;
+        $preview = strtr($body, $samples);
+        $deliveries = DB::table('notice_deliveries')->where('channel', $channel)->when($request->filled('status'), fn ($query) => $query->where('status', $filters['status']))->latest('id')->paginate(20, ['id', 'status', 'attempts', 'created_at', 'updated_at'])->withQueryString();
+
+        return view('admin.notices', compact('draft', 'topics', 'topic', 'channel', 'channels', 'current', 'body', 'preview', 'history', 'deliveries', 'samples'));
+    }
+
+    public function save(Request $request): RedirectResponse
+    {
+        $topics = config('marketplace.notices.templates') + self::DRAFTS;
+        $data = $request->validate(['current_password' => 'required|current_password:web', 'topic' => ['required', Rule::in(array_keys($topics))], 'channel' => ['required', Rule::in(self::CHANNELS)], 'body' => 'required|string|max:500', 'active' => 'required|boolean', 'revision' => 'required|integer|min:0']);
+        if (isset(self::DRAFTS[$data['topic']]) && ($data['active'] || $data['channel'] !== 'email')) {
+            throw ValidationException::withMessages(['active' => 'These drafts are email previews only.']);
+        }
+        if ($data['channel'] === 'email') {
+            $data += $request->validate(['template_name' => ['nullable', 'string', 'max:100', 'not_regex:/[\x00-\x1f<>{}]/'], 'subject' => ['nullable', 'string', 'max:160', 'not_regex:/[\x00-\x1f<>{}]/'], 'html_body' => 'nullable|string|max:3000']);
+        }
+        preg_match_all('/:[a-zA-Z_][a-zA-Z0-9_]*/', $topics[$data['topic']], $allowed);
+        preg_match_all('/:[a-zA-Z_][a-zA-Z0-9_]*/', $data['body'], $used);
+        if (array_diff($used[0], $allowed[0]) || array_diff($allowed[0], $used[0]) || preg_match('/[<>{}]/', $data['body'])) {
+            throw ValidationException::withMessages(['body' => 'Use plain text and the variables from the configured template.']);
+        }
+        $html = $data['html_body'] ?? '';
+        $plain = preg_replace('~</?(?:p|strong|em)>|<br>~', '', $html);
+        preg_match_all('/:[a-zA-Z_][a-zA-Z0-9_]*/', $plain, $htmlTokens);
+        preg_match_all('/:[a-zA-Z_][a-zA-Z0-9_]*/', $data['subject'] ?? '', $subjectTokens);
+        if (array_diff($subjectTokens[0], $allowed[0])) {
+            throw ValidationException::withMessages(['subject' => 'Unsupported subject variable.']);
+        }
+        if ($html !== '' && (preg_match('/[<>{}\x00]/', $plain) || array_diff($allowed[0], $htmlTokens[0]) || array_diff($htmlTokens[0], $allowed[0]))) {
+            throw ValidationException::withMessages(['html_body' => 'Use the same variables and only p, strong, em and br tags without attributes.']);
+        }
+        DB::transaction(function () use ($data, $request): void {
+            DB::table('roles')->where('name', 'super_admin')->lockForUpdate()->firstOrFail();
+            $latest = DB::table('notice_templates')->where('topic', $data['topic'])->where('channel', $data['channel'])->latest('id')->lockForUpdate()->first();
+            abort_unless((int) ($latest->id ?? 0) === (int) $data['revision'], 409);
+            $id = DB::table('notice_templates')->insertGetId(['template_name' => $data['template_name'] ?? null, 'subject' => $data['subject'] ?? null, 'html_body' => $data['html_body'] ?? null, 'topic' => $data['topic'], 'channel' => $data['channel'], 'body' => $data['body'], 'active' => $data['active'], 'actor_id' => $request->user()->id, 'created_at' => now()]);
+            $this->audit($request, 'template_id', $id);
+        });
+
+        return back()->with('status', 'Template version saved. No message sent.');
+    }
+
+    public function campaigns(): View
+    {
+        $templates = DB::table('notice_templates')->where('channel', 'email')->whereIn('topic', ['marketing', 'abandoned_cart'])->whereNotNull('subject')->whereNotNull('template_name')->latest('id')->limit(100)->get();
+        $groups = DB::table('customer_groups')->where('active', true)->orderBy('name')->get();
+        $campaigns = DB::table('marketing_campaigns as c')->join('notice_templates as t', 'c.template_id', '=', 't.id')->leftJoin('customer_groups as g', 'g.id', '=', 'c.group_id')->latest('c.id')->paginate(20, ['c.*', 't.subject', 't.body', 't.topic', 'g.name as audience']);
+        $samples = CampaignPreview::SAMPLES;
+
+        $results = DB::table('notice_deliveries')->where('channel', CampaignPreview::CHANNEL)->whereIn('event_key', $campaigns->pluck('id')->map(fn ($id) => (string) $id))
+            ->selectRaw('event_key, status, COUNT(*) as total')->groupBy('event_key', 'status')->get()->groupBy('event_key');
+
+        return view('admin.campaigns', compact('results', 'templates', 'groups', 'campaigns', 'samples'));
+    }
+
+    public function campaign(Request $request, ?int $campaign = null): RedirectResponse
+    {
+        $request->validate(['current_password' => 'required|current_password:web']);
+        if ($campaign === null) {
+            $fields = $request->validate(['name' => 'required|string|max:100|unique:marketing_campaigns,name', 'template_id' => 'required|integer|min:1', 'group_id' => 'nullable|integer|min:1']);
+            DB::transaction(function () use ($fields, $request): void {
+                DB::table('notice_templates')->where('channel', 'email')->whereIn('topic', ['marketing', 'abandoned_cart'])->whereNotNull('template_name')->whereNotNull('subject')->where('id', $fields['template_id'])->lockForUpdate()->firstOrFail();
+                if (isset($fields['group_id'])) {
+                    DB::table('customer_groups')->where('active', true)->where('id', $fields['group_id'])->lockForUpdate()->firstOrFail();
+                }
+                $id = DB::table('marketing_campaigns')->insertGetId($fields + ['actor_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
+                $this->audit($request, 'campaign_id', $id);
+            });
+
+            return back()->with('status', 'Campaign draft saved.');
+        }
+        $mode = $request->validate(['mode' => 'required|in:archive,preview,queue'])['mode'];
+        $preview = app(CampaignPreview::class);
+        DB::transaction(function () use ($campaign, $mode, $request, $preview): void {
+            $row = DB::table('marketing_campaigns')->where('id', $campaign)->lockForUpdate()->firstOrFail();
+            abort_if($row->archived_at, 409);
+            if ($mode === 'archive') {
+                DB::table('marketing_campaigns')->where('id', $campaign)->update(['archived_at' => now(), 'updated_at' => now()]);
+            } elseif ($mode === 'queue') {
+                $customer = (int) $request->validate(['customer_id' => 'required|integer|min:1'])['customer_id'];
+                if (! $preview->eligible($row, $customer)) {
+                    throw ValidationException::withMessages(['customer_id' => 'Choose an eligible subscriber in this audience.']);
+                }
+                $key = ['user_id' => $customer, 'event_key' => (string) $campaign, 'channel' => CampaignPreview::CHANNEL];
+                abort_if(DB::table('notice_deliveries')->where($key)->exists(), 409);
+                $id = DB::table('notice_deliveries')->insertGetId($key + ['marketing' => true, 'mandatory' => false, 'message' => 'Internal campaign simulation', 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
+                DeliverOrderNotice::dispatch($id)->afterCommit();
+            } else {
+                $preview->capture($row);
+            }
+            $this->audit($request, 'campaign_'.$mode.'_id', $campaign);
+        });
+
+        if ($mode === 'queue') {
+            return back()->with('status', 'Simulation queued. External delivery disabled.');
+        }
+
+        return back()->with('status', $mode === 'archive' ? 'Campaign archived.' : 'Test captured in memory. No external message sent.');
+    }
+
+    public function retry(Request $request, int $delivery): RedirectResponse
+    {
+        $request->validate(['current_password' => 'required|current_password:web']);
+        DB::transaction(function () use ($request, $delivery): void {
+            abort_unless(DB::table('notice_deliveries')->where('id', $delivery)->where('channel', 'in_app')->where('status', 'failed')->update(['status' => 'queued', 'updated_at' => now()]), 409);
+            $this->audit($request, 'delivery_id', $delivery);
+            DeliverOrderNotice::dispatch($delivery)->afterCommit();
+        });
+
+        return back()->with('status', 'In-app retry queued.');
+    }
+
+    private function audit(Request $request, string $key, int $id): void
+    {
+        DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => $request->route()->getName(), 'method' => 'POST', 'entities' => json_encode([$key => $id], JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
+    }
+}

@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class FinanceController extends Controller
 {
@@ -27,7 +28,16 @@ class FinanceController extends Controller
     {
         $data = $request->validate(['seller_account_id' => ['nullable', 'integer', 'exists:seller_accounts,id'], 'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'rate_bps' => ['required', 'integer', 'between:0,10000'], 'hold_days' => ['required', 'integer', 'between:0,3650']]);
-        abort_unless(! empty($data['seller_account_id']) || ! empty($data['category_id']), 422, 'Choose a seller or category.');
+        $data += $request->validate(['priority' => 'sometimes|integer|min:0|max:100000', 'effective_from' => 'nullable|date_format:Y-m-d\TH:i', 'effective_until' => ['nullable', 'date_format:Y-m-d\TH:i', Rule::when($request->filled('effective_from'), 'after:effective_from')]]);
+        foreach (['effective_from', 'effective_until'] as $field) {
+            if (isset($data[$field])) {
+                $data[$field] = $request->date($field)->toDateTimeString();
+            }
+        }
+        abort_unless(! empty($data['seller_account_id']) || ! empty($data['category_id']) || ($request->routeIs('admin.finance.rule') && $request->boolean('marketplace')), 422, 'Choose an explicit commission scope.');
+        if (! empty($data['seller_account_id'])) {
+            abort_if($request->user()->sellerAccounts()->whereKey($data['seller_account_id'])->exists(), 403);
+        }
         $id = DB::table('commission_rules')->insertGetId($data + ['actor_id' => $request->user()->id, 'created_at' => now()]);
 
         return ApiResponse::success(['id' => $id], 201);

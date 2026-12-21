@@ -1,9 +1,20 @@
 @extends('layouts.storefront')
 
-@section('title', config('storefront.brand_name').' | Find the things you love')
-@section('meta_description', 'Discover products from approved marketplace sellers.')
+@php($identity=app(\App\Services\StorefrontContent::class)->settings())
+@section('title', $identity['meta_title'] ?? (($identity['brand_name'] ?? config('storefront.brand_name')).' | Find the things you love'))
+@section('meta_description', $identity['meta_description'] ?? 'Discover products from approved marketplace sellers.')
 
 @section('content')
+    @foreach($banners as $banner)
+        <a class="container block [overflow-wrap:anywhere]" href="{{ $banner->destination }}">
+            <picture>
+                <source media="(max-width: 640px)" srcset="{{ Storage::disk('public')->url($banner->mobile) }}">
+                <img class="w-full" alt="" loading="{{ $loop->first?'eager':'lazy' }}" src="{{ Storage::disk('public')->url($banner->desktop) }}">
+            </picture>
+            <strong>{{ $banner->title }}</strong>
+            <p>{{ $banner->body }}</p>
+        </a>
+    @endforeach
     <section class="hero-section">
         <div class="container hero-grid">
             <div class="hero-copy">
@@ -51,7 +62,11 @@
             <div class="category-grid">
                 @foreach($categories as $index => $category)
                     <a class="category-tile category-tone-{{ $index % 6 }}" href="{{ route('storefront.catalog', ['category_id' => $category->id]) }}">
-                        <span class="category-art" aria-hidden="true">{{ ['✳','◈','✦','⬡','✧','◉'][$index % 6] }}</span>
+                        @if($category->image_path)
+                            <img loading="lazy" class="size-16 object-contain" alt="" src="{{ Storage::disk('public')->url($category->image_path) }}">
+                        @else
+                            <span class="category-art" aria-hidden="true">{{ ['✳','◈','✦','⬡','✧','◉'][$index % 6] }}</span>
+                        @endif
                         <span class="category-tile-name">{{ $category->name }}</span>
                         <span class="category-tile-meta">{{ $category->children_count }} subcategories</span>
                         <span class="category-tile-arrow" aria-hidden="true">↗</span>
@@ -153,7 +168,10 @@
                 </div>
                 <div class="brand-strip">
                     @foreach($brands as $brand)
-                        <a class="brand-pill" href="{{ route('storefront.catalog', ['brand_id' => $brand->id]) }}">{{ $brand->name }}</a>
+                        <a class="brand-pill" href="{{ route('storefront.brand',$brand->slug) }}">
+                            @if($brand->image_path)<img loading="lazy" class="size-8 object-contain" alt="" src="{{ Storage::disk('public')->url($brand->image_path) }}">@endif
+                            {{ $brand->name }}
+                        </a>
                     @endforeach
                 </div>
             </div>

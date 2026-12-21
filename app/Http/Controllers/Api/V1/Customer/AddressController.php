@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\Address;
 use App\Models\User;
+use App\Services\CustomerFields;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,10 @@ class AddressController extends Controller
                 $request->user()->addresses()->update(['is_default' => false]);
             }
 
-            return $request->user()->addresses()->create($validated);
+            $address = $request->user()->addresses()->create($validated);
+            CustomerFields::save($request, 'address', $request->user()->id, $address->id);
+
+            return $address;
         });
 
         return ApiResponse::success($address, 201);
@@ -61,6 +65,7 @@ class AddressController extends Controller
             }
 
             $record->update($validated);
+            CustomerFields::save($request, 'address', $request->user()->id, $record->id);
         });
 
         return ApiResponse::success($record->fresh());

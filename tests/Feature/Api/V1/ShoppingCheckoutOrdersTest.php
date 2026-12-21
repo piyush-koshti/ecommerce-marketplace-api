@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Api\V1;
 
+use App\Http\Controllers\Api\V1\Shopping\ReviewController;
 use App\Models\Address;
+use App\Models\Brand;
 use App\Models\Cart;
 use App\Models\Category;
 use App\Models\Order;
@@ -13,12 +15,15 @@ use App\Models\SellerOffer;
 use App\Models\SellerOrder;
 use App\Models\User;
 use App\Notifications\EmailOtpNotification;
+use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
+use App\Services\CreditNoteReview;
 use Database\Seeders\DemoCheckoutSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -116,6 +121,19 @@ class ShoppingCheckoutOrdersTest extends TestCase
     {
         $this->withoutVite();
         [,,$product,$offer] = $this->purchasableOffer();
+        $brand = Brand::create(['name' => 'Fixture maker', 'slug' => 'fixture-maker', 'is_active' => true]);
+        $brand->forceFill(['meta_title' => 'Maker directory'])->save();
+        $product->update(['brand_id' => $brand->id]);
+        $operator = User::factory()->create();
+        $operator->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
+        $this->actingAs($operator, 'web')->post('/admin/products/'.$product->id.'/metadata', ['meta_title' => 'Custom product title', 'meta_description' => 'Sample description'])->assertSessionHas('status');
+        $this->get('/products/'.$product->slug)->assertOk()->assertSee('Custom product title')->assertSee('Sample description');
+        $this->get('/brands/fixture-maker')->assertOk()->assertSee('Maker directory')->assertSee($product->name);
+        $this->assertStringContainsString('/brands/fixture-maker', $this->get('/sitemap.xml')->streamedContent());
+        $brand->update(['is_active' => false]);
+        $this->get('/brands/fixture-maker')->assertNotFound();
+        $this->get('/products/'.$product->slug)->assertNotFound();
+        $brand->update(['is_active' => true]);
         $this->get('/products/'.$product->slug)->assertOk()->assertSee('application/ld+json')->assertDontSee('aggregateRating');
         $this->get('/categories/'.$product->category->slug)->assertOk()->assertSee($product->name);
         $this->get('/products?q=test')->assertOk()->assertSee('noindex,follow');
@@ -460,6 +478,20 @@ class ShoppingCheckoutOrdersTest extends TestCase
             $this->assertDatabaseHas('seller_orders', ['seller_account_id' => $offer->seller_account_id, 'status' => 'confirmed']);
             $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $offer->id, 'quantity_on_hand' => 19, 'quantity_reserved' => 0]);
         }
+        $reviewer = User::factory()->create();
+        $reviewer->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        $this->app['auth']->shouldUse('web');
+        $this->post('/admin/login', ['email' => $reviewer->email, 'password' => 'password'])->assertRedirect('/admin');
+        $this->withoutVite()->get('/admin/finance/payments')->assertOk()->assertSee('Matched');
+        $this->get('/admin/finance/payments?provider_payment_id=pay_retry')->assertOk()->assertViewHas('records', fn ($records) => $records->total() === 1);
+        $this->get('/admin/finance/payments?provider=missing')->assertOk()->assertViewHas('records', fn ($records) => $records->isEmpty());
+        $transactions = '/admin/finance/transactions?provider_transaction_id=pay_retry&transaction_type=payment';
+        $this->get($transactions)->assertOk()->assertViewHas('records', fn ($records) => $records->total() === 1);
+        $this->assertStringContainsString('pay_retry', $this->get($transactions.'&format=csv')->assertOk()->streamedContent());
+        $this->assertStringNotContainsString('pay_retry', $this->get('/admin/finance/transactions?transaction_type=refund&format=csv')->assertOk()->streamedContent());
+        $this->get('/admin/finance/discrepancies')->assertOk()->assertDontSee('pay_retry');
+        DB::table('payment_intents')->where('provider_payment_id', 'pay_retry')->update(['provider_payment_id' => 'pay_mismatched_fixture']);
+        $this->get('/admin/finance/discrepancies')->assertOk()->assertSee('Capture mismatch')->assertSee('pay_mismatched_fixture');
     }
 
     public function test_captured_receipt_is_private_to_the_authenticated_buyer(): void
@@ -518,6 +550,39 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertDatabaseHas('payment_transactions', ['transaction_type' => 'refund', 'amount' => 125.50, 'status' => 'processed']);
     }
 
+    public function test_visit_conversion_counts_sessions_once_across_multiple_placed_orders(): void
+    {
+        [, , , $offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.measure_visits' => true, 'marketplace.synthetic_visits' => true, 'marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false]);
+        $this->withHeader('User-Agent', 'Mozilla/5.0');
+        $this->get('/cart', ['DNT' => '1'])->assertOk()->assertCookieMissing('market_visit');
+        $this->get('/cart', ['User-Agent' => 'Googlebot'])->assertOk()->assertCookieMissing('market_visit');
+        $this->assertDatabaseCount('storefront_visits', 0);
+        $this->travel(-7)->days();
+        $this->get('/cart')->assertOk()->assertCookie('market_visit', null, false);
+        $this->travelBack();
+        $this->get('/cart')->assertOk();
+        $this->travel(6)->minutes();
+        $cookie = $this->get('/cart')->assertOk()->getCookie('market_visit', false);
+        $this->withUnencryptedCookie('market_visit', $cookie->getValue())->withCredentials();
+        $this->get('/cart')->assertOk();
+        $this->assertDatabaseCount('storefront_visits', 3);
+        $buyer = $this->authHeaders(User::factory()->create());
+        for ($i = 0; $i < 2; $i++) {
+            $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $buyer)->assertCreated();
+            $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
+            $this->postJson('/api/v1/checkout/'.$quote->json('data.public_id').'/place', ['payment_method' => 'cod'], $buyer)->assertCreated();
+        }
+        $this->assertDatabaseCount('visit_quotes', 2);
+        $reviewer = User::factory()->create();
+        $reviewer->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        $this->previousAuthorization = null;
+        auth()->forgetGuards();
+        $this->withoutVite()->actingAs($reviewer, 'web')->get('/admin')->assertOk()->assertSee('Visits 2 · Converted 1 · Conversion 50.00%')->assertSee('Visits 1 · Converted 0')->assertSee('last five minutes) · 1');
+        $this->get('/cart')->assertCookieMissing('market_visit');
+    }
+
     public function test_seller_dashboard_queries_are_bounded_and_private_as_orders_grow(): void
     {
         [$owner,$seller,,$offer] = $this->purchasableOffer();
@@ -556,6 +621,24 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $item = $order->sellerOrders->first()->items->first();
         $pricing = app(HistoricalPricing::class);
         $verified = $pricing->groups($order)->all();
+        $finance = User::factory()->create();
+        $finance->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        $url = '/admin/finance/gst-review';
+        $this->app['auth']->shouldUse('web');
+        $this->get($url)->assertRedirect(route('admin.login'));
+        $this->post('/admin/login', ['email' => $finance->email, 'password' => 'password'])->assertRedirect('/admin');
+        $this->withoutVite()->get($url)->assertOk()->assertSee($order->order_number)
+            ->assertViewHas('records', function ($records) use ($order): bool {
+                $row = $records->first();
+
+                return $row->cgst === $order->pricing_snapshot['gst']['cgst']
+                    && $row->igst === $order->pricing_snapshot['gst']['igst']
+                    && ! property_exists($row, 'pricing_snapshot');
+            });
+        $csv = $this->get($url.'?format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString($order->order_number, $csv);
+        $this->assertStringNotContainsString('pricing_snapshot', $csv);
+        $this->assertStringNotContainsString($order->order_number, $this->get($url.'?format=csv&status=unmatched')->assertOk()->streamedContent());
         $snapshot = $item->tax_snapshot;
         $this->assertIsArray($snapshot);
         $item->tax_snapshot = null;
@@ -566,9 +649,64 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $pricing->groups($order);
     }
 
+    public function test_featured_placement_respects_schedule_and_offer_eligibility(): void
+    {
+        [,,$featured,$offer] = $this->purchasableOffer();
+        [,,$latest] = $this->purchasableOffer();
+        $latest->update(['approved_at' => now()]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
+        $this->withoutVite()->actingAs($admin);
+        $path = '/admin/products/'.$featured->id.'/feature';
+        $this->post($path, ['featured_position' => 1, 'featured_until' => now()->addDay()->format('Y-m-d\TH:i')])->assertSessionHas('status');
+        $this->get('/')->assertOk()->assertViewHas('featuredProducts', fn ($products) => $products->first()->is($featured));
+        $this->travel(2)->days();
+        $this->get('/')->assertViewHas('featuredProducts', fn ($products) => $products->first()->is($latest));
+        $this->travelBack();
+        $offer->update(['status' => 'inactive']);
+        $this->get('/')->assertViewHas('featuredProducts', fn ($products) => ! $products->contains($featured));
+    }
+
+    public function test_commission_priority_and_disabled_fallback_preserve_the_prior_snapshot(): void
+    {
+        Http::preventStrayRequests();
+        [, $seller, $product, $offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false]);
+        $admin = $this->adminHeaders();
+        $url = '/api/v1/admin/commissions';
+        $fallback = $this->postJson($url, ['seller_account_id' => $seller->id, 'rate_bps' => 1000, 'hold_days' => 1], $admin)->assertCreated()->json('data.id');
+        $preferred = $this->postJson($url, ['category_id' => $product->category_id, 'priority' => 5, 'rate_bps' => 200, 'hold_days' => 2], $admin)->assertCreated()->json('data.id');
+        $reviewer = User::factory()->create();
+        $reviewer->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        foreach ([$preferred, $fallback] as $expected) {
+            $buyer = $this->authHeaders(User::factory()->create());
+            $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $buyer)->assertCreated();
+            $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
+            $group = $this->postJson('/api/v1/checkout/'.$quote->json('data.public_id').'/place', ['payment_method' => 'cod'], $buyer)->assertCreated()->json('data.seller_orders.0');
+            $entry = DB::table('seller_ledger')->where('seller_order_id', $group['id'])->sole();
+            $this->assertSame($expected, json_decode($entry->lines, true)[$group['items'][0]['id']]['rule']);
+            if ($expected === $preferred) {
+                $original = $entry;
+                $this->app['auth']->shouldUse('web');
+                $this->post('/admin/login', ['email' => $reviewer->email, 'password' => 'password'])->assertRedirect('/admin');
+                $this->post('/admin/finance/commissions/'.$preferred, ['active' => 0, 'reason' => 'End fixture', 'current_password' => 'password'])->assertSessionHas('status');
+                $this->post('/admin/logout')->assertRedirect();
+            }
+        }
+        $this->assertEquals($original, DB::table('seller_ledger')->find($original->id));
+        Http::assertNothingSent();
+    }
+
     public function test_split_packing_rejects_excess_units_and_early_dispatch(): void
     {
-        [$owner,$seller,,$offer] = $this->purchasableOffer();
+        [$owner,$seller,$product,$offer] = $this->purchasableOffer();
+        $admin = $this->adminHeaders();
+        $this->postJson('/api/v1/admin/commissions', ['seller_account_id' => $seller->id, 'rate_bps' => 1000, 'hold_days' => 1], $admin)->assertCreated();
+        $categoryTerms = ['category_id' => $product->category_id, 'rate_bps' => 350, 'hold_days' => 2];
+        foreach ([['priority' => 0], ['priority' => 10, 'effective_from' => now()->addDay()->format('Y-m-d\TH:i')], ['priority' => 20, 'effective_until' => now()->subDay()->format('Y-m-d\TH:i')]] as $terms) {
+            $this->postJson('/api/v1/admin/commissions', $terms + $categoryTerms, $admin)->assertCreated();
+        }
         $this->configureRazorpayCheckout($offer);
         config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false]);
         $buyer = $this->authHeaders(User::factory()->create());
@@ -611,6 +749,311 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->patchJson($dispatch, [], $headers)->assertForbidden();
         $this->patchJson($path.'/status', ['status' => 'delivered'], $headers)->assertForbidden();
         $this->getJson('/api/v1/seller/accounts/'.$seller->id.'/portal', $staff)->assertOk()->assertJsonPath('data.orders.data.0.items.0.unpacked', 0)->assertJsonPath('data.orders.data.0.destination.recipient_name', 'Checkout Customer')->assertJsonPath('data.orders.data.0.timeline.3.to_status', 'parcel_shipped')->assertJsonPath('data.orders.data.0.timeline.4.to_status', 'shipped');
+        $this->patchJson($path.'/status', ['status' => 'delivered'], $staff)->assertOk();
+        $finance = $base.'/finance';
+        $this->getJson($finance, $staff)->assertOk()->assertJsonPath('data.balance.exceptions', 1);
+        $this->postJson('/api/v1/admin/seller-orders/'.$group['id'].'/collection', ['amount' => '376.50', 'reference' => 'COD-SPLIT-123'], $admin)->assertCreated();
+        $this->travel(2)->days();
+        DB::table('shipments')->where('tracking_number', 'BBB')->update(['delivered_at' => now()]);
+        $this->getJson($finance, $staff)->assertOk()->assertJsonPath('data.balance.pending_orders', 1)->assertJsonPath('data.balance.pending', 33885)->assertJsonPath('data.balance.available', 0);
+        $this->travel(2)->days();
+        $this->getJson($finance, $staff)->assertOk()->assertJsonPath('data.balance.pending_orders', 0)->assertJsonPath('data.balance.available', 33885);
+        $reviewer = User::factory()->create();
+        $reviewer->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        $this->app['auth']->shouldUse('web');
+        $this->post('/admin/login', ['email' => $reviewer->email, 'password' => 'password'])->assertRedirect('/admin');
+        $url = '/admin/settlements/'.$seller->id;
+        $selection = ['orders' => [$group['id']]];
+        $this->withoutVite()->get($url)->assertOk()->assertSee('338.85');
+        $this->post($url, $selection)->assertRedirect($url);
+        $this->post($url, $selection)->assertConflict();
+        $decision = ['current_password' => 'password', 'reason' => 'Fixture reconciliation'];
+        $this->post($url.'/1', ['status' => 'rejected'] + $decision)->assertSessionHas('status');
+        $this->post($url, $selection)->assertRedirect($url);
+        $this->post($url.'/2', ['status' => 'approved'] + $decision)->assertForbidden();
+        $approver = User::factory()->create();
+        $approver->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        $this->actingAs($approver, 'web')->post($url.'/2', ['status' => 'approved'] + $decision)->assertSessionHas('status');
+        $this->post($url.'/2', ['status' => 'approved'] + $decision)->assertConflict();
+        $this->post($url, $selection)->assertConflict();
+        $this->get($url)->assertSee('Fixture reconciliation')->assertSee('approved')->assertSee('Ledger total and claims match this statement.');
+        $this->get($url.'/1/statement?format=csv')->assertConflict();
+        $statement = $url.'/2/statement?format=';
+        $this->get($statement.'pdf')->assertSessionHasErrors('format');
+        $rows = $this->get($statement.'csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString(',37650,3765,33885,', $rows);
+        $this->assertStringStartsWith('PK', $this->get($statement.'xlsx')->assertOk()->streamedContent());
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.settlements.export', 'actor_id' => $approver->id]);
+        $otherSeller = SellerAccount::create(['legal_business_name' => 'Unrelated', 'slug' => 'unrelated-statement', 'status' => 'approved']);
+        $this->get('/admin/settlements/'.$otherSeller->id.'/2/statement?format=csv')->assertNotFound();
+        $this->assertDatabaseHas('settlement_entries', ['seller_settlement_id' => 1, 'claimed_ledger_id' => null]);
+        DB::table('seller_settlements')->insert(['seller_account_id' => $seller->id, 'status' => 'pending', 'created_by' => $reviewer->id, 'net_minor' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $this->get($url)->assertOk()->assertSee('Review required. Ledger entries');
+        $this->post($url.'/3', ['status' => 'approved'] + $decision)->assertConflict();
+        $this->assertDatabaseHas('seller_settlements', ['status' => 'approved', 'net_minor' => 33885]);
+        $this->get('/admin/finance/ledger?seller_order_id='.$group['id'])->assertOk()->assertSee('1000 basis points')->assertSee('Basis (minor) 37650');
+        $this->get('/admin/finance/settlements?status=approved&seller_account_id='.$seller->id)->assertOk()->assertViewHas('records', fn ($records) => $records->total() === 1);
+        $this->assertDatabaseCount('seller_payouts', 0);
+        $this->get('/admin/finance/ledger?format=csv&seller_account_id='.$seller->id)->assertOk()->assertStreamedContent("id,seller_account_id,seller_order_id,event_key,amount_minor,commission_minor,hold_days,created_at,net_minor\n".'1,'.$seller->id.','.$group['id'].',order-'.$group['id'].',37650,3765,1,"'.DB::table('seller_ledger')->value('created_at').'",33885'."\n");
+        $this->travel(2)->minutes();
+        $adjust = ['seller_account_id' => $seller->id, 'seller_order_id' => $group['id'], 'amount_minor' => 100, 'direction' => 'credit', 'reference' => (string) Str::uuid()] + $decision;
+        $ledger = '/admin/finance/ledger';
+        $this->post($ledger, $adjust)->assertSessionHas('status');
+        $this->post($ledger, $adjust)->assertConflict();
+        $this->get('/admin/balances/'.$seller->id)->assertOk()->assertSee('Available after reservations · INR 339.85');
+        $debit = ['direction' => 'debit', 'reference' => (string) Str::uuid()] + $adjust;
+        $this->post($ledger, ['amount_minor' => 40000] + $debit)->assertConflict();
+        $this->post($ledger, $debit)->assertSessionHas('status');
+        $this->assertDatabaseCount('seller_ledger', 3);
+        $this->get($ledger.'?from=2026-10-02&until=2026-10-01&format=csv')->assertSessionHasErrors('until');
+        $periods = $this->get('/admin')->assertOk()->viewData('finance')['comparison'];
+        $this->assertSame([1, 0], array_column($periods, 'orders'));
+        $this->assertSame(3765, (int) $periods[0]['revenue']->sole()->fees);
+        $this->assertTrue($periods[1]['revenue']->isEmpty());
+        $later = $this->get('/admin?until='.today()->addWeek()->toDateString())->assertOk()->viewData('finance')['comparison'];
+        $this->assertSame([0, 1], array_column($later, 'orders'));
+        $this->assertSame(3765, (int) $later[1]['revenue']->sole()->fees);
+        $filter = '?event_key=order-'.$group['id'];
+        $this->get($ledger.$filter)->assertOk()->assertViewHas('records', fn ($records) => $records->total() === 1);
+        $csv = $this->get($ledger.$filter.'&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString(',order-'.$group['id'].',', $csv);
+        $this->assertCount(2, explode("\n", trim($csv)));
+        $this->assertDatabaseHas('cod_collections', ['amount_minor' => 37650]);
+        $this->get('/admin/balances/'.$seller->id)->assertOk()->assertSee('Available after reservations · INR 338.85');
+    }
+
+    public function test_cart_inactivity_report_excludes_recent_converted_and_unsubscribed_carts(): void
+    {
+        [,,,$offer] = $this->purchasableOffer();
+        $buyer = User::factory()->create();
+        $buyer->roles()->sync([Role::where('name', 'customer')->firstOrFail()->id]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
+        $this->actingAs($admin, 'web')->withoutVite();
+        $cart = Cart::create(['user_id' => $buyer->id, 'status' => 'active']);
+        $item = $cart->items()->create(['seller_offer_id' => $offer->id, 'quantity' => 2]);
+        DB::table('notification_preferences')->insert(['user_id' => $buyer->id, 'marketing' => true, 'email' => true, 'updated_at' => now()]);
+        $url = '/admin/marketing?inactive_before=';
+        $this->get($url.today()->toDateString())->assertOk()->assertSee('Matching carts 0');
+        $this->travel(2)->days();
+        $url .= today()->toDateString();
+        $this->get($url)->assertOk()->assertSee('Matching carts 1')->assertSee('Units 2');
+        DB::table('notification_preferences')->where('user_id', $buyer->id)->update(['marketing' => false]);
+        $this->get($url)->assertSee('Matching carts 0');
+        DB::table('notification_preferences')->where('user_id', $buyer->id)->update(['marketing' => true]);
+        $item->update(['quantity' => 1]);
+        $this->get($url)->assertSee('Matching carts 0');
+        $cart->update(['status' => 'converted']);
+        $this->travel(2)->days();
+        $this->get('/admin/marketing?inactive_before='.today()->toDateString())->assertSee('Matching carts 0');
+    }
+
+    public function test_product_filters_match_one_variant_and_one_seller_offer(): void
+    {
+        [, $seller, $product, $offer] = $this->purchasableOffer();
+        [, $second] = $this->purchasableOffer();
+        $offer->variant->update(['barcode' => '00123']);
+        $product->variants()->create(['name' => 'Large', 'barcode' => '00456']);
+        $offer->variant->offers()->create(['seller_account_id' => $second->id, 'seller_sku' => 'another', 'condition' => 'new', 'price' => 100, 'status' => 'active']);
+        $operator = User::factory()->create();
+        $operator->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
+        $url = '/admin/products?seller='.$seller->id.'&sku='.urlencode($offer->seller_sku);
+        $this->actingAs($operator, 'web')->withoutVite()->get($url.'&barcode=00123')->assertOk()->assertSee('Cart Product');
+        $this->get($url.'&barcode=00456')->assertOk()->assertDontSee('Cart Product');
+        $super = User::factory()->create();
+        $super->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
+        $import = '/admin/products/import-metadata';
+        $upload = fn (string $rows): array => ['sheet' => UploadedFile::fake()->createWithContent('catalogue.csv', "id,meta_title,meta_description\n".$rows)];
+        $line = "{$product->id},Updated,New text\n";
+        $this->post($import, $upload($line.$line))->assertSessionHasErrors('sheet');
+        $this->post($import, $upload($line."999999,Unknown,Other\n"))->assertNotFound();
+        $this->assertNotSame('Updated', $product->fresh()->meta_title);
+        $this->post($import, $upload($line))->assertSessionHas('status');
+        $this->assertSame('Updated', $product->fresh()->meta_title);
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.product.import', 'actor_id' => $operator->id]);
+        $this->actingAs($super, 'web');
+        $this->assertStringContainsString('Cart Product', $this->get($url.'&barcode=00123&format=csv')->assertOk()->streamedContent());
+        $this->assertStringNotContainsString('Cart Product', $this->get($url.'&barcode=00456&format=csv')->assertOk()->streamedContent());
+        $this->assertStringStartsWith('PK', $this->get($url.'&format=xlsx')->assertOk()->streamedContent());
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.products.export', 'actor_id' => $super->id]);
+        $this->actingAs($operator, 'web');
+        $this->get('/admin/products?seller='.$seller->id.'&sku=another')->assertOk()->assertDontSee('Cart Product');
+    }
+
+    public function test_dashboard_separates_approval_queues_and_counts_reserved_stock(): void
+    {
+        [$owner, $approved, $product, $offer] = $this->purchasableOffer();
+        [, $pending] = $this->purchasableOffer();
+        $pending->update(['status' => 'pending_review']);
+        $product->update(['status' => 'pending_review']);
+        $offer->inventory()->update(['quantity_on_hand' => 10, 'quantity_reserved' => 8, 'low_stock_threshold' => 2]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
+        $customer = User::factory()->create();
+        $customer->roles()->attach(Role::where('name', 'customer')->firstOrFail());
+        $metrics = $this->actingAs($admin, 'web')->get('/admin')->assertOk()->viewData('metrics');
+        $this->assertSame(1, $metrics['Customers']);
+        $this->assertSame(2, $metrics['Sellers']);
+        $this->assertSame(1, $metrics['Sellers / approved']);
+        $this->assertSame(1, $metrics['Sellers / pending review']);
+        $this->assertSame(1, $metrics['Products / pending review']);
+        $this->assertSame(1, $metrics['Low-stock offers']);
+        $this->assertSame(0, $metrics['Orders']);
+        $this->assertSame(0, $metrics['Open returns']);
+        $this->assertSame(0, $metrics['Requested payouts']);
+        $profile = DB::table('seller_profiles')->insertGetId(['seller_account_id' => $approved->id, 'submitted_by' => $owner->id, 'details' => encrypt([]), 'status' => 'approved', 'created_at' => now()]);
+        foreach (['requested', 'approved', 'rejected'] as $state) {
+            DB::table('seller_payouts')->insert(['seller_account_id' => $approved->id, 'seller_profile_id' => $profile, 'requested_by' => $owner->id, 'request_key' => fake()->uuid(), 'amount_minor' => 100, 'status' => $state]);
+        }
+        $this->assertSame(1, $this->get('/admin')->assertOk()->viewData('metrics')['Requested payouts']);
+    }
+
+    public function test_inactive_cart_report_respects_activity_and_consent(): void
+    {
+        [, , , $offer] = $this->purchasableOffer();
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
+        $customer = User::factory()->create();
+        $customer->roles()->attach(Role::where('name', 'customer')->firstOrFail());
+        DB::table('notification_preferences')->insert(['user_id' => $customer->id, 'email' => true, 'marketing' => true, 'updated_at' => now()]);
+        $cart = DB::table('carts')->insertGetId(['user_id' => $customer->id, 'status' => 'active', 'updated_at' => today()->subDay()]);
+        $url = '/admin/marketing?inactive_before='.today()->toDateString();
+        $this->actingAs($admin, 'web')->get($url)->assertOk()->assertSee('Matching carts 0');
+        DB::table('cart_items')->insert(['cart_id' => $cart, 'seller_offer_id' => $offer->id, 'quantity' => 2, 'updated_at' => today()]);
+        $this->get($url)->assertSee('Matching carts 0');
+        DB::table('cart_items')->where('cart_id', $cart)->update(['updated_at' => today()->subDay()]);
+        $this->get($url)->assertSee('Matching carts 1')->assertSee('Units 2');
+        $session = DB::table('checkout_sessions')->insertGetId([
+            'public_id' => fake()->uuid(), 'user_id' => $customer->id, 'cart_id' => $cart,
+            'subtotal' => 10, 'grand_total' => 10, 'pricing_snapshot' => '{}',
+            'updated_at' => today()->subDay(), 'expires_at' => now()->addHour(),
+        ]);
+        $this->get($url)->assertSee('Matching carts 0');
+        DB::table('checkout_sessions')->where('id', $session)->update(['expires_at' => now()->subHour(), 'updated_at' => today()]);
+        $this->get($url)->assertSee('Matching carts 0');
+        DB::table('checkout_sessions')->where('id', $session)->update(['updated_at' => today()->subDay()]);
+        $this->get($url)->assertSee('Matching carts 1');
+        DB::table('notification_preferences')->where('user_id', $customer->id)->update(['marketing' => false]);
+        $this->get($url)->assertSee('Matching carts 0');
+    }
+
+    public function test_inventory_monitor_filters_reservations_and_exports_only_selected_offers(): void
+    {
+        [, $seller, $product,$offer] = $this->purchasableOffer();
+        [,,,$other] = $this->purchasableOffer();
+        $offer->update(['seller_sku' => '=unsafe']);
+        $offer->inventory()->update(['quantity_reserved' => 19, 'low_stock_threshold' => 2]);
+        $other->inventory()->update(['quantity_on_hand' => 0]);
+        $user = User::factory()->create();
+        $user->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        $this->actingAs($user, 'web')->get('/admin/inventory?format=csv')->assertForbidden();
+        $warehouse = User::factory()->create();
+        $warehouse->roles()->attach(Role::where('name', 'warehouse_fulfilment')->firstOrFail());
+        DB::table('marketplace_preferences')->insert([
+            'actor_id' => $user->id,
+            'settings' => json_encode(['display_labels' => [
+                'in_stock' => ['active' => true, 'position' => 99, 'label' => 'Ready <now>', 'description' => '<b>Available</b>'],
+                'out_of_stock' => ['active' => false, 'label' => 'Obsolete'],
+            ]], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+        ]);
+        $this->actingAs($warehouse, 'web')->withoutVite()->get('/admin/inventory?state=low')->assertOk()->assertSee('Available 1')->assertSee('Ready <now>')->assertSee('<b>Available</b>')->assertDontSee('<b>Available</b>', false)->assertSee('Review required')->assertDontSee($other->seller_sku);
+        $this->get('/admin/inventory?state=empty')->assertOk()->assertSee('Out of stock')->assertDontSee('Obsolete')->assertSee($other->seller_sku)->assertDontSee('=unsafe');
+        $this->get('/admin/inventory?state=available')->assertOk()->assertSeeInOrder(['Out of stock', 'Ready <now>'])
+            ->assertSee('=unsafe')->assertDontSee($other->seller_sku);
+        $available = $this->get('/admin/inventory?state=available&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString("'=unsafe", $available);
+        $this->assertStringNotContainsString($other->seller_sku, $available);
+        $this->get('/admin/inventory?state=invalid')->assertSessionHasErrors('state');
+        $url = '/admin/inventory?'.http_build_query(['state' => 'review', 'seller_account_id' => $seller->id, 'product_id' => $product->id, 'product_variant_id' => $offer->product_variant_id, 'seller_offer_id' => $offer->id]);
+        $this->get($url)->assertOk()->assertSee('No stock movements recorded');
+        $csv = $this->get($url.'&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString("'=unsafe", $csv);
+        $this->assertStringNotContainsString($other->seller_sku, $csv);
+        $xlsx = $this->get($url.'&format=xlsx')->assertOk()->streamedContent();
+        $file = tempnam(sys_get_temp_dir(), 'qa-');
+        try {
+            file_put_contents($file, $xlsx);
+            $zip = new \ZipArchive;
+            $this->assertTrue($zip->open($file));
+            $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+            $zip->close();
+            $this->assertStringContainsString('<t>=unsafe</t>', $sheet);
+            $this->assertStringNotContainsString('<f>', $sheet);
+            $this->assertStringNotContainsString($other->seller_sku, $sheet);
+            $this->assertCount(2, simplexml_load_string($sheet)->sheetData->row);
+        } finally {
+            unlink($file);
+        }
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.inventory.export', 'actor_id' => $warehouse->id]);
+        $endpoint = '/admin/inventory/'.$offer->id;
+        $correction = ['current_password' => 'password', 'reference_id' => (string) Str::uuid(), 'reason' => 'Verified count', 'quantity_change' => 2, 'version' => $offer->inventory()->value('lock_version')];
+        $this->post($endpoint, $correction)->assertConflict();
+        $offer->inventory()->update(['quantity_reserved' => 0]);
+        $this->post($endpoint, ['quantity_change' => -21] + $correction)->assertUnprocessable();
+        $this->post($endpoint, $correction)->assertSessionHas('status');
+        $this->post($endpoint, $correction)->assertConflict();
+        $this->post($endpoint, ['version' => $correction['version'] + 1] + $correction)->assertConflict();
+        $this->assertSame(22, $offer->inventory()->value('quantity_on_hand'));
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.inventory.adjust', 'actor_id' => $warehouse->id]);
+        $this->get('/admin/inventory?seller_offer_id='.$offer->id)->assertOk()->assertSee('stock_in')->assertDontSee('Review required');
+    }
+
+    public function test_operations_session_reviews_a_delivered_return_without_duplicate_restock(): void
+    {
+        Http::preventStrayRequests();
+        [$owner,$seller,$product,$offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false, 'marketplace.returns.categories.'.$product->category_id => 7, 'marketplace.cod.refunds' => 'manual']);
+        $buyer = $this->authHeaders(User::factory()->create());
+        $staff = $this->authHeaders($owner);
+        $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $buyer)->assertCreated();
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
+        $receipt = $this->postJson('/api/v1/checkout/'.$quote->json('data.public_id').'/place', ['payment_method' => 'cod'], $buyer)->assertCreated();
+        $group = $receipt->json('data.seller_orders.0');
+        $path = '/api/v1/seller/accounts/'.$seller->id.'/orders/'.$group['id'];
+        foreach (['accepted', 'processing', 'packed'] as $status) {
+            $this->patchJson($path.'/status', compact('status'), $staff)->assertOk();
+        }
+        $this->postJson($path.'/shipments', ['carrier_name' => 'Fixture', 'tracking_number' => 'ABC'], $staff)->assertCreated();
+        foreach (['shipped', 'delivered'] as $status) {
+            $this->patchJson($path.'/status', compact('status'), $staff)->assertOk();
+        }
+        $returnPath = '/api/v1/order-items/'.$group['items'][0]['id'].'/returns';
+        DB::table('marketplace_preferences')->insert(['actor_id' => $owner->id, 'settings' => json_encode(['return_reasons' => ['faulty' => 'required', 'other' => 'disabled']]), 'created_at' => now()]);
+        $this->postJson($returnPath, ['quantity' => 1, 'reason_code' => 'other', 'reason' => 'Damaged'], $buyer)->assertUnprocessable()->assertJsonValidationErrors('reason_code', 'error.fields');
+        $this->postJson($returnPath, ['quantity' => 1, 'reason_code' => 'faulty'], $buyer)->assertUnprocessable()->assertJsonValidationErrors('reason', 'error.fields');
+        $case = $this->postJson($returnPath, ['quantity' => 1, 'reason_code' => 'faulty', 'reason' => 'Damaged'], $buyer)->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('adjustment_events', ['order_adjustment_id' => $case, 'reason' => '[faulty] Faulty - Damaged']);
+        $this->postJson('/api/v1/admin/seller-orders/'.$group['id'].'/collection', ['reference' => 'QA-COLLECTION', 'amount' => '125.50'], $this->adminHeaders())->assertCreated();
+        $url = '/admin/cases/'.$case;
+        $this->app['auth']->shouldUse('web');
+        foreach (['finance_admin', 'operations_admin'] as $role) {
+            $actor = User::factory()->create();
+            $actor->roles()->attach(Role::where('name', $role)->firstOrFail());
+            $this->post('/admin/login', ['email' => $actor->email, 'password' => 'password'])->assertRedirect('/admin');
+            if ($role === 'finance_admin') {
+                $this->post($url, ['status' => 'accepted'])->assertForbidden();
+                $this->get($url.'/evidence')->assertForbidden();
+                $this->post('/admin/logout')->assertRedirect();
+            }
+        }
+        $this->withoutVite()->get('/admin/orders')->assertOk()->assertSee('Record case decision');
+        $this->assertSame(1, $this->get('/admin')->assertOk()->viewData('metrics')['Open returns']);
+        $data = ['current_password' => 'password', 'reason' => 'Inspected fixture'];
+        $this->post($url, ['status' => 'approved'] + $data)->assertConflict();
+        foreach (['accepted', 'received', 'refund_pending', 'approved'] as $status) {
+            $this->post($url, ['status' => $status, 'restock' => $status === 'refund_pending'] + $data)->assertSessionHas('status');
+        }
+        $offer->inventory->movements()->create(['movement_type' => 'stock_in', 'actor_id' => $owner->id, 'reference_type' => 'order_adjustment', 'reference_id' => (string) $case, 'quantity_before' => 18, 'quantity_after' => 20, 'quantity_change' => 2, 'reason' => 'Unrelated receipt']);
+        $this->get('/admin/orders')->assertOk()->assertSee('Completed manual COD refund reference')->assertSee('Units restored for case #'.$case.' · 1');
+        $refund = ['status' => 'refunded', 'reference' => 'QA-RETURN'] + $data;
+        $this->post($url, $refund)->assertSessionHas('status');
+        $this->post($url, $refund)->assertConflict();
+        $this->assertSame(0, $this->get('/admin')->assertOk()->viewData('metrics')['Open returns']);
+        $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $offer->id, 'quantity_on_hand' => 20]);
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.case.decide', 'transition' => 'refunded']);
+        Http::assertNothingSent();
     }
 
     public function test_delivered_quantity_constrains_returns_and_seller_inspection(): void
@@ -707,7 +1150,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->travel(2)->days();
         $payoutId = $this->postJson($base.'/payouts', $payout, $staff)->assertCreated()->json('data.id');
         $this->postJson($base.'/payouts', $payout, $staff)->assertConflict();
-        $this->getJson($base.'/finance', $staff)->assertOk()->assertJsonPath('data.balance.available', 0);
+        $this->getJson($base.'/finance', $staff)->assertOk()->assertJsonPath('data.balance.available', 0)->assertJsonPath('data.balance.reserved', 11295);
         $this->patchJson('/api/v1/admin/payouts/'.$payoutId, ['status' => 'approved'] + $reason, $staff)->assertForbidden();
         $this->patchJson('/api/v1/admin/payouts/'.$payoutId, ['status' => 'approved'] + $reason, $financeAdmin)->assertOk();
         $instruction = "/api/v1/admin/payouts/$payoutId/instructions";
@@ -720,6 +1163,38 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->getJson('/api/v1/admin/audits', $admin)->assertOk()->assertJsonFragment(['transition' => 'refunded'])->assertDontSee('COD-RETURN-1')->assertDontSee('Defect');
         $this->travel(3)->days();
         $this->postJson($return, ['quantity' => 1] + $reason, $buyer)->assertConflict();
+        $reviewer = User::factory()->create();
+        $reviewer->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
+        $this->app['auth']->shouldUse('web');
+        $this->post('/admin/login', ['email' => $reviewer->email, 'password' => 'password'])->assertRedirect('/admin');
+        $this->withoutVite()->get('/admin?balance_seller='.$seller->id)->assertOk()->assertSee('Reserved for payouts · INR 112.95')->assertSee('Available after reservations · INR 0.00');
+        $this->get('/admin/finance/payouts?request_key=missing')->assertOk()->assertViewHas('records', fn ($records) => $records->isEmpty());
+        $this->get('/admin/finance/payouts')->assertOk()->assertSee('****5678')->assertDontSee('12345678');
+        $this->post('/admin/finance/payouts/'.$payoutId, ['status' => 'approved', 'reason' => 'Duplicate', 'current_password' => 'password'])->assertConflict();
+        $this->get('/admin/sellers')->assertOk()->assertSee('Orders with a return request 1')->assertSee('Delivered · 1')->assertDontSee('12345678');
+        $this->get('/admin/orders')->assertOk()->assertSee('refunded')->assertSee('Download credit note')->assertDontSee('COD-RETURN-1');
+        $this->get("/admin/cases/$id/evidence")->assertOk();
+        $this->post("/admin/cases/$id", ['current_password' => 'password', 'status' => 'approved', 'reason' => 'Replay'])->assertConflict();
+        $reviews = '/admin/ratings?product_id='.$product->id;
+        $this->get($reviews)->assertOk()->assertSee('Edited review');
+        $row = DB::table('product_reviews')->sole();
+        $url = '/admin/ratings/'.$row->id;
+        $decision = ['status' => 'approved', 'reason' => 'Checked purchase', 'revision' => ReviewController::revision($row)];
+        $this->post($url, ['revision' => str_repeat('0', 64)] + $decision)->assertConflict();
+        $this->post($url, $decision)->assertSessionHas('status');
+        $this->post($url, ['status' => 'hidden', 'revision' => ReviewController::revision(DB::table('product_reviews')->sole())] + $decision)->assertSessionHas('status');
+        $this->get($reviews)->assertOk()->assertSee('Checked purchase');
+        $this->get('/products/'.$product->slug)->assertDontSee('Edited review');
+        $url = '/admin/offers/'.$offer->id;
+        $suspend = ['status' => 'suspended', 'reason' => 'Incorrect listing'];
+        $this->post($url, $suspend)->assertSessionHas('status');
+        $this->post($url, $suspend)->assertConflict();
+        $this->assertDatabaseHas('catalogue_moderation_events', ['seller_offer_id' => $offer->id, 'previous' => 'active', 'status' => 'suspended']);
+        $this->post('/admin/logout')->assertRedirect();
+        foreach (['activate', 'deactivate'] as $action) {
+            $this->postJson("/api/v1/seller/accounts/$seller->id/offers/$offer->id/$action", [], $staff)->assertConflict();
+        }
+        $this->assertSame('suspended', $offer->fresh()->status);
         Http::assertNothingSent();
     }
 
@@ -920,6 +1395,18 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->patchJson($sellerPath, ['status' => 'declined', 'reason' => 'Please confirm'], $owner)
             ->assertOk()->assertJsonPath('data.status', 'confirmed');
         $this->postJson($cancel, $reason, $buyer)->assertCreated();
+        $operator = User::factory()->create();
+        $operator->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
+        $this->app['auth']->shouldUse('web');
+        $this->post('/admin/login', ['email' => $operator->email, 'password' => 'password'])->assertRedirect('/admin');
+        $this->withoutVite()->get('/admin/orders')->assertOk()->assertSee('Review cancellation');
+        $webReview = '/admin/cancellations/'.$line['seller_order_id'];
+        $decline = ['status' => 'declined', 'reason' => 'Verify request'];
+        $this->post($webReview, $decline)->assertSessionHasErrors('current_password');
+        $this->post($webReview, $decline + ['current_password' => 'password'])->assertSessionHas('status');
+        $this->post($webReview, $decline + ['current_password' => 'password'])->assertConflict();
+        $this->post('/admin/logout')->assertRedirect();
+        $this->postJson($cancel, $reason, $buyer)->assertCreated();
         $this->patchJson($review, ['status' => 'cancelled'] + $reason, $admin)
             ->assertOk()->assertJsonPath('data.status', 'cancelled')->assertJsonMissingPath('data.order');
         $this->patchJson($review, ['status' => 'cancelled'] + $reason, $admin)->assertConflict();
@@ -959,6 +1446,13 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $issuerOwner = $issuer->users()->wherePivot('membership_role', 'owner')->firstOrFail();
         $issuerHeaders = $this->authHeaders($issuerOwner);
         $credit = $selection + ['credit_id' => $adjustmentId];
+        $unrelated = $this->authHeaders(User::factory()->create());
+        foreach ([$selection, $credit] as $requestData) {
+            $this->postJson($documents, $requestData, $unrelated)->assertNotFound();
+            $this->postJson($documents, $requestData)->assertUnauthorized();
+        }
+        $this->postJson($documents, ['credit_id' => $adjustmentId], $buyer)->assertUnprocessable();
+        $this->postJson($documents, ['seller_order_id' => 0], $buyer)->assertUnprocessable();
         $portal = '/api/v1/seller/accounts/'.$issuer->id.'/portal';
         $this->getJson($portal, $issuerHeaders)->assertOk()->assertJsonPath('data.orders.data.0.documents.invoice', true)->assertJsonPath('data.orders.data.0.documents.credits.0', $adjustmentId);
         $this->postJson($documents, [], $issuerHeaders)->assertNotFound();
@@ -993,6 +1487,131 @@ class ShoppingCheckoutOrdersTest extends TestCase
             }
         }
         $this->assertSame(43219, (int) DB::table('order_adjustments')->where('status', 'adjusted')->sum('amount_minor'));
+        $finance = User::factory()->create();
+        $finance->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        $this->app['auth']->shouldUse('web');
+        $this->post('/admin/login', ['email' => $finance->email, 'password' => 'password'])->assertRedirect('/admin');
+        $this->withoutVite()->get('/admin')->assertOk()
+            ->assertSee('GMV 376.50')->assertSee('Order totals 432.19')->assertSee('<meter', false)
+            ->assertDontSee('Completed refunds')->assertDontSee('Recent orders');
+        $this->get('/admin?until=2000-01-01')->assertOk()->assertDontSee('432.19');
+        $this->get('/admin/balances/'.$issuer->id)->assertOk()->assertSee('Seller-specific commission history')->assertSee('Balance withheld for reconciliation');
+        $this->post('/admin/orders/'.$receipt->json('data.id').'/document', $selection)->assertForbidden();
+        $operator = User::factory()->create();
+        $operator->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
+        $this->actingAs($operator, 'web')->get('/admin/orders')->assertOk()->assertSee('Download seller invoice')->assertSee('Line discount 20.00')->assertSee('Line discount 10.00')->assertSee('CGST');
+        $this->get('/admin/balances/'.$issuer->id)->assertForbidden();
+        $this->post('/admin/orders/'.$receipt->json('data.id').'/document', $selection)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $download = '/admin/orders/'.$receipt->json('data.id').'/document';
+        $versions = DB::table('invoice_versions')->orderBy('id')->pluck('snapshot')->all();
+        $pdf = $this->post($download, $credit)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+        $this->assertTrue($pdf->headers->hasCacheControlDirective('no-store'));
+        $this->assertTrue($pdf->headers->hasCacheControlDirective('private'));
+        $this->post($download, ['seller_order_id' => $line['seller_order_id'], 'credit_id' => $adjustmentId])->assertNotFound();
+        $this->assertSame($versions, DB::table('invoice_versions')->orderBy('id')->pluck('snapshot')->all());
+        $audit = DB::table('marketplace_audits')->where('actor_id', $operator->id)->where('action', 'admin.document.access')->orderBy('id')->pluck('entities');
+        $this->assertCount(2, $audit);
+        $this->assertEquals(['order' => $receipt->json('data.id')] + $credit, json_decode($audit->last(), true));
+
+        $this->get('/admin/orders?format=csv')->assertForbidden();
+        $super = User::factory()->create();
+        $super->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
+        $url = '/admin/orders?seller='.$issuer->id.'&format=';
+        $csv = $this->actingAs($super, 'web')->get($url.'csv')->assertOk()->streamedContent();
+        $this->assertCount(2, explode("\n", trim($csv)));
+        $this->assertStringContainsString('432.19', $csv);
+        $this->assertStringNotContainsString('address', $csv);
+        $this->assertStringStartsWith('PK', $this->get($url.'xlsx')->assertOk()->streamedContent());
+        $this->assertCount(1, explode("\n", trim($this->get($url.'csv&until=2000-01-01')->assertOk()->streamedContent())));
+        $this->assertDatabaseHas('marketplace_audits', ['actor_id' => $super->id, 'action' => 'admin.orders.export']);
+        $id = $receipt->json('data.id');
+        $this->actingAs($operator, 'web')->get('/admin/finance/credit-notes')->assertForbidden();
+        $this->actingAs($finance, 'web');
+        $taxUrl = '/admin/finance/seller-gst?order_id='.$id;
+        $taxRows = $this->get($taxUrl)->assertOk()->viewData('records')->items();
+        $this->assertCount(2, $taxRows);
+        $this->assertNotEquals($taxRows[0]->seller_account_id, $taxRows[1]->seller_account_id);
+        $parts = Order::findOrFail($id)->pricing_snapshot['gst'];
+        foreach (['cgst', 'sgst', 'utgst', 'igst'] as $field) {
+            $this->assertSame(CheckoutPricing::minor($parts[$field]),
+                array_sum(array_map(fn (object $row): int => CheckoutPricing::minor($row->$field), $taxRows)));
+        }
+        $filteredTax = $taxUrl.'&seller_account_id='.$taxRows[0]->seller_account_id;
+        $taxCsv = $this->get($filteredTax.'&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString($taxRows[0]->seller_order_number, $taxCsv);
+        $this->assertStringNotContainsString($taxRows[1]->seller_order_number, $taxCsv);
+        $this->assertStringStartsWith('PK', $this->get($filteredTax.'&format=xlsx')->assertOk()->streamedContent());
+        foreach (['issued-invoices' => 'invoice-', 'order-summaries' => 'summary-', 'credit-notes' => 'credit-'] as $section => $prefix) {
+            $stored = DB::table('invoice_versions')->where('document_key', 'like', $prefix.'%')->firstOrFail();
+            $register = '/admin/finance/'.$section.'?number='.urlencode($stored->number);
+            $this->get($register)->assertOk()->assertSee($stored->number)->assertViewHas('records', fn ($records) => $records->total() === 1 && ! property_exists($records->first(), 'snapshot'));
+            $csv = $this->get($register.'&format=csv')->assertOk()->streamedContent();
+            $this->assertStringContainsString($stored->number, $csv);
+            if ($section === 'credit-notes') {
+                $credit = $this->get($register)->assertOk()->assertSee('Credit amount matched')->viewData('records')->first();
+                $report = '/admin/finance/invoice-gst?seller_account_id='.$issuer->id.'&order_id='.$id;
+                $this->get($report)->assertOk()->assertSee('Review invoice or credits')->assertDontSee('Net GST');
+                $this->assertSame((int) DB::table('order_adjustments')->where('id', $adjustmentId)->value('amount_minor'), $credit->credit_minor);
+                $document = json_decode(Crypt::decryptString($stored->snapshot), true, flags: JSON_THROW_ON_ERROR);
+                $creditedGroup = $document['groups'][0];
+                foreach (['cgst', 'sgst', 'utgst', 'igst'] as $component) {
+                    $expected = array_sum(array_column(array_column($creditedGroup['rows'], 'parts'), $component)) + ($creditedGroup['freight'][$component] ?? 0);
+                    $this->assertSame($expected, $credit->{$component.'_minor'});
+                }
+                $review = app(CreditNoteReview::class);
+                $copy = clone $stored;
+                $copy->seller_account_id = $credit->seller_account_id;
+                $copy->order_reference = Order::findOrFail($stored->order_id)->order_number;
+                $copy->group_reference = DB::table('seller_orders')->where('id', $stored->seller_order_id)->value('seller_order_number');
+                $copy->adjusted_minor = $credit->credit_minor;
+                $this->assertSame($credit->credit_minor, $review->project($copy)->credit_minor);
+                $copy->adjusted_minor++;
+                $this->assertNull($review->project($copy)->credit_minor);
+                $copy->adjusted_minor = $credit->credit_minor;
+                $copy->snapshot = 'unreadable';
+                $rejected = $review->project($copy);
+                $this->assertSame('Review credit history', $rejected->review);
+                $this->assertNull($rejected->igst_minor);
+                $this->assertFalse(property_exists($rejected, 'snapshot'));
+                $this->assertStringNotContainsString($stored->snapshot, $csv);
+                $this->assertStringContainsString('Credit amount matched', $csv);
+            }
+            if ($section === 'order-summaries') {
+                $this->assertStringNotContainsString('seller_account_id', $csv);
+            } else {
+                $owner = DB::table('seller_orders')->where('id', $stored->seller_order_id)->value('seller_account_id');
+                $this->assertNotNull($owner);
+                $this->assertStringContainsString('seller_account_id', $csv);
+                $this->get($register.'&seller_account_id='.$owner)->assertOk()->assertSee($stored->number);
+                $excluded = $register.'&seller_account_id='.($owner + 1);
+                $this->get($excluded)->assertOk()->assertSee('No matching records.');
+                $this->assertStringNotContainsString($stored->number, $this->get($excluded.'&format=csv')->assertOk()->streamedContent());
+            }
+            $this->assertStringNotContainsString('snapshot', $csv);
+        }
+        $this->assertDatabaseCount('invoice_versions', 3);
+        $remaining = DB::table('order_adjustments')->where('seller_order_id', $first['seller_order_id'])
+            ->where('status', 'adjusted')->where('id', '!=', $adjustmentId)->sole();
+        $this->actingAs($operator, 'web')->post($download, $selection + ['credit_id' => $remaining->id])->assertOk();
+        $reconciled = $this->actingAs($finance, 'web')->get($report)->assertOk()->assertSee('Reconciled')->viewData('records')->first();
+        $this->assertSame($reconciled->invoice_amount_minor, $reconciled->credit_amount_minor);
+        $this->assertSame(0, $reconciled->net_amount_minor);
+        foreach (['cgst', 'sgst', 'utgst', 'igst'] as $key) {
+            $this->assertSame($reconciled->{'invoice_'.$key.'_minor'}, $reconciled->{'credit_'.$key.'_minor'});
+            $this->assertSame(0, $reconciled->{'net_'.$key.'_minor'});
+        }
+        $publish = "/admin/orders/$id/customer-notes";
+        $message = ['body' => '<b>Order update</b>', 'publish' => 1];
+        $this->actingAs($finance, 'web')->post($publish, $message)->assertForbidden();
+        $this->actingAs($operator, 'web')->post($publish, ['body' => 'Unconfirmed'])->assertSessionHasErrors('publish');
+        $this->post("/admin/notes/order/$id", ['body' => 'Private staff memo'])->assertSessionHas('status');
+        $this->post($publish, $message)->assertSessionHas('status');
+        $this->get('/admin/orders')->assertOk()->assertSee($message['body'])->assertSee('Private staff memo');
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.orders.publish', 'actor_id' => $operator->id]);
+        $this->post('/admin/logout')->assertRedirect();
+        $this->getJson("/api/v1/orders/$id", $this->authHeaders(User::factory()->create()))->assertNotFound();
+        $this->getJson("/api/v1/orders/$id", $buyer)->assertOk()->assertJsonCount(1, 'data.customer_notes')->assertJsonPath('data.customer_notes.0.body', $message['body'])->assertJsonMissingPath('data.customer_notes.0.author_id')->assertDontSee('Private staff memo');
         Http::assertNothingSent();
     }
 

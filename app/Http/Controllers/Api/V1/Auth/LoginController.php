@@ -26,7 +26,7 @@ class LoginController extends Controller
             ->where($field, $field === 'email' ? strtolower($login) : $login)
             ->first();
 
-        if (! $user || ! Hash::check($validated['password'], $user->password)) {
+        if (! $user || ! Hash::check($validated['password'], $user->password) || $user->suspended_at !== null) {
             throw ValidationException::withMessages([
                 'login' => ['The provided credentials are incorrect.'],
             ]);

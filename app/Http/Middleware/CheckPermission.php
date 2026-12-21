@@ -38,7 +38,10 @@ class CheckPermission
 
                 continue;
             }
-            if (! $user->hasPermissionTo($permission)) {
+            $permitted = $request->routeIs('admin.*', 'api.v1.admin.*')
+                ? $user->hasAdminPermission($permission)
+                : $user->hasPermissionTo($permission);
+            if (! $permitted) {
                 throw new AuthorizationException(
                     'You do not have the required permission.'
                 );

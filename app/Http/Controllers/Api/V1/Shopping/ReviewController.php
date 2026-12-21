@@ -61,10 +61,32 @@ class ReviewController extends Controller
 
     public function moderate(Request $request, int $review): JsonResponse
     {
-        $data = $request->validate(['status' => ['required', 'in:approved,rejected'], 'reason' => ['required_if:status,rejected', 'nullable', 'string', 'max:500']]);
-        abort_unless(DB::table('product_reviews')->where('id', $review)->where('status', 'pending')->where('user_id', '!=', $request->user()->id)
-            ->update($data + ['moderator_id' => $request->user()->id, 'updated_at' => now()]), 409);
+        $data = $request->validate(['status' => ['required', 'in:approved,rejected,hidden'], 'reason' => ['required_if:status,rejected,hidden', 'nullable', 'string', 'max:500']]);
+        DB::transaction(function () use ($request, $review, $data): void {
+            $row = DB::table('product_reviews')->lockForUpdate()->find($review);
+            abort_unless($row && $row->user_id !== $request->user()->id, 409);
+            $allowed = match ($row->status) {
+                'pending', 'hidden' => ['approved', 'rejected'],
+                'approved' => ['hidden'],
+                default => [],
+            };
+            abort_unless(in_array($data['status'], $allowed, true), 409);
+            if ($request->routeIs('admin.rating.review')) {
+                abort_unless(hash_equals(self::revision($row), (string) $request->input('revision')), 409);
+            }
+            $seller = DB::table('order_items as i')->join('seller_orders as s', 's.id', '=', 'i.seller_order_id')
+                ->where('i.id', $row->order_item_id)->value('s.seller_account_id');
+            abort_if($request->user()->sellerAccounts()->whereKey($seller)->exists(), 403);
+            $actor = $request->user()->id;
+            DB::table('product_reviews')->where('id', $review)->update($data + ['reason' => null, 'moderator_id' => $actor, 'updated_at' => now()]);
+            DB::table('catalogue_moderation_events')->insert($data + ['actor_id' => $actor, 'product_review_id' => $review, 'previous' => $row->status, 'created_at' => now()]);
+        });
 
         return ApiResponse::success($data);
+    }
+
+    public static function revision(\stdClass $row): string
+    {
+        return hash('sha256', json_encode([$row->id, $row->body, $row->rating, $row->status, $row->updated_at], JSON_THROW_ON_ERROR));
     }
 }
