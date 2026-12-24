@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Checkout;
 use App\Http\Controllers\Controller;
 use App\Models\CheckoutRule;
 use App\Models\SellerAccount;
+use App\Models\User;
 use App\Services\Checkout\CheckoutAddress;
 use App\Support\Api\ApiResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -48,10 +49,22 @@ class CheckoutConfigurationController extends Controller
         $code = $type === 'coupon' ? strtoupper($code) : $code;
         try {
             // A database-wide unique coupon code keeps coupon selection unambiguous across sellers.
-            $rule = CheckoutRule::updateOrCreate(
-                ['scope' => $scope, 'type' => $type, 'code' => $code],
-                ['settings' => $settings, 'coupon_code' => $type === 'coupon' ? $code : null]
-            );
+            $rule = DB::transaction(function () use ($scope, $type, $code, $settings, $request): CheckoutRule {
+                $rule = CheckoutRule::updateOrCreate(
+                    ['scope' => $scope, 'type' => $type, 'code' => $code],
+                    ['settings' => $settings, 'coupon_code' => $type === 'coupon' ? $code : null]
+                );
+                if ($type === 'coupon' && $request->is('api/*')) {
+                    DB::table('marketplace_audits')->insert([
+                        'actor_id' => $request->user()->id, 'action' => $scope ? 'seller.checkout.coupon' : 'admin.checkout.coupon',
+                        'entities' => json_encode(['checkout_rule_id' => $rule->id, 'scope' => $scope], JSON_THROW_ON_ERROR),
+                        'transition' => $rule->wasRecentlyCreated ? 'created' : 'updated',
+                        'method' => 'PUT', 'response_status' => 200, 'created_at' => now(),
+                    ]);
+                }
+
+                return $rule;
+            }, 3);
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['code' => 'This coupon code is in use.']);
         }
@@ -130,7 +143,13 @@ class CheckoutConfigurationController extends Controller
     {
         abort_unless(preg_match('/^[A-Za-z0-9_-]{1,40}$/', $code), 422);
 
-        return $request->validate([
+        $settings = $request->validate([
+            'customer_ids' => $seller ? ['missing'] : ['sometimes', 'array', 'list', 'max:200'],
+            'customer_ids.*' => ['integer', 'distinct'],
+            'customer_group_ids' => $seller ? ['missing'] : ['sometimes', 'array', 'list', 'max:200'],
+            'customer_group_ids.*' => ['integer', 'distinct'],
+            'product_ids' => ['sometimes', 'array', 'list', 'max:200'],
+            'product_ids.*' => ['integer', 'distinct'],
             'active' => ['required', 'boolean'],
             'kind' => ['required', 'in:fixed,percentage'],
             'value' => ['required', 'decimal:0,2', 'gt:0', 'max:'.($request->input('kind') === 'percentage' ? '100' : '9999999999.99')],
@@ -147,5 +166,20 @@ class CheckoutConfigurationController extends Controller
             'offer_ids' => ['sometimes', 'array', 'list', 'max:200'],
             'offer_ids.*' => ['integer', 'distinct', Rule::exists('seller_offers', 'id')->when($seller, fn ($rule) => $rule->where('seller_account_id', $seller->id))],
         ]);
+
+        $products = DB::table('products');
+        if ($seller) {
+            $products->whereIn('id', DB::table('product_variants as v')->join('seller_offers as o', 'o.product_variant_id', '=', 'v.id')
+                ->where('o.seller_account_id', $seller->id)->select('v.product_id'));
+        }
+        foreach (['product_ids' => $products, 'customer_ids' => User::customerAccounts()->whereNull('suspended_at'),
+            'customer_group_ids' => DB::table('customer_groups')->where('active', true)] as $field => $query) {
+            $ids = $settings[$field] ?? [];
+            if ($ids && $query->whereIn('id', $ids)->count() !== count($ids)) {
+                throw ValidationException::withMessages([$field => 'Choose valid, accessible records.']);
+            }
+        }
+
+        return $settings;
     }
 }

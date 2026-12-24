@@ -1,5 +1,8 @@
 <x-admin-shell title="Inventory">
     <form class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <label>Stock updated from (UTC)<input type="date" name="from" value="{{ request('from') }}"></label>
+        <label>Through (UTC)<input type="date" name="until" value="{{ request('until') }}"></label>
+        <label>Category ID including descendants<input type="number" min="1" name="category_id" value="{{ request('category_id') }}"></label>
         @foreach($fields as $field)
             <label>{{ str($field)->headline() }}<input type="number" min="1" name="{{ $field }}" value="{{ request($field) }}"></label>
         @endforeach
@@ -52,6 +55,10 @@
             </details>
         @endif
         <h2 class="font-semibold">Stock movements</h2>
+        <p>All movement dates for the selected stock item. The date filter above applies to stock updates.</p>
+        @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
+            <a class="mr-3 underline" href="{{ route('admin.inventory', ['seller_offer_id'=>$items->first()->seller_offer_id,'movements'=>1,'format'=>$format]) }}">Movements {{ $label }}</a>
+        @endforeach
         @forelse($movements as $movement)
             <p>{{ $movement->created_at }} · {{ $movement->movement_type }} · {{ $movement->quantity_before }} → {{ $movement->quantity_after }}</p>
         @empty

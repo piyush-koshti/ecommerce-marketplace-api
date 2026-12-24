@@ -52,7 +52,7 @@ class AdminCheckoutController extends Controller
         $data = $request->validate(['current_password' => 'required|current_password:web', 'code' => 'required|string|max:64', 'revision' => 'required|string|max:64']);
         $code = $type === 'coupon' ? strtoupper($data['code']) : $data['code'];
         if ($type === 'coupon') {
-            foreach (['offer_ids', 'category_ids'] as $field) {
+            foreach (['offer_ids', 'category_ids', 'product_ids', 'customer_ids', 'customer_group_ids'] as $field) {
                 $request->validate([$field => 'nullable|string|max:4200']);
                 $request->merge([$field => $request->filled($field) ? array_map('trim', explode(',', $request->input($field))) : []]);
             }

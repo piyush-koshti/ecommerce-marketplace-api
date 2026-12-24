@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -248,10 +249,13 @@ class AdminPortalTest extends TestCase
         $notices = app(OrderNotices::class);
         $values = [':number' => 'Q-1', ':status' => 'confirmed'];
         foreach ([1, 2] as $attempt) {
-            $notices->queue($customer->id, 'test-order', 'order', $values);
+            $notices->queue($customer->id, 'confirmed-7', 'order', $values);
         }
         $delivery = DB::table('notice_deliveries')->sole();
         $this->assertSame('Update Q-1 · confirmed', $delivery->message);
+        $this->get($url.'?topic=order&event_only=1')->assertOk()->assertSee('Queued (1)')->assertDontSee('Update Q-1')->assertDontSee('confirmed-7');
+        $this->get($url.'?topic=seller&event_only=1')->assertOk()->assertSee('No matching deliveries');
+        $this->get($url.'?event_only=1&status=failed')->assertSee('Queued (1)')->assertSee('No matching deliveries');
         $retry = $url.'/'.$delivery->id.'/retry';
         $this->post($retry, $data)->assertConflict();
         DB::table('notice_deliveries')->where('id', $delivery->id)->update(['status' => 'failed']);
@@ -291,6 +295,46 @@ class AdminPortalTest extends TestCase
         $this->travel(25)->hours();
         $this->get('/')->assertOk()->assertDontSee('Fixture promotion');
         $this->travelBack();
+    }
+
+    public function test_settings_revisions_preserve_omitted_fields_and_respond_to_explicit_clears(): void
+    {
+        Storage::fake('public');
+        $actor = $this->account('super_admin');
+        $this->actingAs($actor);
+        $data = ['brand_name' => 'First', 'pause_checkout' => 0, 'pause_cod' => 0, 'pause_online' => 1, 'current_password' => 'password'];
+        $this->post('/admin/settings', ['version' => 0, 'logo' => UploadedFile::fake()->create('bad.svg', 4, 'image/svg+xml')] + $data)->assertSessionHasErrors('logo');
+        $this->post('/admin/settings', ['version' => 0, 'logo' => UploadedFile::fake()->image('logo.png'), 'contact_email' => 'store@example.test', 'backup_time' => '03:30'] + $data)->assertSessionHas('status');
+        $first = DB::table('marketplace_preferences')->sole();
+        $logo = json_decode($first->settings, true)['logo'];
+        Storage::disk('public')->assertExists($logo);
+        $this->post('/admin/settings', ['version' => $first->id, 'brand_name' => 'Second', 'contact_email' => null] + $data)->assertSessionHas('status');
+        $last = json_decode(DB::table('marketplace_preferences')->latest('id')->value('settings'), true);
+        $this->assertNull($last['contact_email']);
+        $this->assertSame($logo, $last['logo']);
+        $this->assertSame('03:30', $last['backup_time']);
+        $this->get('/admin/settings')->assertOk()->assertSee('Version '.$first->id.' by staff #'.$actor->id)->assertSee('Brand Name')->assertDontSee('store@example.test');
+        $this->assertSame($first->settings, DB::table('marketplace_preferences')->where('id', $first->id)->value('settings'));
+    }
+
+    public function test_health_exposes_only_queue_counts_and_current_scheduler_evidence(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('backups/application-20261218-125959-123456.zip', '');
+        $admin = $this->account('super_admin');
+        $this->actingAs($admin)->get('/admin/health')->assertSee('No recent heartbeat recorded')->assertSee('Empty backup');
+        $this->freezeTime();
+        $tick = collect(Schedule::events())->sole(fn ($event) => $event->description === 'marketplace:scheduler-heartbeat');
+        $tick->run(app());
+        foreach ([[null, -40], [null, 600], [now()->timestamp, -70]] as [$reserved, $offset]) {
+            DB::table('jobs')->insert(['queue' => 'private-queue', 'payload' => 'private-payload', 'attempts' => 0,
+                'reserved_at' => $reserved, 'available_at' => now()->timestamp + $offset, 'created_at' => now()->timestamp]);
+        }
+        $this->get('/admin/health')->assertOk()->assertSee('Ready 1 / Reserved 1 / Delayed 1')->assertSee('waited 40 seconds')
+            ->assertSee('0 seconds since last tick')->assertDontSee('private-queue')->assertDontSee('private-payload');
+        $this->travel(4)->minutes();
+        $this->get('/admin/health')->assertSee('Check the scheduler and shared cache');
+        $this->assertDatabaseHas('marketplace_audits', ['actor_id' => $admin->id, 'action' => 'admin.health']);
     }
 
     public function test_settings_and_health_are_privileged_and_do_not_disclose_credentials(): void
@@ -577,6 +621,12 @@ Two'])->assertSessionHas('status');
         $data = ['status' => 'suspended', 'current_password' => 'password'];
         $this->actingAs($this->account('support_agent'))->patch($url, $data)->assertForbidden();
         $this->actingAs($staff)->get('/admin/customers')->assertOk()->assertSee($customer->name)->assertDontSee($customer->email);
+        $other = $this->account('customer');
+        $filter = '/admin/customers?customer_id='.$customer->id;
+        $this->get($filter)->assertOk()->assertSee($customer->name)->assertDontSee($other->name);
+        $this->get($filter.'&status=suspended')->assertOk()->assertDontSee($customer->name);
+        $this->get('/admin/customers?customer_id='.$staff->id)->assertOk()->assertViewHas('customers', fn ($rows): bool => $rows->isEmpty());
+        $this->get('/admin/customers?customer_id=0')->assertSessionHasErrors('customer_id');
         $this->patch('/admin/customers/'.$staff->id, $data)->assertNotFound();
         $this->patch($url, $data)->assertSessionHas('status');
         $this->assertDatabaseCount('personal_access_tokens', 0);

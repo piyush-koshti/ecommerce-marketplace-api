@@ -22,7 +22,7 @@ class MarketplaceApplicationBackupTest extends TestCase
         $this->artisan('marketplace:app-backup')->assertFailed();
         $key = Str::random(48);
         config(['marketplace.backup.archive_password' => $key]);
-        $this->artisan('marketplace:app-backup')->assertSuccessful();
+        $this->artisan('marketplace:app-backup')->expectsOutput('Encrypted manifest and file checksums verified.')->assertSuccessful();
         $path = collect($source->files('backups'))->first(fn (string $name): bool => str_ends_with($name, '.zip'));
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($source->path($path)));

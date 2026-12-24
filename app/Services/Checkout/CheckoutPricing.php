@@ -3,6 +3,7 @@
 namespace App\Services\Checkout;
 
 use App\Models\CheckoutRule;
+use App\Models\User;
 use Brick\Math\BigInteger;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,7 @@ class CheckoutPricing
             $this->checkCoupon($coupon, $customerKey, $userId);
             foreach ($lines as $index => $line) {
                 if (($coupon->scope === 0 || $coupon->scope === (int) $line['offer']->seller_account_id)
+                    && (empty($coupon->settings['product_ids']) || in_array((int) $line['offer']->variant->product_id, array_map('intval', $coupon->settings['product_ids']), true))
                     && (empty($coupon->settings['category_ids']) || in_array((int) $line['offer']->variant->product->category_id, array_map('intval', $coupon->settings['category_ids']), true))
                     && (empty($coupon->settings['offer_ids']) || in_array((int) $line['offer']->id, array_map('intval', $coupon->settings['offer_ids']), true))) {
                     $eligible[$index] = $line['gross'];
@@ -154,7 +156,7 @@ class CheckoutPricing
             'exclusive_tax_total' => self::decimal($exclusive),
             'grand_total' => self::decimal($total),
             'gst' => array_map(self::decimal(...), $components), 'lines' => $details, 'deliveries' => $deliveries,
-            'coupon' => $coupon ? ['id' => $coupon->id, 'code' => $coupon->code, 'settings' => $coupon->settings] : null,
+            'coupon' => $coupon ? ['id' => $coupon->id, 'code' => $coupon->code, 'settings' => $this->publicSettings($coupon)] : null,
             'rules_pending' => array_keys($pending),
         ];
     }
@@ -180,7 +182,7 @@ class CheckoutPricing
         $customerKey = hash('sha256', strtolower(trim($email)));
         $coupon = CheckoutRule::lockForUpdate()->find($snapshot['coupon']['id']);
         $this->checkCoupon($coupon, $customerKey, $userId, true);
-        $this->require($coupon->settings == $snapshot['coupon']['settings'], 'coupon_code', 'The coupon changed. Request a new quote.');
+        $this->require($this->publicSettings($coupon) == $snapshot['coupon']['settings'], 'coupon_code', 'The coupon changed. Request a new quote.');
         DB::table('coupon_redemptions')->insert([
             'checkout_rule_id' => $coupon->id,
             'order_id' => $orderId,
@@ -189,12 +191,47 @@ class CheckoutPricing
         ]);
     }
 
+    private function publicSettings(CheckoutRule $coupon): array
+    {
+        return array_diff_key($coupon->settings, array_flip(['customer_ids', 'customer_group_ids']));
+    }
+
+    private function eligibleCustomer(array $settings, ?int $userId, bool $locking): bool
+    {
+        $customers = $settings['customer_ids'] ?? [];
+        $groups = $settings['customer_group_ids'] ?? [];
+        if (! $customers && ! $groups) {
+            return true;
+        }
+        if (! $userId || ($customers && ! in_array($userId, array_map('intval', $customers), true))) {
+            return false;
+        }
+        $customer = User::customerAccounts()->whereKey($userId)->whereNull('suspended_at');
+        $membership = DB::table('customer_memberships')->where('user_id', $userId);
+        $active = DB::table('customer_groups')->where('active', true)->whereIn('id', $groups);
+        if ($locking) {
+            $customer->sharedLock();
+            $membership->sharedLock();
+            $active->sharedLock();
+        }
+        if (! $customer->first(['id'])) {
+            return false;
+        }
+        if (! $groups) {
+            return true;
+        }
+        $group = $membership->value('group_id');
+
+        return ($group ? $active->where('id', $group) : $active->where('default_slot', true))->first(['id']) !== null;
+    }
+
     private function checkCoupon(?CheckoutRule $coupon, string $customerKey, ?int $userId, bool $locking = false): void
     {
         $settings = $coupon?->settings;
         $this->require($coupon && $settings['active']
             && now()->gte($settings['starts_at']) && now()->lt($settings['ends_at'])
-            && (empty($settings['registered_only']) || $userId !== null), 'coupon_code', 'This coupon is unavailable.');
+            && (empty($settings['registered_only']) || $userId !== null)
+            && $this->eligibleCustomer($settings, $userId, $locking), 'coupon_code', 'This coupon is unavailable.');
         $usage = DB::table('coupon_redemptions')->where('checkout_rule_id', $coupon->id)->orderBy('id');
         if ($locking) {
             $usage->lockForUpdate();

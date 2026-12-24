@@ -31,7 +31,7 @@ class HomeController extends Controller
                 ->orderByRaw('CASE WHEN featured_position IS NOT NULL AND (featured_from IS NULL OR featured_from <= ?) AND (featured_until IS NULL OR featured_until > ?) THEN featured_position ELSE 100001 END', [now(), now()]))
             ->withCount(['children' => fn (Builder $query) => $query->where('is_active', true)])
             ->orderBy('sort_order')
-            ->orderBy('name')
+            ->orderBy('name')->orderBy('id')
             ->limit(10)
             ->get();
 
@@ -41,12 +41,11 @@ class HomeController extends Controller
             ->limit(8)
             ->get();
 
-        $products = $this->availableProductsQuery($search, $categoryId)
+        $featured = $this->availableProductsQuery($search, $categoryId)
             ->when($search === '' && ! $categoryId && Schema::hasColumn('products', 'featured_position'), fn (Builder $query) => $query
                 ->orderByRaw('CASE WHEN featured_position IS NOT NULL AND (featured_from IS NULL OR featured_from <= ?) AND (featured_until IS NULL OR featured_until > ?) THEN featured_position ELSE 100001 END', [now(), now()]))
-            ->latest('approved_at')
-            ->limit(8)
-            ->get();
+            ->latest('approved_at')->latest('id');
+        $products = (clone $featured)->limit(8)->get();
 
         $newArrivals = $this->availableProductsQuery($search, $categoryId)
             ->latest('created_at')
@@ -56,7 +55,11 @@ class HomeController extends Controller
         return view('storefront.home', [
             'banners' => Schema::hasTable('storefront_content') ? app(StorefrontContent::class)->published('banner')->get() : collect(),
             'categories' => $categories,
-            'categoryCollections' => ($search === '' && ! $categoryId) ? $categories->take(4)->map(fn ($category) => ['category' => $category, 'products' => $this->availableProductsQuery('', null)->whereHas('category', fn ($q) => $q->where('id', $category->id)->orWhere('parent_id', $category->id))->latest('approved_at')->limit(4)->get()]) : collect(),
+            'categoryCollections' => ($search === '' && ! $categoryId) ? $categories->take(4)->map(fn (Category $category): array => [
+                'category' => $category,
+                'products' => (clone $featured)->whereHas('category', fn (Builder $query) => $query
+                    ->where('id', $category->id)->orWhere('parent_id', $category->id))->limit(4)->get(),
+            ]) : collect(),
             'brands' => $brands,
             'products' => $products,
             'featuredProducts' => $products,

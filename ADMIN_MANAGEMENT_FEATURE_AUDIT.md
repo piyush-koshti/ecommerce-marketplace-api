@@ -1,5 +1,7 @@
 ﻿# Admin management feature audit
 
+24 December 2026 Phase 15.4 checkpoint. 266 verified, 99 partial, zero pending, zero absent and one external (6.34). All 366 scores agree. See PHASE_15_FINAL_QA_REPORT.md for evidence.
+
 1 Implemented and verified. 2 Implemented but verification pending. 3 Partially implemented. 4 Not implemented. 5 Blocked by external requirements. Scores reflect the admin scope. A partial module score does not establish individual test coverage. A dash means no separate layer required. Browser 4 means no dedicated journey identified.
 
 |ID|Module|Feature|Existing implementation|Overall|Backend|Frontend|Database|Authorization|Automated|Browser|Missing|Next task|
@@ -9,11 +11,11 @@
 |3.3|Navigation|Responsive links|Admin shell|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |3.4|Navigation|Confirmation dialog|Admin shell|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |3.5|Navigation|Loading and success feedback|Admin shell|1|-|1|-|-|1|1|Repeat in regression|Retain test|
-|3.6|Navigation|Permission navigation|Admin shell|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Permission navigation and close gaps|
-|3.7|Navigation|Empty and error states|Admin shell|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Empty and error states and close gaps|
-|3.8|Navigation|Tables forms pagination|Admin shell|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Tables forms pagination and close gaps|
-|3.9|Navigation|Sorting search filters|Admin shell|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Sorting search filters and close gaps|
-|3.10|Navigation|Notifications|Admin shell|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Notifications and close gaps|
+|3.6|Navigation|Permission navigation|Admin shell|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|3.7|Navigation|Empty and error states|Admin shell|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|3.8|Navigation|Tables forms pagination|Admin shell|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|3.9|Navigation|Sorting search filters|Admin shell|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|3.10|Navigation|Notifications|AdminSettingsController, scheduler, backup commands and admin navigation|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |3.11|Navigation|Sidebar collapse|Admin shell and admin.js|1|-|1|-|-|1|1|Repeat in regression|Retain Chromium coverage|
 |3.12|Navigation|Expandable groups|Admin shell and admin.js|1|-|1|-|-|1|1|Repeat in regression|Retain Chromium coverage|
 |3.13|Navigation|Active link|Admin shell and admin.js|1|-|1|-|-|1|1|Repeat in regression|Retain Chromium coverage|
@@ -45,106 +47,106 @@
 |4.25|Dashboard|Conversion attribution|RecordStorefrontVisit, visit_browser.py and visit_conversion PHPUnit|1|1|1|1|1|1|1|Isolated synthetic evidence|Retain HTTPS and checkout tests|
 |4.26|Dashboard|Previous week visits|RecordStorefrontVisit, visit_browser.py and visit_conversion PHPUnit|1|1|1|1|1|1|1|Isolated synthetic evidence|Retain HTTPS and checkout tests|
 |4.27|Dashboard|Timezone and coverage disclosure|RecordStorefrontVisit, visit_browser.py and visit_conversion PHPUnit|1|1|1|1|1|1|1|Isolated synthetic evidence|Retain HTTPS and checkout tests|
-|5.1|Catalogue|Category lifecycle|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Category lifecycle and close gaps|
-|5.2|Catalogue|Products|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Products and close gaps|
-|5.3|Catalogue|Brands|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Brands and close gaps|
-|5.4|Catalogue|Options and variants|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Options and variants and close gaps|
-|5.5|Catalogue|Attributes|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Attributes and close gaps|
-|5.6|Catalogue|Groups|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|1|3|Taxonomy and product filters tested|Verify remaining review and group workflows|
-|5.7|Catalogue|Reviews and ratings|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Reviews and ratings and close gaps|
+|5.1|Catalogue|Category lifecycle|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.2|Catalogue|Products|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.3|Catalogue|Brands|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.4|Catalogue|Options and variants|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.5|Catalogue|Attributes|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.6|Catalogue|Groups|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.7|Catalogue|Reviews and ratings|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.8|Catalogue|Product media|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Product media and close gaps|
-|5.9|Catalogue|Featured products|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Featured products and close gaps|
-|5.10|Catalogue|Stock visibility|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Stock visibility and close gaps|
+|5.9|Catalogue|Featured products|AdminReviewController, admin-placement and HomeController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|5.10|Catalogue|Stock visibility|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.11|Catalogue|Bulk import|AdminReviewController and MarketplaceExport|3|2|2|1|2|2|2|Approved product SEO only|Extend catalogue file coverage Verify Bulk import and close gaps|
 |5.12|Catalogue|Bulk export|AdminReviewController, MarketplaceExport, filtered CSV and XLSX Chromium downloads|1|1|1|1|1|1|1|Retain permission and filtering tests|Regression|
-|5.13|Catalogue|Search|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Search and close gaps|
-|5.14|Catalogue|Filters|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|1|3|Taxonomy and product filters tested|Verify remaining review and group workflows|
-|5.15|Catalogue|Sorting|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|1|3|Taxonomy and product filters tested|Verify remaining review and group workflows|
-|5.16|Catalogue|Pagination|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|1|3|Taxonomy and product filters tested|Verify remaining review and group workflows|
-|5.17|Catalogue|Validation|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Validation and close gaps|
-|5.18|Catalogue|Duplicate prevention|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Duplicate prevention and close gaps|
-|5.19|Catalogue|Metadata|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Metadata and close gaps|
-|5.20|Catalogue|Slugs|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Slugs and close gaps|
+|5.13|Catalogue|Search|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.14|Catalogue|Filters|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.15|Catalogue|Sorting|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.16|Catalogue|Pagination|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.17|Catalogue|Validation|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.18|Catalogue|Duplicate prevention|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.19|Catalogue|Metadata|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.20|Catalogue|Slugs|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.21|Catalogue|Product links|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Product links and close gaps|
 |5.22|Catalogue|Variant links|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Variant links and close gaps|
-|5.23|Catalogue|Offer links|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Offer links and close gaps|
+|5.23|Catalogue|Offer links|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.24|Catalogue|History|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify History and close gaps|
 |5.25|Catalogue|Product approval|ProductModerationController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
-|6.1|Orders|Listing|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Listing and close gaps|
-|6.2|Orders|Detail|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Detail and close gaps|
-|6.3|Orders|Search and filters|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Search and filters and close gaps|
-|6.4|Orders|Seller splits|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Seller splits and close gaps|
-|6.5|Orders|Payments|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payments and close gaps|
-|6.6|Orders|Addresses|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Addresses and close gaps|
-|6.7|Orders|History|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify History and close gaps|
-|6.8|Orders|Shipment controls|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Shipment controls and close gaps|
-|6.9|Orders|Tracking|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Tracking and close gaps|
-|6.10|Orders|Cancellation|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Cancellation and close gaps|
-|6.11|Orders|Returns|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Returns and close gaps|
-|6.12|Orders|Refunds|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Refunds and close gaps|
-|6.13|Orders|Evidence|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Evidence and close gaps|
-|6.14|Orders|Approvals|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Approvals and close gaps|
-|6.15|Orders|Private notes|AdminReviewController and ReturnController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Private notes and close gaps|
+|6.1|Orders|Listing|Admin order list and detail panels|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.2|Orders|Detail|Order totals, items and parcel details|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.3|Orders|Search and filters|Same-group seller, split and tracking filters|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.4|Orders|Seller splits|Multi-seller order visibility|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.5|Orders|Payments|Payment status and attempt summaries|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.6|Orders|Addresses|Restricted delivery address snapshots|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.7|Orders|History|Seller order history and parcel correction events|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.8|Orders|Shipment controls|Packing, split dispatch and delivery controls|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.9|Orders|Tracking|ParcelTracking, customer details and session-bound guest view|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|6.10|Orders|Cancellation|AdminReviewController and ReturnController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.11|Orders|Returns|AdminReviewController and ReturnController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.12|Orders|Refunds|AdminReviewController and ReturnController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.13|Orders|Evidence|AdminReviewController and ReturnController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.14|Orders|Approvals|AdminReviewController and ReturnController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.15|Orders|Private notes|AdminReviewController and ReturnController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |6.16|Orders|Invoices|InvoiceController, RequireAdminSession, ShoppingCheckoutOrdersTest and visit_browser.py|1|1|1|1|1|1|1|External statutory review separate|Retain PDF ownership and audit regression|
 |6.17|Orders|Credit notes|InvoiceController, RequireAdminSession, ShoppingCheckoutOrdersTest and visit_browser.py|1|1|1|1|1|1|1|External statutory review separate|Retain PDF ownership and audit regression|
 |6.18|Orders|Customer-visible order notes|AdminReviewController, owner order API and admin_browser.py|1|1|1|1|1|1|1|None in local scope|Retain ownership and private-note tests Implement Customer-visible order notes|
 |6.19|Orders|Order export|AdminReviewController, registered multi-seller COD test and HTTPS Chromium filtered exports|1|1|1|1|1|1|1|Preserve address exclusion|Regression|
-|6.20|Vouchers|Code generation|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Code generation with isolated fixtures and permission checks|
+|6.20|Vouchers|Code generation|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |6.21|Vouchers|Value|AdminVoucherController, draft isolation PHPUnit and HTTPS Chromium|1|1|1|1|1|1|1|Unissued test drafts only|Retain live redemption block|
 |6.22|Vouchers|Currency|AdminVoucherController, draft isolation PHPUnit and HTTPS Chromium|1|1|1|1|1|1|1|Unissued test drafts only|Retain live redemption block|
 |6.23|Vouchers|Recipient|AdminVoucherController, draft isolation PHPUnit and HTTPS Chromium|1|1|1|1|1|1|1|Unissued test drafts only|Retain live redemption block|
-|6.24|Vouchers|Issue date|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Issue date with isolated fixtures and permission checks|
+|6.24|Vouchers|Issue date|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |6.25|Vouchers|Expiry|AdminVoucherController, draft isolation PHPUnit and HTTPS Chromium|1|1|1|1|1|1|1|Unissued test drafts only|Retain live redemption block|
-|6.26|Vouchers|Activation|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Activation with isolated fixtures and permission checks|
-|6.27|Vouchers|Redemption journal|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Redemption journal with isolated fixtures and permission checks|
-|6.28|Vouchers|Balance|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Balance with isolated fixtures and permission checks|
-|6.29|Vouchers|Duplicate prevention|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Duplicate prevention with isolated fixtures and permission checks|
-|6.30|Vouchers|Locks|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Locks with isolated fixtures and permission checks|
-|6.31|Vouchers|Idempotency|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Idempotency with isolated fixtures and permission checks|
+|6.26|Vouchers|Activation|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.27|Vouchers|Redemption journal|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.28|Vouchers|Balance|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.29|Vouchers|Duplicate prevention|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.30|Vouchers|Locks|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|6.31|Vouchers|Idempotency|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |6.32|Vouchers|Audit|AdminVoucherController, draft isolation PHPUnit and HTTPS Chromium|1|1|1|1|1|1|1|Unissued test drafts only|Retain live redemption block|
-|6.33|Vouchers|Management|AdminVoucherController and GiftVouchers|3|3|3|1|1|1|3|Partial workflow coverage|Verify Management with isolated fixtures and permission checks|
+|6.33|Vouchers|Management|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |6.34|Vouchers|Real financial redemption|Commercial approval|5|5|5|5|5|3|4|Approved policy absent|Keep disabled|
-|7.1|Sellers|Directory|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Directory and close gaps|
-|7.2|Sellers|Onboarding|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Onboarding and close gaps|
-|7.3|Sellers|Approval and rejection|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Approval and rejection and close gaps|
-|7.4|Sellers|Activation and suspension|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Activation and suspension and close gaps|
-|7.5|Sellers|Business profile|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Business profile and close gaps|
-|7.6|Sellers|Documents|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Documents and close gaps|
-|7.7|Sellers|GST|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify GST and close gaps|
-|7.8|Sellers|Bank masking|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Bank masking and close gaps|
-|7.9|Sellers|Staff|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Staff and close gaps|
-|7.10|Sellers|Products|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Products and close gaps|
-|7.11|Sellers|Orders|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Orders and close gaps|
-|7.12|Sellers|Performance|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Performance and close gaps|
-|7.13|Sellers|Stock|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Stock and close gaps|
-|7.14|Sellers|Commission|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Commission and close gaps|
-|7.15|Sellers|Balance|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Balance and close gaps|
-|7.16|Sellers|Statements|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Statements and close gaps|
-|7.17|Sellers|Payout requests|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payout requests and close gaps|
-|7.18|Sellers|Approval|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Approval and close gaps|
-|7.19|Sellers|Payout history|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payout history and close gaps|
-|7.20|Sellers|Suspension propagation|AdminReviewController and SellerFinance|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Suspension propagation and close gaps|
+|7.1|Sellers|Directory|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.2|Sellers|Onboarding|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.3|Sellers|Approval and rejection|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.4|Sellers|Activation and suspension|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.5|Sellers|Business profile|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.6|Sellers|Documents|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.7|Sellers|GST|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.8|Sellers|Bank masking|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.9|Sellers|Staff|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.10|Sellers|Products|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.11|Sellers|Orders|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.12|Sellers|Performance|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.13|Sellers|Stock|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.14|Sellers|Commission|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.15|Sellers|Balance|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.16|Sellers|Statements|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.17|Sellers|Payout requests|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.18|Sellers|Approval|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.19|Sellers|Payout history|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|7.20|Sellers|Suspension propagation|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |7.21|Sellers|Seller grouping|AdminReviewController groups, locked revisions, audited assignment and filters|1|1|1|1|1|1|1|No financial effects|Retain regression coverage|
 |8.1|Finance|Transactions|AdminFinanceController transaction filters, mock capture and HTTPS Chromium|3|3|3|1|1|1|3|Browser verification uses empty reference result|Check populated transaction drilldown|
 |8.2|Finance|Commission|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Commission and close gaps|
-|8.3|Finance|Payables|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payables and close gaps|
-|8.4|Finance|Ledger|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Ledger and close gaps|
-|8.5|Finance|Settlements|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Settlements and close gaps|
-|8.6|Finance|Payouts|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payouts and close gaps|
-|8.7|Finance|Refund matching|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Refund matching and close gaps|
-|8.8|Finance|Payment matching|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payment matching and close gaps|
-|8.9|Finance|Discrepancies|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Discrepancies and close gaps|
-|8.10|Finance|Adjustments|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Adjustments and close gaps|
+|8.3|Finance|Payables|SellerFinance, AdminFinanceController, AdminReviewController and MarketplaceExport|1|1|1|1|1|1|1|Retain payment and statement safeguards|Repeat LedgerReportTest and ledger browser checks|
+|8.4|Finance|Ledger|SellerFinance, AdminFinanceController, AdminReviewController and MarketplaceExport|1|1|1|1|1|1|1|Retain payment and statement safeguards|Repeat LedgerReportTest and ledger browser checks|
+|8.5|Finance|Settlements|SettlementReview, AdminFinanceController, admin settlements Blade|1|1|1|1|1|1|1|No transfer implied|Retain split_packing, isolated contention and settlement browser tests|
+|8.6|Finance|Payouts|Payout reservations and approved statement checks|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|8.7|Finance|Refund matching|Two-way adjustment and processed refund checks|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|8.8|Finance|Payment matching|Capture reference, amount, currency and state checks|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|8.9|Finance|Discrepancies|Payment reviews with locked resolution and audit history|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|8.10|Finance|Adjustments|Signed ledger corrections, reasons and duplicate controls|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
 |8.11|Finance|Statements|SettlementReview, scoped CSV and XLSX export, Chromium and split packing|1|1|1|1|1|1|1|Approved statements only|Retain mismatch and ownership coverage|
 |8.12|Finance|GST reports|InvoiceTaxReport, CreditNoteReview, AdminFinanceController, MarketplaceExport and finance Blade|1|1|1|1|1|1|1|Statutory and live refund verification separate|Retain InvoiceTaxReportTest and HTTPS finance regression|
-|8.13|Finance|Exports|MarketplaceExport and finance filters|3|3|3|1|1|1|3|Partial workbook and filter matrix|Verify additional workbooks|
+|8.13|Finance|Exports|Scoped CSV and inline-text Excel exports with optional totals|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
 |8.14|Finance|Concurrent ledger claim exclusion|mysql_recovery.py|1|1|-|1|1|1|-|Repeat in regression|Retain test|
-|9.1|Customers|Listing|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Listing and close gaps|
-|9.2|Customers|Details|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Details and close gaps|
-|9.3|Customers|Search and filters|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Search and filters and close gaps|
-|9.4|Customers|Addresses|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Addresses and close gaps|
-|9.5|Customers|Orders|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Orders and close gaps|
-|9.6|Customers|Activity|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Activity and close gaps|
+|9.1|Customers|Listing|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|9.2|Customers|Details|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|9.3|Customers|Search and filters|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|9.4|Customers|Addresses|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|9.5|Customers|Orders|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|9.6|Customers|Activity|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |9.7|Customers|Suspension and reactivation|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |9.8|Groups|Name|AdminPortalController and customer memberships|1|1|1|1|1|1|1|Retain coverage|Regression|
 |9.9|Groups|Description|AdminPortalController and customer memberships|1|1|1|1|1|1|1|Retain coverage|Regression|
@@ -168,13 +170,13 @@
 |9.27|Custom fields|Validation|CustomerFields and AdminCustomerFieldController|1|1|1|1|1|1|1|Retain coverage|Regression|
 |9.28|Custom fields|Rendering|CustomerFields and AdminCustomerFieldController|1|1|1|1|1|1|1|Retain coverage|Regression|
 |9.29|Custom fields|Historical preservation|AdminCustomerFieldController and profile retirement/re-activation browser test|1|1|1|1|1|1|1|Retain historical answer checks|Regression|
-|10.1|Marketing|Marketplace coupons|AdminCheckoutController and StorefrontContent|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Marketplace coupons and close gaps|
-|10.2|Marketing|Seller coupons|AdminCheckoutController and StorefrontContent|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Seller coupons and close gaps|
+|10.1|Marketing|Marketplace coupons|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|10.2|Marketing|Seller coupons|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.3|Marketing|Banners|AdminCheckoutController and StorefrontContent|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Banners and close gaps|
-|10.4|Marketing|Restrictions|AdminCheckoutController and StorefrontContent|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Restrictions and close gaps|
-|10.5|Marketing|Validity|AdminCheckoutController and StorefrontContent|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Validity and close gaps|
-|10.6|Marketing|Limits|AdminCheckoutController and StorefrontContent|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Limits and close gaps|
-|10.7|Marketing|Audit|AdminCheckoutController and StorefrontContent|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Audit and close gaps|
+|10.4|Marketing|Restrictions|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|10.5|Marketing|Validity|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|10.6|Marketing|Limits|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|10.7|Marketing|Audit|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.8|Marketing|Consent|Customer notification preferences and consent history|3|3|3|1|1|1|2|No retrospective consent evidence|Verify consent history in Activity|
 |10.9|Marketing|Overview|Marketing report, existing notice deliveries|3|3|3|1|1|2|2|Current audience and historical status counts only|Verify campaign-level reporting and permissions Add suppression and consent history Implement Overview|
 |10.10|Marketing|Campaigns|AdminNoticeController version-pinned campaign drafts and archive|3|3|3|1|1|1|1|Draft lifecycle only|Add consent-aware simulated queue|
@@ -185,7 +187,7 @@
 |10.15|Marketing|Segmentation|Marketing report, existing notice deliveries|3|3|3|1|1|2|2|Current audience and historical status counts only|Verify campaign-level reporting and permissions Add suppression and consent history Implement Segmentation|
 |10.16|Marketing|Unsubscribe|NotificationController, OrderNotices, marketing suppression and Chromium|1|1|1|1|1|1|1|Verified for account-based marketing|Retain queued suppression and opt-out tests Implement Unsubscribe|
 |10.17|Marketing|Suppression|NotificationController, OrderNotices, marketing suppression and Chromium|1|1|1|1|1|1|1|Verified for account-based marketing|Retain queued suppression and opt-out tests Implement Suppression|
-|10.18|Marketing|Preview|AdminNoticeController inactive email drafts|3|3|3|1|1|2|2|Plain text preview only|Complete subject, HTML, fallback and safe event integration Implement Preview|
+|10.18|Marketing|Preview|AdminNoticeController, OrderNotices, CampaignPreview and DeliverOrderNotice|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.19|Marketing|Test send|Campaign preview using ArrayTransport and synthetic recipients|1|1|1|1|1|1|1|No external delivery by design|Keep isolated transport|
 |10.20|Marketing|Queue|CampaignPreview and DeliverOrderNotice via database queue|3|3|3|1|1|1|1|Consent-aware simulation only|Production campaign workflow requires separate authorization|
 |10.21|Marketing|Duplicate prevention|Unique key, conditional claim, retry tests and MySQL contention e87e79213ea8|3|3|3|1|1|1|1|Proof covers simulated delivery only|Verify provider idempotency before external activation|
@@ -263,55 +265,55 @@
 |12.42|Localisation|States|Versioned settings and location directory|1|1|1|1|1|1|1|Directory labels only|Retain seller suspension tests Verify States and close gaps|
 |12.43|Localisation|Currencies|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Currencies and close gaps|
 |12.44|Localisation|Timezone|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Timezone and close gaps|
-|13.1|Reports|Sales|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Sales and close gaps|
-|13.2|Reports|Orders|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Orders and close gaps|
-|13.3|Reports|Products|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Products and close gaps|
-|13.4|Reports|Product performance|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Product performance and close gaps|
-|13.5|Reports|Customers|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Customers and close gaps|
-|13.6|Reports|Seller performance|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Seller performance and close gaps|
-|13.7|Reports|Seller sales|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Seller sales and close gaps|
-|13.8|Reports|Inventory|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Inventory and close gaps|
-|13.9|Reports|Movements|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Movements and close gaps|
-|13.10|Reports|Returns|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Returns and close gaps|
-|13.11|Reports|Refunds|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Refunds and close gaps|
-|13.12|Reports|Coupons|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Coupons and close gaps|
+|13.1|Reports|Sales|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.2|Reports|Orders|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.3|Reports|Products|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.4|Reports|Product performance|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.5|Reports|Customers|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.6|Reports|Seller performance|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.7|Reports|Seller sales|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.8|Reports|Inventory|Inventory monitor and low stock filters|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.9|Reports|Movements|Stock history and scoped movement exports|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.10|Reports|Returns|Finance adjustment kind and seller filters|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.11|Reports|Refunds|Refunded adjustments and masked exports|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.12|Reports|Coupons|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
 |13.13|Reports|Tax|InvoiceTaxReport, CreditNoteReview, AdminFinanceController, MarketplaceExport and finance Blade|1|1|1|1|1|1|1|Statutory and live refund verification separate|Retain InvoiceTaxReportTest and HTTPS finance regression|
-|13.14|Reports|Commission|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Commission and close gaps|
-|13.15|Reports|Settlement|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Settlement and close gaps|
-|13.16|Reports|Payout|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payout and close gaps|
-|13.17|Reports|Reconciliation|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Reconciliation and close gaps|
-|13.18|Reports|Dates|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Dates and close gaps|
-|13.19|Reports|Seller filters|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Seller filters and close gaps|
-|13.20|Reports|Category filters|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Category filters and close gaps|
-|13.21|Reports|Status|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Status and close gaps|
-|13.22|Reports|Pagination|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Pagination and close gaps|
-|13.23|Reports|Totals|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Totals and close gaps|
-|13.24|Reports|Charts|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Charts and close gaps|
-|13.25|Reports|CSV|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify CSV and close gaps|
-|13.26|Reports|Excel|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Excel and close gaps|
-|13.27|Reports|Permission scope|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Permission scope and close gaps|
-|13.28|Reports|Formula protection|MarketplaceExport and admin controllers|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Formula protection and close gaps|
-|13.29|Reports|Customer groups|Customer group summaries and filtered CSV and XLSX|3|3|3|1|2|2|2|Partial report coverage|Reconcile date, chart, export and permission coverage Implement Customer groups|
-|13.30|Reports|Vouchers|AdminVoucherController draft report|3|3|3|1|2|2|2|Partial report coverage|Reconcile date, chart, export and permission coverage Implement Vouchers|
-|13.31|Reports|Marketing|Marketing delivery status totals|3|3|3|1|2|2|2|Partial report coverage|Reconcile date, chart, export and permission coverage Implement Marketing|
-|13.32|Reports|Visits and conversion|Dashboard visit cohort comparison|3|3|3|1|2|2|2|Partial report coverage|Reconcile date, chart, export and permission coverage Implement Visits and conversion|
-|14.1|System|General settings|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify General settings and close gaps|
-|14.2|System|Store details|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Store details and close gaps|
-|14.3|System|Branding|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Branding and close gaps|
-|14.4|System|Email|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Email and close gaps|
-|14.5|System|Notifications|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Notifications and close gaps|
-|14.6|System|Payments|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payments and close gaps|
-|14.7|System|Shipping|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Shipping and close gaps|
-|14.8|System|Checkout|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Checkout and close gaps|
-|14.9|System|Users|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Users and close gaps|
-|14.10|System|Roles|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Roles and close gaps|
-|14.11|System|Activity|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Activity and close gaps|
-|14.12|System|Audit|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Audit and close gaps|
-|14.13|System|Health|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Health and close gaps|
-|14.14|System|Queue|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Queue and close gaps|
-|14.15|System|Scheduler|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Scheduler and close gaps|
-|14.16|System|Backup|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Backup and close gaps|
-|14.17|System|Maintenance|AdminSettingsController and AdminStaffController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Maintenance and close gaps|
+|13.14|Reports|Commission|Earned fees and signed reversals across pages|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|13.15|Reports|Settlement|Status totals and seller settlement batches|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|13.16|Reports|Payout|Masked reservations and filtered payout totals|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|13.17|Reports|Reconciliation|Capture and refund findings and seller ledger claims|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|13.18|Reports|Dates|Inclusive UTC date ranges and comparison windows|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|13.19|Reports|Seller filters|Seller-scoped overview, finance reports and downloads|1|1|1|1|1|1|1|Verified locally with synthetic data|Retain finance regression and Chromium checks|
+|13.20|Reports|Category filters|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.21|Reports|Status|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.22|Reports|Pagination|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.23|Reports|Totals|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.24|Reports|Charts|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.25|Reports|CSV|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.26|Reports|Excel|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.27|Reports|Permission scope|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.28|Reports|Formula protection|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.29|Reports|Customer groups|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.30|Reports|Vouchers|Voucher draft totals and exports only|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.31|Reports|Marketing|Aggregate email outcomes and consent-aware inactive carts|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|13.32|Reports|Visits and conversion|Dashboard cohorts and conversion export|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
+|14.1|System|General settings|AdminSettingsController, StorefrontContent and CheckoutController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.2|System|Store details|AdminSettingsController, StorefrontContent and CheckoutController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.3|System|Branding|AdminSettingsController, StorefrontContent and CheckoutController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.4|System|Email|AdminNoticeController, OrderNotices, CampaignPreview and DeliverOrderNotice|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.5|System|Notifications|AdminNoticeController, OrderNotices, CampaignPreview and DeliverOrderNotice|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.6|System|Payments|AdminSettingsController, StorefrontContent and CheckoutController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.7|System|Shipping|CheckoutConfigurationController and CheckoutPricing|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
+|14.8|System|Checkout|AdminSettingsController, StorefrontContent and CheckoutController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.9|System|Users|AdminSettingsController and AdminStaffController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|14.10|System|Roles|AdminSettingsController and AdminStaffController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|14.11|System|Activity|AdminSettingsController and AdminStaffController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|14.12|System|Audit|AdminSettingsController and AdminStaffController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|14.13|System|Health|AdminSettingsController, scheduler, backup commands and admin navigation|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.14|System|Queue|AdminSettingsController, scheduler, backup commands and admin navigation|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.15|System|Scheduler|AdminSettingsController, scheduler, backup commands and admin navigation|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.16|System|Backup|AdminSettingsController, scheduler, backup commands and admin navigation|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
+|14.17|System|Maintenance|AdminSettingsController, StorefrontContent and CheckoutController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |15.1|Standards|Authorization|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Authorization and close gaps|
 |15.2|Standards|CSRF|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify CSRF and close gaps|
 |15.3|Standards|IDOR|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify IDOR and close gaps|
@@ -325,35 +327,35 @@
 |15.11|Standards|Indexes|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Indexes and close gaps|
 |15.12|Standards|Query growth|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Query growth and close gaps|
 |15.13|Standards|Responsive UI|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Responsive UI and close gaps|
-|16.1|Verification|Authentication|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Authentication and close gaps|
-|16.2|Verification|Role matrix|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Role matrix and close gaps|
-|16.3|Verification|Denied routes|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Denied routes and close gaps|
-|16.4|Verification|Validation|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Validation and close gaps|
-|16.5|Verification|Status|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Status and close gaps|
-|16.6|Verification|History|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify History and close gaps|
-|16.7|Verification|Search|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Search and close gaps|
-|16.8|Verification|Pagination|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Pagination and close gaps|
-|16.9|Verification|Exports|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Exports and close gaps|
-|16.10|Verification|Isolation|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Isolation and close gaps|
-|16.11|Verification|Groups|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Groups and close gaps|
-|16.12|Verification|Fields|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Fields and close gaps|
-|16.13|Verification|Localisation|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Localisation and close gaps|
-|16.14|Verification|Conversions|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Conversions and close gaps|
-|16.15|Verification|Voucher safety|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Voucher safety and close gaps|
-|16.16|Verification|Template security|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Template security and close gaps|
-|16.17|Verification|Consent|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Consent and close gaps|
-|16.18|Verification|Finance|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Finance and close gaps|
-|16.19|Verification|Analytics|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Analytics and close gaps|
-|16.20|Verification|SQLite|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify SQLite and close gaps|
-|16.21|Verification|MySQL|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify MySQL and close gaps|
-|16.22|Verification|Regression|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Regression and close gaps|
-|16.23|Verification|Browser widths|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Browser widths and close gaps|
-|16.24|Verification|Pint|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Pint and close gaps|
-|16.25|Verification|JS|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify JS and close gaps|
-|16.26|Verification|Build|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Build and close gaps|
+|16.1|Verification|Authentication|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.2|Verification|Role matrix|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.3|Verification|Denied routes|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.4|Verification|Validation|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.5|Verification|Status|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.6|Verification|History|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.7|Verification|Search|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.8|Verification|Pagination|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.9|Verification|Exports|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.10|Verification|Isolation|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.11|Verification|Groups|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.12|Verification|Fields|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.13|Verification|Localisation|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.14|Verification|Conversions|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.15|Verification|Voucher safety|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.16|Verification|Template security|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.17|Verification|Consent|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.18|Verification|Finance|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.19|Verification|Analytics|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.20|Verification|SQLite|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.21|Verification|MySQL|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.22|Verification|Regression|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.23|Verification|Browser widths|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.24|Verification|Pint|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.25|Verification|JS|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
+|16.26|Verification|Build|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |16.27|Verification|Composer checks|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Composer checks and close gaps|
 |16.28|Verification|Dependency audits|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Dependency audits and close gaps|
-|16.29|Verification|Whitespace|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Whitespace and close gaps|
+|16.29|Verification|Whitespace|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |17.1|Integration|Phase 13 additions|Original register|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Phase 13 additions and close gaps|
 |17.2|Integration|Phase 14 additions|Original register|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Phase 14 additions and close gaps|
 |17.3|Integration|Phase 15 integration|Original register|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Phase 15 integration and close gaps|

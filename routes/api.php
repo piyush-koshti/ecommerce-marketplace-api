@@ -203,6 +203,7 @@ Route::prefix('v1')
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('/seller/accounts/{sellerAccount}/orders', [OrderController::class, 'sellerIndex'])->name('seller.orders.index');
             Route::post('/seller/accounts/{sellerAccount}/orders/{sellerOrder}/shipments', [OrderController::class, 'createShipment'])->name('seller.orders.shipments.store');
+            Route::patch('/seller/accounts/{sellerAccount}/orders/{sellerOrder}/shipments/{parcel}/tracking', [OrderController::class, 'tracking'])->whereNumber('parcel')->name('seller.orders.shipments.tracking');
             Route::patch('/seller/accounts/{sellerAccount}/orders/{sellerOrder}/shipments/{parcel}/dispatch', [OrderController::class, 'dispatchParcel'])->whereNumber('parcel')->name('seller.orders.shipments.dispatch');
             Route::patch('/seller/accounts/{sellerAccount}/orders/{sellerOrder}/status', [OrderController::class, 'sellerStatus'])->name('seller.orders.status');
 

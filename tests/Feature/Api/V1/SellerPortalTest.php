@@ -45,6 +45,17 @@ class SellerPortalTest extends TestCase
         $this->getJson($file)->assertNotFound();
         $this->getJson($base.'/portal')->assertNotFound();
         Sanctum::actingAs($admin);
+        $this->patchJson($review, ['status' => 'rejected', 'reason' => 'Replace proof'])->assertOk();
+        $this->assertDatabaseHas('seller_accounts', ['id' => $seller, 'status' => 'rejected']);
+        Sanctum::actingAs($owner);
+        $this->postJson($base.'/profile', $profile)->assertUnprocessable();
+        $this->assertDatabaseHas('seller_accounts', ['id' => $seller, 'status' => 'rejected']);
+        $profile['logo'] = UploadedFile::fake()->image('replacement.png');
+        $id = $this->post($base.'/profile', $profile + ['document' => UploadedFile::fake()->create('replacement.pdf', 5, 'application/pdf')], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('seller_accounts', ['id' => $seller, 'status' => 'pending_review']);
+        Sanctum::actingAs($admin);
+        $this->patchJson($review, ['status' => 'approved'])->assertConflict();
+        $review = '/api/v1/admin/seller-profiles/'.$id;
         $this->patchJson($review, ['status' => 'approved'])->assertOk();
         $this->patchJson($review, ['status' => 'approved'])->assertConflict();
         Sanctum::actingAs($owner);

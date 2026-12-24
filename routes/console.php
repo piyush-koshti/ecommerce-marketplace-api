@@ -6,12 +6,17 @@ use App\Services\OrderNotices;
 use App\Services\StorefrontContent;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Schedule::call(function (): void {
+    Cache::put('marketplace.scheduler.last_tick', now()->timestamp, now()->addDay());
+})->name('marketplace:scheduler-heartbeat')->everyMinute();
 
 // Opt-in backups; disabled until the operator configures a schedule.
 if (config('marketplace.backup.schedule_enabled')) {

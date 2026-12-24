@@ -16,6 +16,51 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 
+def check_campaign(page, origin, password, env):
+    page.locator('select[name=topic]').select_option(label="marketing")
+    page.get_by_role("button", name="Load settings").click()
+    expect(page.get_by_text("Draft email preview only.", exact=False)).to_be_visible()
+    page.get_by_label("Template name").fill("Reader email")
+    page.get_by_label("Email subject").fill("Hello :name")
+    expect(page.locator("[data-subject-preview]")).to_have_text("Hello Sample customer")
+    html = page.locator("textarea[name=html_body]")
+    html.fill("<img src=x>")
+    assert page.locator("[data-html-preview] img").count() == 0
+    html.fill("<p>Hello :name. Preferences :link</p>")
+    expect(page.locator("[data-html-preview] p")).to_have_text("Hello Sample customer. Preferences https://example.test/preview")
+    page.locator("textarea[name=body]").fill("Hello :name. Preferences :link")
+    expect(page.locator("[data-template-preview]")).to_have_text("Hello Sample customer. Preferences https://example.test/preview")
+    page.get_by_label("Current password").first.fill(password)
+    page.get_by_role("button", name="Save template").click()
+    page.get_by_role("button", name="Confirm", exact=True).click()
+    expect(page.get_by_text("Template version saved. No message sent.", exact=True)).to_be_visible()
+    page.goto(origin + "/admin/marketing")
+    page.get_by_role("link", name="Campaign drafts").click()
+    page.get_by_label("Campaign name").fill("Browser campaign")
+    page.get_by_label("Current password").fill(password)
+    page.get_by_role("button", name="Save draft", exact=True).click()
+    page.get_by_role("button", name="Confirm", exact=True).click()
+    expect(page.get_by_text("Campaign draft saved.")).to_be_visible()
+    page.locator("article input[name=current_password]").fill(password)
+    page.get_by_role("button", name="Test in memory").click()
+    page.get_by_role("button", name="Confirm", exact=True).click()
+    expect(page.get_by_text("Test captured in memory. No external message sent.")).to_be_visible()
+    page.locator("article input[name=current_password]").fill(password)
+    page.get_by_label("Eligible customer ID for queue test").fill("2")
+    page.get_by_role("button", name="Queue simulation").click()
+    page.get_by_role("button", name="Confirm", exact=True).click()
+    expect(page.get_by_text("Simulation queued (1)", exact=True)).to_be_visible()
+    with closing(sqlite3.connect(env["DB_DATABASE"])) as qa:
+        pending = qa.execute("select queue,payload from jobs").fetchall()
+        if len(pending) != 1 or "DeliverOrderNotice" not in pending[0][1]:
+            raise AssertionError("Expected only the campaign test job")
+        assert qa.execute("select channel,status from notice_deliveries").fetchall() == [("campaign_test", "queued")]
+    subprocess.run(["php", "artisan", "queue:work", "database", "--once", "--queue=" + pending[0][0],
+                    "--no-interaction", "--quiet"], env=env, check=True, timeout=120)
+    page.reload()
+    expect(page.get_by_text("Captured in memory (1)", exact=True)).to_be_visible()
+
+
 def check(page, origin, password, width, env):
     page.set_viewport_size({"width": width, "height": 850})
     page.goto(origin + "/admin")
@@ -82,43 +127,7 @@ def check(page, origin, password, width, env):
             page.locator("summary").filter(has_text="Sample Books").click()
             expect(page.get_by_text("Seller group Books", exact=True)).to_be_visible()
         if link == "Notifications" and width == 390:
-            page.locator('select[name=topic]').select_option(label="marketing")
-            page.get_by_role("button", name="Load settings").click()
-            expect(page.get_by_text("Draft email preview only.", exact=False)).to_be_visible()
-            page.get_by_label("Template name").fill("Reader email")
-            page.get_by_label("Email subject").fill("Hello :name")
-            page.locator("textarea[name=html_body]").fill("<p>Hello :name. Preferences :link</p>")
-            page.locator("textarea[name=body]").fill("Hello :name. Preferences :link")
-            expect(page.locator("[data-template-preview]")).to_have_text("Hello Sample customer. Preferences https://example.test/preview")
-            page.get_by_label("Current password").first.fill(password)
-            page.get_by_role("button", name="Save template").click()
-            page.get_by_role("button", name="Confirm", exact=True).click()
-            expect(page.get_by_text("Template version saved. No message sent.", exact=True)).to_be_visible()
-            page.goto(origin + "/admin/marketing")
-            page.get_by_role("link", name="Campaign drafts").click()
-            page.get_by_label("Campaign name").fill("Browser campaign")
-            page.get_by_label("Current password").fill(password)
-            page.get_by_role("button", name="Save draft", exact=True).click()
-            page.get_by_role("button", name="Confirm", exact=True).click()
-            expect(page.get_by_text("Campaign draft saved.")).to_be_visible()
-            page.locator("article input[name=current_password]").fill(password)
-            page.get_by_role("button", name="Test in memory").click()
-            page.get_by_role("button", name="Confirm", exact=True).click()
-            expect(page.get_by_text("Test captured in memory. No external message sent.")).to_be_visible()
-            page.locator("article input[name=current_password]").fill(password)
-            page.get_by_label("Eligible customer ID for queue test").fill("2")
-            page.get_by_role("button", name="Queue simulation").click()
-            page.get_by_role("button", name="Confirm", exact=True).click()
-            expect(page.get_by_text("Simulation queued (1)", exact=True)).to_be_visible()
-            with closing(sqlite3.connect(env["DB_DATABASE"])) as qa:
-                pending = qa.execute("select queue,payload from jobs").fetchall()
-                if len(pending) != 1 or "DeliverOrderNotice" not in pending[0][1]:
-                    raise AssertionError("Expected only the campaign test job")
-                assert qa.execute("select channel,status from notice_deliveries").fetchall() == [("campaign_test", "queued")]
-            subprocess.run(["php", "artisan", "queue:work", "database", "--once", "--queue=" + pending[0][0],
-                            "--no-interaction", "--quiet"], env=env, check=True, timeout=120)
-            page.reload()
-            expect(page.get_by_text("Captured in memory (1)", exact=True)).to_be_visible()
+            check_campaign(page, origin, password, env)
             page.locator("article input[name=current_password]").fill(password)
             page.get_by_role("button", name="Archive draft").click()
             page.get_by_role("button", name="Confirm", exact=True).click()
@@ -422,6 +431,16 @@ def run(directory, analytics=False):
                SESSION_DOMAIN="(null)", SESSION_SECURE_COOKIE="false", MAIL_MAILER="array",
                CACHE_STORE="array", QUEUE_CONNECTION="database", DB_QUEUE_CONNECTION="sqlite",
                APP_KEY="base64:" + base64.b64encode(os.urandom(32)).decode())
+    if os.getenv("QA_JOURNEY"):
+        env.update(MARKETPLACE_COD_ENABLED="true", MARKETPLACE_PRICED_CHECKOUT_PLACEMENT_ENABLED="true",
+                   MARKETPLACE_RETURN_DAYS="14", MARKETPLACE_COD_REFUNDS="manual", RAZORPAY_ENABLED="false")
+    if os.getenv("QA_HEALTH_ONLY") == "1" or os.getenv("QA_JOURNEY"):
+        storage = Path(directory,"storage")
+        for name in ("logs","app/private/backups","framework/views","framework/sessions","framework/cache/data"):
+            (storage / name).mkdir(parents=True)
+        env.update(LARAVEL_STORAGE_PATH=str(storage))
+        (storage / "logs/laravel.log").write_text("[2026-12-24 00:00:00] testing.ERROR: private-log-value\n")
+        (storage / "app/private/backups/application-20261224-120000-111111.zip").touch()
     for command in [["migrate"], ["db:seed", "--class=RolePermissionSeeder"]]:
         subprocess.run(["php", "artisan", *command, "--no-interaction", "--quiet"], env=env, check=True)
     password = secrets.token_urlsafe(24)
@@ -467,7 +486,22 @@ def run(directory, analytics=False):
             config(['marketplace.measure_visits' => true, 'marketplace.synthetic_visits' => true]);
         });
         $app->handleRequest"""))
-    server = subprocess.Popen(["php", "-S", address, str(router)], cwd="public",
+    if analytics and (os.getenv("QA_HEALTH_ONLY") == "1" or os.getenv("QA_JOURNEY")):
+        router.write_text(router.read_text().replace("$app->handleRequest", """
+        $app->useStoragePath(__DIR__.'/storage');
+        $app->handleRequest"""))
+    if analytics and os.getenv("QA_SHIPPING_ONLY") == "1":
+        env["CACHE_STORE"] = "database"
+        router.write_text(router.read_text().replace("$app->handleRequest", r"""
+        $app->booted(function (): void {
+            Illuminate\Support\Facades\Event::listen(Illuminate\Notifications\Events\NotificationSent::class, function ($event): void {
+                if ($event->notification instanceof App\Notifications\EmailOtpNotification) {
+                    file_put_contents(__DIR__.'/fixture-code', $event->notification->otp);
+                }
+            });
+        });
+        $app->handleRequest"""))
+    server = subprocess.Popen(["php", "-d", "opcache.enable_cli=1", "-S", address, str(router)], cwd="public",
                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         if analytics:

@@ -131,3 +131,121 @@ Open Orders and expand the matching order number. Check the seller order number 
 In Finance, open Invoice Gst. Filter by seller account, order ID, seller order status or seller order creation dates. Each seller order includes the latest version of its invoice and each associated credit, even when the credit was issued after the selected creation period. Read amounts in INR paise. Net GST equals invoice GST less credited GST. The page totals cover reconciled rows on that page. Filtered CSV and Excel include every matching page and preserve review flags.
 
 A dash is not zero. For review rows check the original seller invoice, the finalized adjustments and the corresponding credit documents. A credit document does not prove that a refund was transferred. Use payment reconciliation separately. This operational report does not determine statutory reporting periods.
+
+## Reviewing seller payables and ledger entries
+
+Open the seller balance to check available, pending and reserved amounts in INR. Resolve any withheld balance before making an adjustment. Use Seller ledger and filter by entry type, event key, seller, seller order, statement ID or dates. Amounts in the ledger are paise. Page net equals signed amounts less commission. CSV and Excel cover all filtered pages and include the current claim reference. Rejected claims remain in statement history. View payout references on the seller balance with payout permission. They apply to the account, not individual sales. Never retry an adjustment with a new reference without first reconciling the original.
+
+## Preparing a settlement
+
+Open Settlement statements from the seller balance. Select eligible orders on
+one page, choose Preview selected orders and check the ledger IDs, amount,
+commission and net. Preview again if you change the selection. Preparing
+claims the entries. A different reviewer must approve with a password and
+reason. Rejecting releases the claims but preserves the statement. Recheck
+eligibility if the preview changes. Approval is reconciliation only. It does
+not send money or change payout reservations.
+
+## Reviewing payments and seller balances
+
+Open Finance and select Discrepancies. Inspect transactions and refund adjustments.
+Open a review with a reason and your password. After the underlying records agree,
+return to Discrepancies and resolve the review. The payment report retains the history.
+Use the ledger adjustment form for an authorized correction. Reuse the reference
+UUID when retrying and check the ledger before submitting another correction.
+
+On the seller balance screen choose the inclusive dates for a CSV or Excel statement.
+Amounts use paise. Refunded reversals are already included in reversals. Approved
+settlements summarize earnings. Requested and approved payouts reserve money.
+Rejection releases the reservation. Check the masked account before any decision.
+Approval does not transfer funds.
+
+## Comparing financial reports and downloads
+
+In Finance, choose Earned Commissions to review signed amounts, commission
+and net earnings. Commissions lists rule definitions. Choose Settlements or
+Payouts and filter by seller, status and creation date. The last date is
+inclusive. Apply filters before downloading. Use the filtered CSV or Excel
+link for detail rows. Use CSV with totals or Excel with totals to include
+summary rows across all pages. Do not add summary rows to the detail again.
+
+Check the currency, included count and excluded count. INR figures marked
+minor are paise. Requested and approved amounts reserve funds. A rejected
+payout does not reserve funds. Payment attempts are grouped by reconciliation
+result. A seller filter excludes shared payments. Use the order filter for
+an authorized review of a multi-seller transaction.
+
+Invoice GST groups seller orders by creation date and includes subsequent
+issued credits. Open the invoice and credit note registers to investigate
+excluded rows. Missing amounts are unknown. Never interpret them as zero.
+CSV can show a protective apostrophe before formula-like text. Excel displays
+the literal value without running a formula.
+
+Seller owners can open Reports, select commissions, settlement batches,
+payouts or reconciliation and run a dated report. Reconciliation shows
+which ledger entries have a statement claim. CSV and Excel downloads include
+filtered totals where available. Settlement eligibility is separate from
+approved batches.
+
+## Filtering by day and seller
+
+Use UTC calendar dates. Enter the same date twice for one day. Leave either
+end blank for an open range. Apply the filters before downloading. Inventory
+uses the stock update date. The overview uses order creation dates. Its
+comparison defaults to seven days, while undated order totals cover all dates.
+
+A seller account ID limits whole-order financial comparisons to orders
+belonging entirely to that seller. Use the ledger or Invoice GST to include
+the seller's portion of shared orders. The operational Orders list shows
+whole orders containing that seller. Other dashboard counters remain global.
+
+## Sales and statistics
+
+Open Sales reports with report and order viewing permissions. Select the grouping, inclusive UTC dates, seller ID, category and seller order status. A parent includes its descendants. Choose the sort and apply the filters before using CSV or Excel. Each file covers all pages and includes totals by currency. An order may appear in multiple groups but counts once in the currency total. Customer reports require customer viewing permission and omit guest orders.
+
+Use Inventory to review low stock and open Movement history for a selected offer. Stock dates filter the last stock update. Movement downloads include the full history of the selected item. Overview provides conversion downloads without seller filtering. Marketing provides email outcome downloads across all groups for the selected dates. Reviewing inactive carts sends no reminders.
+
+## Shipping rules and parcel tracking
+
+Open Shipping rules as an operations administrator with order management access. Use a six-digit PIN or * for the default. Set serviceability, charge, optional state and free-shipping minimum, plus the GST rate and mode for serviceable rules. Confirm the marketplace change with your password. Search by exact code and seller ID to inspect seller rules. Seller owners maintain their own settings.
+
+An exact PIN takes priority over the default in each scope. A marketplace denial blocks delivery even if a seller allows the destination. The seller rate takes priority when present. Each seller qualifies for free shipping separately on their discounted merchandise value. Check the quote again after an address or rule change.
+
+In Orders, combine the seller ID with the seller order number or tracking number. The filters must match the same seller group. Open the matching order to inspect all groups, payment attempts, address snapshots and the status history. A shared order retains its full order total.
+
+Sellers with order management access can assign packed units to separate parcels and correct a created parcel before dispatch. Dispatch individual parcels while units remain. Use Mark shipped for the final dispatch, then Mark delivered when the seller group has arrived. Operations staff can also correct in-transit tracking. Expand the parcel, enter its carrier and tracking number, save and confirm. Reload after a conflict. Delivered parcels are locked. Corrections appear in the order history.
+
+Registered buyers open their order details. Guests request a code using their order number and checkout email, then use the same browser session to view the time-limited result. A courier link is available only for configured carriers. Recording a shipment does not book a courier or verify delivery externally.
+
+## Coupon eligibility and redemption
+
+Open Coupons to create a marketplace code or filter by seller to review seller codes. Use a unique code across all sellers. Enter the validity window with a UTC offset. The start is inclusive and the end is exclusive. Choose a fixed amount or a percentage, then set the minimum eligible subtotal, maximum discount and redemption limits as needed.
+
+Each populated restriction must match. Within a list, any listed ID qualifies. Customer and active group lists are for marketplace administrators. A signed-in customer without an assigned group uses the active default group. Seller owners can target categories, products they offer and their own offers under Shipping and coupons. Their discounts apply only to their own eligible items.
+
+The buyer can apply one code per checkout. Review the discount before placing the order. Placement checks eligibility and remaining uses again. Review redemption history and coupon reports before investigating a limit. Later rule changes do not reprice an existing order or its refund.
+
+## Homepage collections
+
+Open an active top-level category or approved product to set its homepage position. Lower numbers take priority during the scheduled interval. Clearing the position removes the schedule. The first four root categories supply collections, each with up to four available products from that category and its immediate children. Empty sections stay hidden. Product priority also applies inside collections. Check inventory, seller approval and the schedule if an item is missing.
+
+
+## Notifications and delivery review
+
+Select an event and channel, then load settings. Preview the subject and body with sample values. Formatted previews support p, strong, em and br without attributes. Blank HTML uses plain text. Draft email fields are for review and memory tests only. Use Only this event to narrow deliveries. Totals precede the status filter. Marketing simulations never establish provider delivery. Retry only failed in-app messages after checking the cause. Resolve uncertain external submissions with the provider before any manual action. Customers and sellers can manage their own preferences in Notifications.
+
+
+## Marketplace settings
+
+Super administrators can review the ten most recent versions under Recent settings changes. The history shows staff IDs and changed field names. Reload before resubmitting after a version conflict. Omitting an optional field preserves its value. Clearing a contact field explicitly removes it. Logo and favicon uploads must meet the displayed format and size limits.
+
+Checkout pauses affect quote options and new placements. They do not change existing orders or enable a payment method disabled by deployment. The maintenance notice is public. Keep internal operations details out of it. Display units and directory labels leave stored measurements and tax rules unchanged.
+
+
+## Operating checks and recovery
+
+Super administrators can open System health to inspect queue counts and the oldest ready job. Delayed jobs have a future availability time. Reserved jobs may still be running. Check the worker service and investigate failures before retrying. Use log severity counts for triage and keep raw logs private. The scheduler writes a heartbeat each minute. After three minutes without a tick, check the host schedule and shared cache. A tick does not establish that individual tasks succeeded.
+
+Backup time applies only when deployment scheduling is enabled. The application archive requires a dedicated key and ZIP encryption support. Creation checks the encrypted manifest and file hashes. Database dumps require MySQL and a compatible client. Protect private SQL files with encrypted storage and keep keys separate. Do not rely on file size or a successful command alone.
+
+For an authorized recovery drill, use only synthetic fixtures in a new isolated instance with no production access. Restore the SQL dump into an empty QA database. Compare migration count, table counts, keys, indexes, settings, notification states and financial snapshots. Extract the application archive into an empty private QA directory, compare every file to the encrypted manifest and reject missing or changed entries. Keep external integrations disabled. Record the results and stop the temporary server. Escalate discrepancies before any release decision.

@@ -53,8 +53,11 @@
     <section class="mt-4 rounded-xl bg-white p-5">
         <h2 class="font-semibold">Marketing email records across all groups</h2>
         <p>Grouped by current delivery status and filtered by creation date in {{ config('app.timezone') }}. Historical group membership is unavailable.</p>
+        @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
+            <a class="mr-3 underline" href="{{ route('admin.marketing', [...request()->only('from','until'),'outcomes'=>$format]) }}">Email outcomes {{ $label }}</a>
+        @endforeach
         @forelse($outcomes as $row)
-            <p>{{ $row->status }} &middot; {{ $row->total }}</p>
+            <p><meter aria-label="Share of email records" value="{{ $row->total }}" max="{{ $outcomes->sum('total') }}"></meter> {{ $row->status }} &middot; {{ $row->total }}</p>
         @empty
             <p>No marketing email records for these dates.</p>
         @endforelse

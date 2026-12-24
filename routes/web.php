@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminInventoryController;
 use App\Http\Controllers\AdminNoticeController;
 use App\Http\Controllers\AdminPortalController;
+use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminReviewController;
 use App\Http\Controllers\AdminSettingsController;
 use App\Http\Controllers\AdminStaffController;
@@ -28,6 +29,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
     Route::post('login', 'login')->middleware('throttle:5,1,admin-login')->name('authenticate');
     Route::middleware([RequireAdminSession::class, 'auth.session'])->group(function (): void {
         Route::get('/', 'overview')->name('home');
+        Route::get('reports', [AdminReportController::class, 'index'])->middleware(['permission:reports.view', 'permission:orders.view'])->name('reports');
         Route::view('profile', 'admin.portal')->name('profile');
         Route::post('password', 'password')->middleware('throttle:5,1,admin-password')->name('password');
         Route::post('logout', 'logout')->name('logout');
@@ -65,10 +67,12 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         Route::middleware(['role:super_admin,finance_admin', 'permission:finance.view'])->controller(AdminFinanceController::class)->group(function (): void {
             Route::get('vouchers', [AdminVoucherController::class, 'index'])->name('vouchers');
             Route::post('vouchers/{voucher?}', [AdminVoucherController::class, 'save'])->whereNumber('voucher')->middleware(['role:super_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-drafts'])->name('vouchers.save');
+            Route::get('balances/{seller}/statement', 'accountStatement')->name('balance.statement');
             Route::get('finance/{section}', 'report')->whereIn('section', array_keys(AdminFinanceController::REPORTS))->name('finance');
             Route::get('settlements/{seller}/{batch}/statement', 'statement')->whereNumber(['seller', 'batch'])->name('settlements.statement');
             Route::get('settlements/{seller}', 'settlements')->name('settlements');
             Route::middleware(['permission:finance.reconcile', 'throttle:10,1,finance-review'])->group(function (): void {
+                Route::post('finance/payments/{intent}/review', 'reviewPayment')->whereNumber('intent')->name('finance.review');
                 Route::post('finance/commissions', 'rule')->name('finance.rule');
                 Route::post('finance/ledger', 'adjust')->name('finance.adjust');
                 Route::post('finance/commissions/{rule}', 'toggle')->whereNumber('rule')->name('finance.toggle');
@@ -89,6 +93,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
             Route::middleware('permission:orders.manage')->group(function (): void {
                 Route::get('cases/{adjustment}/evidence', [ReturnController::class, 'evidence'])->whereNumber('adjustment')->name('case.evidence');
                 Route::post('cases/{adjustment}', [AdminReviewController::class, 'decideCase'])->whereNumber('adjustment')->middleware('throttle:10,1,case-review')->name('case.decide');
+                Route::post('orders/{group}/shipments/{parcel}/tracking', [AdminReviewController::class, 'tracking'])->whereNumber('parcel')->middleware(['permission:orders.view', 'throttle:15,1,tracking'])->name('orders.tracking');
                 Route::post('orders/{order}/customer-notes', [AdminReviewController::class, 'publishNote'])->middleware(['permission:orders.view', 'throttle:10,1,customer-notes'])->name('orders.publish');
                 Route::post('cancellations/{group}', [AdminReviewController::class, 'cancel'])->middleware('throttle:10,1,cancellation')->name('cancellation');
             });

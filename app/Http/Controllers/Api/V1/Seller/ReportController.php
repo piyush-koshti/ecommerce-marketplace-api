@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Api\V1\Seller;
 
 use App\Http\Controllers\Controller;
 use App\Models\SellerAccount;
+use App\Services\FinancialTotals;
+use App\Services\MarketplaceExport;
+use App\Services\ReportFilters;
 use App\Support\Api\ApiResponse;
-use App\Support\CsvCell;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
@@ -19,17 +21,24 @@ class ReportController extends Controller
         $seller = $sellerAccount->id;
         abort_unless($sellerAccount->status === 'approved' && $request->user()->hasVerifiedEmail() &&
             $sellerAccount->users()->whereKey($request->user()->id)->wherePivot('status', 'active')->wherePivot('membership_role', 'owner')->exists(), 404);
-        $dates = $request->validate(['from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'], 'format' => ['nullable', 'in:csv'], 'page' => ['sometimes', 'integer', 'min:1']]);
+        $dates = $request->validate([...ReportFilters::dates($request, 'to'), 'seller_account_id' => ['nullable', 'integer', Rule::in([$seller])], 'format' => ['nullable', 'in:csv,xlsx'], 'totals' => 'nullable|boolean', 'status' => 'nullable|string|max:40', 'page' => ['sometimes', 'integer', 'min:1']]);
         $groups = DB::table('seller_orders as s')->where('s.seller_account_id', $seller);
         $stock = DB::table('seller_offers as o')->join('inventory_items as i', 'i.seller_offer_id', '=', 'o.id')->where('o.seller_account_id', $seller);
         [$query,$date,$key] = match ($report) {
+            'settlement-batches' => [DB::table('seller_settlements')->where('seller_account_id', $seller)->select('id', 'status', 'net_minor', 'created_at', 'updated_at'), 'created_at', 'id'],
+            'reconciliation' => [$groups->join('seller_ledger as l', 'l.seller_order_id', '=', 's.id')->where('l.seller_account_id', $seller)
+                ->leftJoin('settlement_entries as e', 'e.claimed_ledger_id', '=', 'l.id')
+                ->leftJoin('seller_settlements as b', function ($join) use ($seller): void {
+                    $join->on('b.id', '=', 'e.seller_settlement_id')->where('b.seller_account_id', $seller);
+                })->select('s.seller_order_number', 'l.event_key', 'l.amount_minor', 'l.commission_minor', 'b.id as statement_id', 'l.created_at')
+                ->selectRaw("l.amount_minor-l.commission_minor as net_minor, CASE WHEN l.commission_minor IS NULL OR (e.claimed_ledger_id IS NOT NULL AND (b.id IS NULL OR e.ledger_id<>l.id)) THEN 'review' ELSE COALESCE(b.status,'unclaimed') END AS reconciliation"), 'l.created_at', 'l.id'],
             'settlements' => [$groups->join('seller_ledger as l', 'l.seller_order_id', '=', 's.id')->join('orders as parent', 'parent.id', '=', 's.order_id')->where('l.seller_account_id', $seller)
                 ->select('s.seller_order_number', 's.status as fulfilment', 'parent.payment_method', 'parent.payment_status', 'l.hold_days', 'l.created_at')
                 ->selectSub(DB::table('shipments')->whereColumn('seller_order_id', 's.id')->selectRaw('MAX(delivered_at)'), 'delivered_at')
                 ->selectSub(DB::table('cod_collections')->whereColumn('seller_order_id', 's.id')->select('amount_minor'), 'collected_minor')
                 ->whereNull('l.order_adjustment_id')->where('l.event_key', 'like', 'order-%')
                 ->selectSub(DB::table('seller_ledger as entries')->whereColumn('entries.seller_order_id', 's.id')->where('entries.seller_account_id', $seller)->selectRaw('SUM(amount_minor-commission_minor)'), 'net_minor'), 'l.created_at', 'l.id'],
-            'commissions' => [$groups->join('seller_ledger as l', 'l.seller_order_id', '=', 's.id')->where('l.seller_account_id', $seller)->select('s.seller_order_number', 'l.event_key', 'l.created_at', 'l.amount_minor', 'l.commission_minor', 'l.lines as calculation'), 'l.created_at', 'l.id'],
+            'commissions' => [$groups->join('seller_ledger as l', 'l.seller_order_id', '=', 's.id')->where('l.seller_account_id', $seller)->select('s.seller_order_number', 'l.event_key', 'l.created_at', 'l.amount_minor', 'l.commission_minor', 'l.lines as calculation')->selectRaw('l.amount_minor-l.commission_minor as net_minor'), 'l.created_at', 'l.id'],
             'sales' => [$groups->join('seller_ledger as l', 'l.seller_order_id', '=', 's.id')->where('l.seller_account_id', $seller)
                 ->select('s.seller_order_number', 'l.created_at', 'l.event_key', 'l.amount_minor', 'l.commission_minor', 'l.hold_days')->selectRaw('l.amount_minor-l.commission_minor as net_minor'), 'l.created_at', 'l.id'],
             'orders' => [$groups->select('s.seller_order_number', 's.status', 's.created_at'), 's.created_at', 's.id'],
@@ -47,29 +56,55 @@ class ReportController extends Controller
                 ->where('c.scope', $seller)->where('s.seller_account_id', $seller)->select('c.code', 's.seller_order_number', 'r.created_at'), 'r.created_at', 'r.id'],
             default => abort(404),
         };
-        if (! empty($dates['from'])) {
-            $query->where($date, '>=', $dates['from']);
-        }
-        if (! empty($dates['to'])) {
-            $query->where($date, '<', Carbon::parse($dates['to'])->addDay());
+        ReportFilters::period($query, $request, $date, 'to');
+        if (isset($dates['status'])) {
+            abort_unless(in_array($report, ['payouts', 'settlement-batches', 'orders', 'refunds', 'returns'], true), 422, 'Status is unavailable for this report.');
+            $query->where(in_array($report, ['returns', 'refunds'], true) ? 'a.status' : 'status', $dates['status']);
         }
         $query->orderByDesc($key);
-        if (($dates['format'] ?? null) !== 'csv') {
-            return ApiResponse::success($query->paginate(25))->header('Cache-Control', 'private, no-store');
+        if ($report === 'products') {
+            $query->orderBy('t.product_name');
+        }
+        $totals = FinancialTotals::forReport(match ($report) {
+            'commissions' => 'commissions-earned',
+            'settlements' => 'settlement-eligibility',
+            default => $report,
+        });
+        if (! isset($dates['format'])) {
+            if ($totals) {
+                foreach ((clone $query)->lazy(500) as $row) {
+                    $totals->add($row);
+                }
+            }
+            $page = $query->paginate(25)->withQueryString();
+
+            return ApiResponse::success($page->toArray() + ['totals' => $totals?->rows()])->header('Cache-Control', 'private, no-store');
         }
 
-        return response()->streamDownload(function () use ($query): void {
-            $out = fopen('php://output', 'wb');
-            $first = true;
-            foreach ($query->lazy(500) as $row) {
-                if ($first) {
-                    fputcsv($out, array_keys((array) $row), ',', '"', '');
-                    $first = false;
-                }
-                $values = array_map(CsvCell::format(...), (array) $row);
-                fputcsv($out, $values, ',', '"', '');
+        $export = app(MarketplaceExport::class);
+        $rows = $this->exportRows($query->lazy(500), $request->boolean('totals') ? $totals : null);
+
+        return $export->stream($rows, $report, $dates['format']);
+    }
+
+    /** @param iterable<object> $records
+     * @return \Generator<int,list<mixed>>
+     */
+    private function exportRows(iterable $records, ?FinancialTotals $totals): \Generator
+    {
+        $columns = [];
+        foreach ($records as $row) {
+            if (! $columns) {
+                $columns = array_keys((array) $row);
+                yield $columns;
             }
-            fclose($out);
-        }, $report.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+            $totals?->add($row);
+            yield array_values((array) $row);
+        }
+        if (! $columns) {
+            yield ['No matching records'];
+        } elseif ($totals) {
+            yield from $totals->footers($columns);
+        }
     }
 }

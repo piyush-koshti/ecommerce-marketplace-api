@@ -20,7 +20,7 @@ class CartController extends Controller
     public function show(Request $request): JsonResponse
     {
         $cart = $this->resolveCart($request, $request->user() !== null);
-        $payload = $cart?->load(['items.offer.variant.product', 'items.offer.sellerAccount', 'items.offer.inventory']);
+        $payload = $cart?->load(['items.offer.variant.product', 'items.offer.sellerAccount:id,display_name,slug,status', 'items.offer.inventory']);
         if ($payload === null && ($request->user() || $request->hasHeader('X-Guest-Cart-Token'))) {
             $payload = ['items' => []];
         }

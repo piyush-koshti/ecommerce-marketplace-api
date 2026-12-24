@@ -60,6 +60,10 @@ class PortalController extends Controller
                 abort_if($data[$field] === false, 503, 'Upload failed.');
             }
 
+            if ($seller->status === 'rejected') {
+                $seller->update(['status' => 'pending_review']);
+            }
+
             return DB::table('seller_profiles')->insertGetId(['seller_account_id' => $seller->id, 'submitted_by' => $request->user()->id,
                 'details' => Crypt::encryptString(json_encode($data, JSON_THROW_ON_ERROR)), 'status' => 'pending', 'created_at' => now()]);
         });

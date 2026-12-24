@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\CampaignPreview;
 use App\Services\MarketplaceExport;
+use App\Services\ReportFilters;
 use App\Services\SellerFinance;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -22,9 +23,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminPortalController extends Controller
 {
-    public function marketing(Request $request): View
+    public function marketing(Request $request): View|StreamedResponse
     {
-        $filters = $request->validate(['inactive_before' => 'nullable|date_format:Y-m-d|before_or_equal:today', 'group' => 'nullable|integer|exists:customer_groups,id', 'from' => 'nullable|date_format:Y-m-d', 'until' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')]]);
+        $filters = $request->validate(['outcomes' => 'nullable|in:csv,xlsx', 'inactive_before' => 'nullable|date_format:Y-m-d|before_or_equal:today', 'group' => 'nullable|integer|exists:customer_groups,id', 'from' => 'nullable|date_format:Y-m-d', 'until' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')]]);
         $groups = DB::table('customer_groups')->where('active', true)->orderBy('name')->get();
         $default = $groups->firstWhere('default_slot', true)?->id ?? 0;
         $eligible = CampaignPreview::audience(User::customerAccounts());
@@ -50,14 +51,14 @@ class AdminPortalController extends Controller
         $subscribers = $eligible->orderByDesc('users.id')->paginate(25, ['users.id', 'prefs.updated_at as preference_updated_at'])->withQueryString();
         $suppressed = User::customerAccounts()->join('notification_preferences as prefs', 'prefs.user_id', '=', 'users.id')->whereNotNull('prefs.marketing_suppressed_at')->orderByDesc('users.id')->paginate(25, ['users.id', 'prefs.marketing_suppressed_at'], 'blocked')->withQueryString();
         $history = DB::table('notice_deliveries')->where('marketing', true)->where('channel', 'email');
-        if (isset($filters['from'])) {
-            $history->where('created_at', '>=', $filters['from'].' 00:00:00');
-        }
-        if (isset($filters['until'])) {
-            $history->where('created_at', '<=', $filters['until'].' 23:59:59');
-        }
+        ReportFilters::period($history, $request);
         $outcomes = $history->selectRaw('status, count(*) as total')->groupBy('status')->orderBy('status')->get();
-        $this->record($request);
+        $this->record($request, $request->only('from', 'until', 'outcomes'));
+        if (isset($filters['outcomes'])) {
+            $rows = $outcomes->map(fn (object $row): array => [$row->status, $row->total])->prepend(['status', 'total']);
+
+            return app(MarketplaceExport::class)->stream($rows, 'marketing-outcomes', $filters['outcomes']);
+        }
 
         return view('admin.marketing', compact('carts', 'suppressed', 'subscribers', 'groups', 'outcomes'));
     }
@@ -126,11 +127,14 @@ class AdminPortalController extends Controller
 
     public function customers(Request $request): View|StreamedResponse
     {
-        $data = $request->validate(['search' => 'nullable|string|max:100', 'status' => 'nullable|in:active,suspended']);
+        $data = $request->validate(['customer_id' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:100', 'status' => 'nullable|in:active,suspended']);
         $groupFilter = $request->validate(['group' => 'nullable|integer|min:0', 'format' => 'nullable|in:csv,xlsx']);
         $groups = DB::table('customer_groups')->orderBy('name')->get()->keyBy('id');
         $defaultGroup = $groups->firstWhere('default_slot', true)?->id ?? 0;
         $accounts = User::customerAccounts()->leftJoin('customer_memberships as membership', 'membership.user_id', '=', 'users.id');
+        if (isset($data['customer_id'])) {
+            $accounts->where('users.id', $data['customer_id']);
+        }
         if (isset($groupFilter['group'])) {
             $accounts->whereRaw('COALESCE(membership.group_id, ?) = ?', [$defaultGroup, (int) $groupFilter['group']]);
         }
@@ -202,10 +206,22 @@ class AdminPortalController extends Controller
         return back()->with('status', 'Account status updated.');
     }
 
-    public function overview(Request $request): View
+    public function overview(Request $request): View|StreamedResponse
     {
-        $request->validate(['from' => 'nullable|date_format:Y-m-d', 'until' => 'nullable|date_format:Y-m-d']);
+        $request->validate(ReportFilters::dates($request) + ['conversion' => 'nullable|in:csv,xlsx', 'seller_account_id' => 'nullable|integer|min:1']);
         $user = $request->user();
+        if ($request->filled('conversion')) {
+            abort_unless($user->hasAdminPermission('finance.view') && $user->hasAdminPermission('reports.view'), 403);
+            $request->validate(['seller_account_id' => 'prohibited']);
+            $rows = [['from', 'through', 'orders', 'visits', 'converted', 'conversion_percent']];
+            foreach ($this->financialOverview($request)['comparison'] as $period) {
+                $rate = $period['sessions'] ? number_format(100 * $period['converted'] / $period['sessions'], 2, '.', '') : null;
+                $rows[] = [$period['from'], $period['through'], $period['orders'], $period['sessions'], $period['converted'], $rate];
+            }
+            $this->record($request, $request->only('from', 'until', 'conversion'));
+
+            return app(MarketplaceExport::class)->stream($rows, 'conversion', $request->input('conversion'));
+        }
         $metrics = [];
         $recent = [];
         $registrations = [];
@@ -241,12 +257,7 @@ class AdminPortalController extends Controller
             }
             $query = DB::table($table);
             if ($module === 'orders') {
-                if ($request->filled('from')) {
-                    $query->where('created_at', '>=', $request->date('from'));
-                }
-                if ($request->filled('until')) {
-                    $query->where('created_at', '<', $request->date('until')->addDay());
-                }
+                $query = $this->overviewOrders($request);
                 $recent = (clone $query)->latest('id')->limit(6)->get(['order_number', 'status', 'created_at']);
             }
             $counts = $query->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
@@ -259,28 +270,37 @@ class AdminPortalController extends Controller
         return view('admin.portal', compact('metrics', 'recent', 'registrations', 'activity', 'finance'));
     }
 
-    private function financialOverview(Request $request): array
+    private function overviewOrders(Request $request, bool $applyDates = true): \Illuminate\Database\Query\Builder
     {
         $orders = DB::table('orders');
-        if ($request->filled('from')) {
-            $orders->where('created_at', '>=', $request->date('from'));
+        if ($request->filled('seller_account_id')) {
+            $orders->whereIn('id', ReportFilters::exclusiveOrders($request->integer('seller_account_id')));
         }
-        if ($request->filled('until')) {
-            $orders->where('created_at', '<', $request->date('until')->addDay());
+        if ($applyDates) {
+            ReportFilters::period($orders, $request);
         }
+
+        return $orders;
+    }
+
+    private function financialOverview(Request $request): array
+    {
+        $orders = $this->overviewOrders($request);
         $payments = (clone $orders)->groupBy('payment_status')->selectRaw('payment_status, count(*) as total')->pluck('total', 'payment_status');
         $totals = (clone $orders)->selectRaw('currency, sum(subtotal) as gmv, sum(grand_total) as payable')->groupBy('currency')->get();
         $trend = (clone $orders)->selectRaw('date(created_at) as sales_day, currency, sum(subtotal) as gmv, count(*) as orders')->groupByRaw('date(created_at), currency')->orderByDesc('sales_day')->orderBy('currency')->limit(14)->get();
         $end = ($request->date('until') ?? today())->startOfDay()->addDay();
         $start = $request->date('from')?->startOfDay() ?? $end->copy()->subDays(7);
-        abort_if($start >= $end, 422, 'Choose a valid comparison range.');
+        if ($start >= $end) {
+            $end = $start->copy()->addDay();
+        }
         $previous = $start->copy()->subDays((int) $start->diffInDays($end));
         $comparison = [];
-        $visitsEnabled = RecordStorefrontVisit::enabled();
+        $visitsEnabled = ! $request->filled('seller_account_id') && RecordStorefrontVisit::enabled();
         $coverage = $visitsEnabled ? DB::table('storefront_visits')->min('started_at') : null;
         $online = $coverage ? DB::table('storefront_visits')->where('seen_at', '>', now()->subMinutes(5))->count() : null;
         foreach ([[$start, $end], [$previous, $start]] as [$first,$after]) {
-            $period = DB::table('orders')->where('created_at', '>=', $first)->where('created_at', '<', $after);
+            $period = $this->overviewOrders($request, false)->where('created_at', '>=', $first)->where('created_at', '<', $after);
             $cohort = DB::table('seller_orders as so')->joinSub(clone $period, 'o', 'o.id', '=', 'so.order_id')
                 ->leftJoin('seller_ledger as l', 'l.seller_order_id', '=', 'so.id')
                 ->selectRaw('o.currency, sum(l.commission_minor) as fees, count(*) - count(l.commission_minor) as missing')
@@ -296,9 +316,9 @@ class AdminPortalController extends Controller
         $refunds = DB::table('order_adjustments')->joinSub($groups, 'groups_for_orders', 'groups_for_orders.id', '=', 'order_adjustments.seller_order_id')
             ->where('status', 'refunded')->selectRaw('currency, sum(amount_minor) as refunded')->groupBy('currency')->get();
 
-        $sellers = DB::table('seller_accounts')->orderBy('id')->simplePaginate(10, ['id', 'legal_business_name'], 'balances')->withQueryString();
+        $sellers = DB::table('seller_accounts')->when($request->filled('seller_account_id'), fn ($query) => $query->where('id', $request->integer('seller_account_id')))->orderBy('id')->simplePaginate(10, ['id', 'legal_business_name'], 'balances')->withQueryString();
         $selection = $request->validate(['balance_seller' => 'nullable|integer|min:1|exists:seller_accounts,id']);
-        $selected = $selection['balance_seller'] ?? null;
+        $selected = $request->filled('seller_account_id') && $request->integer('seller_account_id') !== $request->integer('balance_seller') ? null : ($selection['balance_seller'] ?? null);
         $balance = $selected ? app(SellerFinance::class)->balance((int) $selected) : null;
 
         return compact('payments', 'totals', 'trend', 'ledger', 'refunds', 'sellers', 'balance', 'selected', 'comparison', 'online', 'coverage');
@@ -359,7 +379,7 @@ class AdminPortalController extends Controller
 
     public function audits(Request $request): View
     {
-        $filters = $request->validate(['actor_id' => 'nullable|integer|min:1', 'module' => 'nullable|string|regex:/^[a-zA-Z0-9.]+$/|max:80', 'action' => 'nullable|string|max:160', 'from' => 'nullable|date_format:Y-m-d', 'until' => 'nullable|date_format:Y-m-d']);
+        $filters = $request->validate(['actor_id' => 'nullable|integer|min:1', 'module' => 'nullable|string|regex:/^[a-zA-Z0-9.]+$/|max:80', 'action' => 'nullable|string|max:160', ...ReportFilters::dates($request)]);
         $query = DB::table('marketplace_audits');
         foreach (['actor_id', 'action'] as $key) {
             if (isset($filters[$key])) {

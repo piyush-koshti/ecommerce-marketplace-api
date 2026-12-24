@@ -44,6 +44,9 @@ class InvoiceTaxReport
     public function __invoke(object $row): object
     {
         $empty = array_fill_keys(self::columns(), null);
+        if (isset($row->currency) && $row->currency !== 'INR') {
+            return (object) ((array) $row + $empty + ['review' => 'Review invoice currency']);
+        }
         $documents = $this->versions->get($row->id, collect())->uniqueStrict('document_key')->keyBy('document_key');
         $original = $documents->pull('invoice-'.$row->id);
         if (! $original) {

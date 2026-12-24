@@ -55,7 +55,7 @@ class CheckoutQuoteService
                 return [
                     'seller_offer_id' => $offer->id, 'quantity' => $line['quantity'],
                     'product_name' => $offer->variant->product->name, 'variant_name' => $offer->variant->name,
-                    'seller_name' => $offer->sellerAccount->display_name, 'seller_sku' => $offer->seller_sku,
+                    'seller_name' => $offer->sellerAccount->display_name ?: $offer->sellerAccount->slug, 'seller_sku' => $offer->seller_sku,
                     'unit_price' => $offer->price, 'line_total' => CheckoutPricing::decimal($line['gross']),
                 ];
             }, $lines));

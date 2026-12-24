@@ -3,16 +3,34 @@
     <p class="my-4">Statements match eligible ledger entries. Approval records reconciliation only. It does not transfer funds or change payout reservations.</p>
     <a class="underline" href="{{ route('admin.balance',$seller) }}">Check seller balance and exceptions</a>
     @php($review = auth()->user()->hasAdminPermission('finance.reconcile'))
-    <form class="my-5 grid gap-4 rounded-xl bg-white p-5" method="post" action="{{ route('admin.settlements.prepare',$seller) }}">
-        @csrf
+    <form class="my-5 grid gap-4 rounded-xl bg-white p-5" method="get" action="{{ route('admin.settlements',$seller) }}">
+        <input type="hidden" name="orders" value="{{ $orders->currentPage() }}">
         <h2 class="font-semibold">Eligible orders on this page</h2>
         @forelse($lines as $id=>$line)
-            <label class="flex items-center gap-3">@if($review)<input class="max-w-5" name="orders[]" type="checkbox" value="{{ $id }}">@endif {{ $line['order'] }} · INR {{ number_format($line['net']/100,2) }}</label>
+            <label class="flex items-center gap-3 break-all">
+                @if($canPrepare)<input class="max-w-5" name="selected[]" type="checkbox" value="{{ $id }}" @checked($preview->has($id))>@endif
+                {{ $line['order'] }} / INR {{ number_format($line['net']/100,2) }}
+            </label>
         @empty
             <p>No eligible entries here. Check reconciliation or browse other delivery pages.</p>
         @endforelse
-        @if($review && $lines->isNotEmpty())<button>Prepare statement for review</button>@endif
+        @if($canPrepare && $lines->isNotEmpty())<button>Preview selected orders</button>@endif
     </form>
+    @if($preview->isNotEmpty())
+        <form method="post" action="{{ route('admin.settlements.prepare',$seller) }}" class="my-5 grid gap-3 rounded-xl bg-white p-5">
+            @csrf
+            <input type="hidden" name="preview" value="{{ $fingerprint }}">
+            <h2 class="font-semibold">Statement preview</h2>
+            @foreach($preview as $id=>$line)
+                <input type="hidden" name="orders[]" value="{{ $id }}">
+                <p class="break-all">{{ $line['order'] }} / Ledger entries {{ implode(', ', $line['entries']) }}</p>
+            @endforeach
+            <p>Amount INR {{ number_format($preview->sum('amount')/100,2) }} / Commission INR {{ number_format($preview->sum('commission')/100,2) }}</p>
+            <strong>Statement net INR {{ number_format($preview->sum('net')/100,2) }}</strong>
+            <p>Only the orders listed in this preview will be claimed. Preview again after changing your selection.</p>
+            <button>Prepare statement for review</button>
+        </form>
+    @endif
     {{ $orders->links() }}
     @foreach($batches as $batch)
         <article class="my-4 rounded-xl bg-white p-5">

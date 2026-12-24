@@ -51,7 +51,7 @@ class CatalogController extends Controller
                 'variants' => fn ($v) => $v->where('is_active', true)->with(['offers' => fn ($o) => $o->where('status', 'active')
                     ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
                     ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'))
-                    ->with(['sellerAccount', 'inventory'])])]);
+                    ->with(['sellerAccount:id,display_name,slug,status', 'inventory'])])]);
 
         if (! empty($filters['q'])) {
             $term = trim($filters['q']);
@@ -108,7 +108,7 @@ class CatalogController extends Controller
                 'variants' => fn ($v) => $v->where('is_active', true)->with(['offers' => fn ($o) => $o->where('status', 'active')
                     ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
                     ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'))
-                    ->with(['sellerAccount', 'inventory'])])])->firstOrFail();
+                    ->with(['sellerAccount:id,display_name,slug,status', 'inventory'])])])->firstOrFail();
 
         $product->media->each(function ($media) {
             $media->url = Storage::disk($media->disk)->url($media->path);

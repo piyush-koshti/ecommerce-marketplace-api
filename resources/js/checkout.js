@@ -402,6 +402,9 @@ const ruleFields = {
         ['customer_limit', 'Usage limit per customer', 'number', 'optional'],
         ['registered_only', 'Registered customers only', 'checkbox'],
         ['reduces_taxable_value', 'Discount reduces taxable value', 'checkbox'],
+        ['product_ids', 'Eligible product IDs, separated by commas', 'text', 'optional'],
+        ['customer_ids', 'Customer IDs, separated by commas', 'text', 'optional'],
+        ['customer_group_ids', 'Active customer group IDs, separated by commas', 'text', 'optional'],
         ['category_ids', 'Eligible category IDs, separated by commas', 'text', 'optional'],
         ['offer_ids', 'Eligible offer IDs, separated by commas', 'text', 'optional'],
     ],
@@ -434,6 +437,7 @@ export function loadCheckoutRules({ api, token }) {
         const container = $('[data-rule-fields]', editor);
         container.replaceChildren();
         for (const [name, title, kind, optional] of ruleFields[type]) {
+            if (name.startsWith('customer_') && name.endsWith('_ids') && endpoint?.startsWith('/seller/')) continue;
             const label = document.createElement('label');
             label.textContent = title + ' ';
             const input = document.createElement(Array.isArray(kind) ? 'select' : 'input');
@@ -537,9 +541,10 @@ export function loadCheckoutRules({ api, token }) {
         try {
             for (const [name, , kind] of ruleFields[typeField.value]) {
                 const field = editor.elements[name];
+                if (!field) continue;
                 if (kind === 'checkbox') input[name] = field.checked;
                 else if (kind === 'datetime-local') input[name] = new Date(field.value).toISOString().replace('Z', '+00:00').replace(/\.\d+/, '');
-                else if (['offer_ids','category_ids'].includes(name)) input[name] = field.value.split(',').map(value => value.trim()).filter(Boolean);
+                else if (name.endsWith('_ids')) input[name] = field.value.split(',').map(value => value.trim()).filter(Boolean);
                 else input[name] = field.value || null;
             }
             await api(endpoint + '/' + typeField.value + '/' + encodeURIComponent(codeField.value.trim()), { method: 'PUT', body: JSON.stringify(input) });

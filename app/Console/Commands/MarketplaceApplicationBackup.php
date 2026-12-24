@@ -44,6 +44,8 @@ class MarketplaceApplicationBackup extends Command
                 throw new RuntimeException('Cannot finish backup.');
             }
             chmod($path, 0600);
+            $this->verifyArchive($path, $key, $files);
+            $this->info('Encrypted manifest and file checksums verified.');
             $this->info('Private archive created: '.basename($path));
 
             return self::SUCCESS;
@@ -55,6 +57,38 @@ class MarketplaceApplicationBackup extends Command
             $this->error('Archive creation failed. Check file access and ZIP encryption support.');
 
             return self::FAILURE;
+        }
+    }
+
+    /** @param array<string,string> $files */
+    private function verifyArchive(string $path, string $key, array $files): void
+    {
+        $zip = new ZipArchive;
+        if ($zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
+            throw new RuntimeException('Unreadable archive.');
+        }
+        try {
+            if (! $zip->setPassword($key) || $zip->numFiles !== count($files) + 1
+                || json_decode($zip->getFromName('manifest.json'), true, flags: JSON_THROW_ON_ERROR) !== $files) {
+                throw new RuntimeException('Archive manifest mismatch.');
+            }
+            foreach ($files as $name => $expected) {
+                $stream = $zip->getStream($name);
+                if (! $stream) {
+                    throw new RuntimeException('Missing archive entry.');
+                }
+                try {
+                    $hash = hash_init('sha256');
+                    hash_update_stream($hash, $stream);
+                    if (hash_final($hash) !== $expected) {
+                        throw new RuntimeException('Archive entry mismatch.');
+                    }
+                } finally {
+                    fclose($stream);
+                }
+            }
+        } finally {
+            $zip->close();
         }
     }
 

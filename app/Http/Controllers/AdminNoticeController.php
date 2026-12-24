@@ -15,6 +15,16 @@ class AdminNoticeController extends Controller
 {
     private const CHANNELS = ['in_app', 'email', 'sms', 'whatsapp'];
 
+    private const EVENTS = [
+        'order' => ['confirmed-', 'history-'],
+        'seller' => ['new-', 'seller-adjustment-'],
+        'stock' => ['stock-'],
+        'adjustment' => ['adjustment-'],
+        'account' => ['profile-'],
+        'invitation' => ['invitation-'],
+        'payout' => ['payout-'],
+    ];
+
     private const DRAFTS = [
         'registration' => 'Welcome, :name.',
         'verification' => 'Verify your email using :link.',
@@ -39,9 +49,24 @@ class AdminNoticeController extends Controller
         $body = $current->body ?? $topics[$topic];
         $samples = CampaignPreview::SAMPLES;
         $preview = strtr($body, $samples);
-        $deliveries = DB::table('notice_deliveries')->where('channel', $channel)->when($request->filled('status'), fn ($query) => $query->where('status', $filters['status']))->latest('id')->paginate(20, ['id', 'status', 'attempts', 'created_at', 'updated_at'])->withQueryString();
+        $request->validate(['event_only' => 'sometimes|boolean']);
+        $eventOnly = $request->boolean('event_only');
+        $query = DB::table('notice_deliveries')->where('channel', $eventOnly && $topic === 'marketing' ? CampaignPreview::CHANNEL : $channel);
+        if ($eventOnly && $topic !== 'marketing') {
+            if (isset(self::EVENTS[$topic])) {
+                $query->where(function ($events) use ($topic): void {
+                    foreach (self::EVENTS[$topic] as $prefix) {
+                        $events->orWhere('event_key', 'like', $prefix.'%');
+                    }
+                });
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        }
+        $outcomes = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
+        $deliveries = $query->when($request->filled('status'), fn ($query) => $query->where('status', $filters['status']))->latest('id')->paginate(20, ['id', 'status', 'attempts', 'created_at', 'updated_at'])->withQueryString();
 
-        return view('admin.notices', compact('draft', 'topics', 'topic', 'channel', 'channels', 'current', 'body', 'preview', 'history', 'deliveries', 'samples'));
+        return view('admin.notices', compact('draft', 'topics', 'topic', 'channel', 'channels', 'current', 'body', 'preview', 'history', 'deliveries', 'samples', 'outcomes', 'eventOnly'));
     }
 
     public function save(Request $request): RedirectResponse

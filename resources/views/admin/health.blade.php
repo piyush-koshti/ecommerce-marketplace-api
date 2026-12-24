@@ -11,7 +11,20 @@
             <p>Database jobs {{ $queue }} · Failed jobs {{ $failed }}</p>
             <p>Notification failures or uncertain outcomes {{ $notices }}</p>
             @if($failed || $notices)<strong>Review failed work before retrying.</strong>@endif
-            <p>Worker and scheduler execution require host verification.</p>
+            <p>Ready {{ $ready }} / Reserved {{ $jobs->reserved }} / Delayed {{ $jobs->delayed }}</p>
+            @if($oldest !== null)
+                <p>Oldest ready job has waited {{ number_format($oldest) }} seconds.</p>
+            @endif
+            <p>Scheduler heartbeat</p>
+            @if($tickAge === null)
+                <strong>No recent heartbeat recorded.</strong>
+            @else
+                <p>{{ number_format($tickAge) }} seconds since last tick</p>
+                @if($tickAge > 180)
+                    <strong>Check the scheduler and shared cache.</strong>
+                @endif
+            @endif
+            <p>Ticks run every minute. Confirm worker execution separately on the host.</p>
         </div>
         <div class="rounded-xl bg-white p-5">
             <h2 class="font-semibold">Log severity counts</h2>
@@ -29,6 +42,9 @@
             <p>Latest 20 local artifacts. File presence does not verify recovery.</p>
             @forelse($backups as $backup)
                 <p>{{ $backup['kind'] }} · {{ date('Y-m-d H:i',$backup['time']) }} · {{ number_format($backup['bytes']) }} bytes</p>
+                @if(!$backup['bytes'])
+                    <strong>Empty backup. Investigate before recovery.</strong>
+                @endif
             @empty
                 <strong>No local backup artifacts found.</strong>
             @endforelse

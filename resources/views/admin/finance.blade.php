@@ -2,22 +2,28 @@
     <nav aria-label="Financial reports" class="mb-6 flex flex-wrap gap-4">
         <a class="underline" href="{{ route('admin.vouchers') }}">Voucher drafts</a>
         @foreach($sections as $report)
-            <a class="underline" href="{{ route('admin.finance',$report) }}">{{ str($report)->headline() }}</a>
+            <a class="underline" href="{{ route('admin.finance',['section'=>$report]+request()->only($report==='webhooks'?['from','until']:['from','until','seller_account_id'])) }}">{{ str($report)->headline() }}</a>
         @endforeach
     </nav>
+    @if(in_array($section,['payments','discrepancies','transactions','gst-review','order-summaries'],true))
+        <p class="mb-3">Seller filters include only orders belonging entirely to that seller. For shared orders, use the seller ledger or Invoice GST.</p>
+    @endif
+    @if(in_array($section,['settlements','collections','adjustments'],true))
+        <p class="mb-3">Exports omit settlement notes and mask collection and refund references.</p>
+    @endif
     @if($section === 'invoice-gst')
         <p class="mb-3">Seller orders by creation date, including all issued credits through today. Only the latest version of each document counts. Amounts are INR paise. Credits reduce invoiced tax and do not establish payment or refund completion.</p>
         @php $matched = $records->getCollection()->where('review', 'Reconciled'); @endphp
         <p class="mb-3">This page includes {{ $matched->count() }} reconciled seller orders. {{ $records->count() - $matched->count() }} require review and are excluded from totals.</p>
         @if($matched->isNotEmpty())
-            <p class="mb-4 font-semibold">Invoice GST {{ $matched->sum('invoice_tax_minor') }} ? Credited GST {{ $matched->sum('credit_tax_minor') }} ? Net GST {{ $matched->sum('net_tax_minor') }} paise</p>
+            <p class="mb-4 font-semibold">Invoice GST {{ $matched->sum('invoice_tax_minor') }} | Credited GST {{ $matched->sum('credit_tax_minor') }} | Net GST {{ $matched->sum('net_tax_minor') }} paise</p>
         @endif
     @endif
     @if($section === 'credit-notes')
         <p class="mb-4">Credit and GST components are positive amounts in INR minor units for each issued version. Blank amounts require review. Do not sum multiple versions of a credit or treat a credit as proof of payment.</p>
     @endif
     @if($section === 'seller-gst')
-        <p class="mb-4">One row per seller order. Tax includes that seller?s items and delivery before credits. Review warnings apply to the whole order. Blank amounts require historical review. Do not add these figures to the order GST report.</p>
+        <p class="mb-4">One row per seller order. Tax includes the seller's items and delivery before credits. Review warnings apply to the whole order. Blank amounts require historical review. Do not add these figures to the order GST report.</p>
     @endif
     @if($section === 'gst-review')
         <p class="mb-4">One row per order by creation date, including unpaid and cancelled orders. Tax total is the recorded order amount before refund adjustments. Blank components require pricing review. Pricing checks do not establish statutory compliance.</p>
@@ -59,19 +65,54 @@
             </form>
         </details>
     @endif
+    <p class="mb-3">Dates include both days in {{ config('app.timezone') }} and apply to record creation.</p>
     <form class="mb-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
         @foreach([...$filters,'from','until'] as $field)
+            @if($field === 'entry_type')
+                <label>Entry type<select name="entry_type"><option value="">All entries</option>
+                    @foreach(['sale','reversal','credit','debit','other'] as $type)
+                        <option value="{{ $type }}" @selected(request('entry_type') === $type)>{{ ucfirst($type) }}</option>
+                    @endforeach
+                </select></label>
+                @continue
+            @endif
             <label>{{ str($field)->headline() }}<input type="{{ in_array($field,['from','until'])?'date':'text' }}" name="{{ $field }}" value="{{ request($field) }}"></label>
         @endforeach
         <button>Apply filters</button>
-        <a class="underline" href="{{ route('admin.finance',['section'=>$section,'format'=>'csv']+request()->only([...$filters,'from','until'])) }}">Export filtered CSV</a>
-        <a class="underline" href="{{ route('admin.finance',['section'=>$section,'format'=>'xlsx']+request()->only([...$filters,'from','until'])) }}">Export filtered Excel</a>
+        <a class="underline" href="{{ route('admin.finance',$section) }}">Clear filters</a>
+        <a class="underline" href="{{ route('admin.finance',['section'=>$section,'format'=>'csv']+($section==='ledger'?['references'=>1]:[])+request()->only([...$filters,'from','until'])) }}">Export filtered CSV</a>
+        <a class="underline" href="{{ route('admin.finance',['section'=>$section,'format'=>'xlsx']+($section==='ledger'?['references'=>1]:[])+request()->only([...$filters,'from','until'])) }}">Export filtered Excel</a>
     </form>
+    @if($totals)
+        <section class="mb-5" aria-label="Filtered totals">
+            <h2 class="text-xl font-semibold">All filtered records</h2>
+            <p>Amounts use minor currency units. Rows with missing amounts are excluded from sums. Exports with totals include a summary after the records.</p>
+            @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
+                <a class="mr-4 underline" href="{{ route('admin.finance',['section'=>$section,'format'=>$format,'totals'=>1,'references'=>1]+request()->only([...$filters,'from','until'])) }}">{{ $label }} with totals</a>
+            @endforeach
+            @foreach($totals->rows() as $total)
+                <h3 class="mt-3 font-semibold">{{ $total['currency'] }} / {{ $total['group'] }} ({{ $total['included'] }} included, {{ $total['excluded'] }} excluded)</h3>
+                <dl class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                    @foreach($total as $field=>$amount)
+                        @if(str_ends_with($field,'_minor'))
+                            <div><dt>{{ str($field)->beforeLast('_minor')->headline() }}</dt><dd class="font-semibold">{{ $total['included'] ? $amount : 'Review required' }}</dd></div>
+                        @endif
+                    @endforeach
+                </dl>
+            @endforeach
+        </section>
+    @endif
+    @if($section === 'ledger')
+        <p class="mb-3">Net equals the signed amount less commission. Only current settlement claims appear. Payouts reserve funds across a seller account.</p>
+        @if($records->isNotEmpty() && !$records->getCollection()->containsStrict('commission_minor', null))
+            <p>This page · Amount {{ $records->sum('amount_minor') }} · Commission {{ $records->sum('commission_minor') }} · Net {{ $records->sum('net_minor') }} paise</p>
+        @endif
+    @endif
     <p class="mb-3 text-sm">Amounts labelled minor use currency subunits. A dash indicates missing or inapplicable information.</p>
     <div class="mb-5 overflow-x-auto rounded-xl bg-white p-4" role="region" tabindex="0" aria-label="Financial records">
         <table class="w-full whitespace-nowrap text-left text-sm [&_td]:p-3 [&_th]:p-3">
             <thead><tr>
-                @if(in_array($section,['commissions','settlements','payouts','ledger']))<th>Review</th>@endif
+                @if(in_array($section,['commissions','settlements','payouts','ledger','discrepancies','payments']))<th>Review</th>@endif
                 @foreach($columns as $column)<th>{{ str($column)->headline() }}</th>@endforeach
             </tr></thead>
             <tbody>
@@ -79,6 +120,10 @@
                     <tr class="border-t border-line">
                         @if($section==='ledger')
                             <td>
+                                <a class="underline" href="{{ route('admin.balance',$row->seller_account_id) }}">Balance for seller #{{ $row->seller_account_id }}</a>
+                                @if($row->statement_id)
+                                    <a class="underline" href="{{ route('admin.settlements',$row->seller_account_id) }}">Statement #{{ $row->statement_id }} · {{ $row->statement_status }}</a>
+                                @endif
                                 <details>
                                     <summary class="cursor-pointer">Commission details #{{ $row->id }}</summary>
                                     @forelse(json_decode($row->lines ?? '[]',true) ?: [] as $item=>$line)
@@ -91,6 +136,22 @@
                                     @endforelse
                                     <a class="underline" href="{{ route('admin.settlements',$row->seller_account_id) }}">Seller statements</a>
                                 </details>
+                            </td>
+                        @elseif(in_array($section,['discrepancies','payments'],true))
+                            <td>
+                                <a class="underline" href="{{ route('admin.finance',['section'=>'transactions','payment_intent_id'=>$row->id]) }}">Inspect transactions</a>
+                                <a class="underline" href="{{ route('admin.finance',['section'=>'adjustments','payment_intent_id'=>$row->id]) }}">Refund adjustments</a>
+                                @foreach($events->get($row->id,[]) as $review)
+                                    <p class="max-w-xs whitespace-normal break-words">{{ $review->created_at }} - Reviewer #{{ $review->actor_id }} - {{ $review->decision }} - {{ $review->finding }} - {{ $review->reason }}</p>
+                                @endforeach
+                                @if($section==='discrepancies' && $canReview && (($row->last_review==='open') === in_array($row->reconciliation,['Matched','Failed payment','Not captured'],true)))
+                                    <form class="grid gap-3 min-w-52" method="post" action="{{ route('admin.finance.review',$row->id) }}">
+                                        @csrf
+                                        <label>Review notes<textarea name="reason" maxlength="500" required></textarea></label>
+                                        <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
+                                        <button name="decision" value="{{ $row->last_review==='open'?'resolved':'open' }}">{{ $row->last_review==='open'?'Resolve review':'Open review' }} #{{ $row->id }}</button>
+                                    </form>
+                                @endif
                             </td>
                         @elseif($section==='settlements')
                             <td><a class="underline" href="{{ route('admin.settlements',$row->seller_account_id) }}">Seller statements</a></td>

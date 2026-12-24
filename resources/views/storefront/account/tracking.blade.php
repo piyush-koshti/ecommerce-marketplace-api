@@ -9,8 +9,7 @@
             <article class="shopping-panel">
                 <h3>{{ $group->seller_order_number }} · {{ $group->status }}</h3>
                 @forelse($group->shipments as $shipment)
-                    <p>{{ $shipment->carrier_name }} · {{ $shipment->tracking_number }} · {{ $shipment->status }}</p>
-                    @if($shipment->tracking_url)<a class="underline" rel="noreferrer noopener" href="{{ $shipment->tracking_url }}">Track with courier</a>@endif
+                    <x-parcel-summary :shipment="$shipment" />
                 @empty
                     <p>No tracking information yet.</p>
                 @endforelse

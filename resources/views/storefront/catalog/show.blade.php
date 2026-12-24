@@ -43,8 +43,8 @@
                 @foreach($product->variants as $variant)
                     @foreach($variant->offers as $offer)
                         @php $available=max(0,$offer->inventory->quantity_on_hand-$offer->inventory->quantity_reserved-$offer->inventory->quantity_damaged); @endphp
-                        <option value="{{ $offer->id }}" data-price="{{ $offer->price }}" data-stock="{{ $available }}" data-stock-label="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['label'] }}" data-stock-description="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['description'] }}" data-sku="{{ $offer->seller_sku }}" data-variant="{{ $variant->name }}" data-seller="{{ $offer->sellerAccount->display_name ?? 'Marketplace seller' }}">
-                            {{ $variant->name }} · {{ $offer->sellerAccount->display_name ?? 'Seller' }} · ₹{{ number_format((float)$offer->price,2) }}
+                        <option value="{{ $offer->id }}" data-price="{{ $offer->price }}" data-stock="{{ $available }}" data-stock-label="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['label'] }}" data-stock-description="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['description'] }}" data-sku="{{ $offer->seller_sku }}" data-variant="{{ $variant->name }}" data-seller="{{ $offer->sellerAccount->display_name ?: $offer->sellerAccount->slug }}">
+                            {{ $variant->name }} · {{ $offer->sellerAccount->display_name ?: $offer->sellerAccount->slug }} · ₹{{ number_format((float)$offer->price,2) }}
                         </option>
                     @endforeach
                 @endforeach

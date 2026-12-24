@@ -56,7 +56,8 @@
             <label>Offer seller ID<input type="number" name="seller" min="1" value="{{ request('seller') }}"></label>
         @endif
         @if($section === 'orders')
-            @foreach(['customer'=>'Customer ID','seller'=>'Seller ID','payment'=>'Payment status','from'=>'Created from','until'=>'Through'] as $key=>$label)
+            <p>Order date filters include both days in {{ config('app.timezone') }}. Seller matches include shared orders at their full order value.</p>
+            @foreach(['customer'=>'Customer ID','seller'=>'Seller ID','split'=>'Seller order number','tracking'=>'Tracking number','payment'=>'Payment status','from'=>'Created from','until'=>'Through'] as $key=>$label)
                 <label>{{ $label }}<input name="{{ $key }}" type="{{ in_array($key,['from','until']) ? 'date' : 'text' }}" value="{{ request($key) }}"></label>
             @endforeach
         @else
@@ -68,7 +69,7 @@
     @if($section==='orders' && auth()->user()->hasAdminPermission('finance.view') && auth()->user()->hasAdminPermission('reports.view'))
         <p class="mb-4">Export filtered orders. Amounts cover the entire order, including other sellers in matching orders.
             @foreach(['csv','xlsx'] as $format)
-                <a class="mx-2 underline" href="{{ route('admin.orders', request()->only(['search','customer','seller','payment','status','from','until'])+['format'=>$format]) }}">{{ strtoupper($format) }}</a>
+                <a class="mx-2 underline" href="{{ route('admin.orders', request()->only(['search','customer','seller','split','tracking','payment','status','from','until'])+['format'=>$format]) }}">{{ strtoupper($format) }}</a>
             @endforeach
         </p>
     @endif
@@ -161,6 +162,13 @@
                     @endforeach
                     @foreach($variant->offers as $offer)
                         <p>Seller #{{ $offer->seller_account_id }} · {{ $offer->seller_sku }} · {{ $offer->price }} · {{ $offer->status }}</p>
+                        @if($offer->relationLoaded('inventory'))
+                            @if($offer->inventory)
+                                <a class="underline" href="{{ route('admin.inventory', ['seller_offer_id' => $offer->id]) }}">Offer #{{ $offer->id }} inventory ({{ $offer->inventory->available_quantity }} available)</a>
+                            @else
+                                <p>No stock record for offer #{{ $offer->id }}</p>
+                            @endif
+                        @endif
                         @if($canReview && in_array($offer->status,['active','suspended'],true))
                             <form class="grid gap-3" action="{{ route('admin.offer.review',$offer) }}" method="post">
                                 @csrf
@@ -206,9 +214,25 @@
                             <p>Historical line tax or discount incomplete · review required</p>
                         @endif
                     @endforeach
-                    @foreach($group->shipments as $shipment)
-                        <p>{{ $shipment->carrier_name }} · {{ $shipment->tracking_number }} · {{ $shipment->status }}</p>
-                    @endforeach
+                    @forelse($group->shipments as $shipment)
+                        <x-parcel-summary :shipment="$shipment">
+                            @if($canDocument && in_array($group->status,['packed','shipped'],true) && in_array($shipment->status,['created','in_transit'],true) && !$shipment->delivered_at)
+                                <details>
+                                    <summary>Correct tracking for parcel #{{ $shipment->id }}</summary>
+                                    <form class="grid gap-3 sm:grid-cols-2" method="post" action="{{ route('admin.orders.tracking', [$group,$shipment->id]) }}">
+                                        @csrf
+                                        <input type="hidden" name="previous_carrier" value="{{ $shipment->carrier_name }}">
+                                        <input type="hidden" name="previous_number" value="{{ $shipment->tracking_number }}">
+                                        <label>Carrier<input required maxlength="100" name="carrier_name" value="{{ $shipment->carrier_name }}"></label>
+                                        <label>New tracking number<input required maxlength="150" name="tracking_number" value="{{ $shipment->tracking_number }}"></label>
+                                        <button>Save parcel tracking</button>
+                                    </form>
+                                </details>
+                            @endif
+                        </x-parcel-summary>
+                    @empty
+                        <p>No parcel assigned.</p>
+                    @endforelse
                     @if($canDocument && $group->status === 'cancellation_requested')
                         <form method="post" action="{{ route('admin.cancellation', $group) }}" class="grid gap-3">
                             @csrf
@@ -279,7 +303,7 @@
                 @endforeach
                 <h2 class="font-semibold">Status history</h2>
                 @foreach($record->histories as $change)
-                    <p>{{ $change->created_at }} · {{ $change->from_status }} → {{ $change->to_status }}</p>
+                    <p>{{ $record->sellerOrders->find($change->seller_order_id)?->seller_order_number }} {{ $change->created_at }} · {{ $change->from_status }} → {{ $change->to_status }}</p>
                 @endforeach
                 @isset($publishedNotes)
                     @foreach($publishedNotes->get($record->id,[]) as $published)

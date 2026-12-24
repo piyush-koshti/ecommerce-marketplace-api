@@ -39,6 +39,9 @@
                 <a href="{{ route('admin.checkout','shipping') }}">Shipping rules</a>
                 <a href="{{ route('admin.checkout','coupon') }}">Coupons</a>
             @endif
+            @if(auth()->user()->hasAdminPermission('reports.view') && auth()->user()->hasAdminPermission('orders.view'))
+                <a href="{{ route('admin.reports') }}">Sales reports</a>
+            @endif
             @if(auth()->user()->hasAdminPermission('finance.view'))
                 <a href="{{ route('admin.finance','ledger') }}">Finance</a>
             @endif

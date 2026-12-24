@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\InventoryItem;
 use App\Models\SellerOffer;
 use App\Services\MarketplaceExport;
+use App\Services\ReportFilters;
 use App\Support\MarketplaceLabels;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,11 +29,15 @@ class AdminInventoryController extends Controller
 
     public function index(Request $request): View|StreamedResponse
     {
-        $filters = $request->validate(['seller_account_id' => 'nullable|integer|min:1', 'product_id' => 'nullable|integer|min:1', 'product_variant_id' => 'nullable|integer|min:1', 'seller_offer_id' => 'nullable|integer|min:1', 'state' => 'nullable|in:low,empty,available,review', 'format' => 'nullable|in:csv,xlsx']);
+        $filters = $request->validate([...ReportFilters::dates($request), 'category_id' => 'nullable|integer|min:1|exists:categories,id', 'seller_account_id' => 'nullable|integer|min:1', 'product_id' => 'nullable|integer|min:1', 'product_variant_id' => 'nullable|integer|min:1', 'seller_offer_id' => 'nullable|integer|min:1', 'state' => 'nullable|in:low,empty,available,review', 'movements' => 'nullable|boolean', 'format' => 'nullable|in:csv,xlsx']);
         $stock = InventoryItem::query()->join('seller_offers as o', 'o.id', '=', 'inventory_items.seller_offer_id')
             ->join('product_variants as v', 'v.id', '=', 'o.product_variant_id')
             ->select(['inventory_items.id', 'o.seller_account_id', 'v.product_id', 'o.product_variant_id', 'seller_offer_id', 'o.seller_sku', 'quantity_on_hand', 'quantity_reserved', 'quantity_damaged', 'low_stock_threshold'])
             ->withReconciliation();
+        ReportFilters::period($stock, $request, 'inventory_items.updated_at');
+        if ($request->filled('category_id')) {
+            $stock->join('products as p', 'p.id', '=', 'v.product_id')->whereIn('p.category_id', ReportFilters::categoryIds($request->integer('category_id')));
+        }
         $available = 'CAST(quantity_on_hand AS SIGNED) - CAST(quantity_reserved AS SIGNED) - CAST(quantity_damaged AS SIGNED)';
         $checked = DB::query()->fromSub($stock, 'stock')
             ->selectRaw("stock.*, CASE WHEN $available > 0 THEN $available ELSE 0 END as available, CASE WHEN active_holds <> quantity_reserved OR $available < 0 OR COALESCE(last_count,0) <> quantity_on_hand THEN 1 ELSE 0 END as discrepancy");
@@ -51,7 +56,13 @@ class AdminInventoryController extends Controller
             default => null,
         };
         if (isset($filters['format'])) {
-            DB::table('marketplace_audits')->insert(['action' => 'admin.inventory.export', 'actor_id' => $request->user()->id, 'method' => 'GET', 'entities' => json_encode(array_intersect_key($filters, array_flip($fields)), JSON_THROW_ON_ERROR), 'response_status' => 200, 'created_at' => now()]);
+            DB::table('marketplace_audits')->insert(['action' => 'admin.inventory.export', 'actor_id' => $request->user()->id, 'method' => 'GET', 'entities' => json_encode(array_intersect_key($filters, array_flip([...$fields, 'category_id', 'movements', 'state', 'from', 'until'])), JSON_THROW_ON_ERROR), 'response_status' => 200, 'created_at' => now()]);
+
+            if ($request->boolean('movements')) {
+                $history = DB::table('stock_movements')->whereIn('inventory_item_id', $query->select('id'));
+
+                return app(MarketplaceExport::class)->download($history, ['id', 'inventory_item_id', 'created_at', 'movement_type', 'quantity_before', 'quantity_after'], 'stock-movements', $filters['format']);
+            }
 
             return app(MarketplaceExport::class)->download($query, ['id', 'seller_account_id', 'product_id', 'product_variant_id', 'seller_offer_id', 'seller_sku', 'quantity_on_hand', 'quantity_reserved', 'quantity_damaged', 'low_stock_threshold', 'active_holds', 'last_count', 'available', 'discrepancy'], 'inventory', $filters['format']);
         }

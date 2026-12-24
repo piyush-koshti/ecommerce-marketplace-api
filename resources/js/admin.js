@@ -40,6 +40,40 @@ if (navigation) {
 const template = document.querySelector('[data-template-body]');
 if (template) {
     const samples = JSON.parse(template.dataset.templateBody);
+    const sample = value => value.replace(/:[a-zA-Z_][a-zA-Z0-9_]*/g, key => samples[key] ?? key);
+    const subject = template.form.elements.subject;
+    if (subject) {
+        const refreshSubject = () => {
+            document.querySelector('[data-subject-preview]').textContent =
+                sample(subject.value);
+        };
+        subject.addEventListener('input', refreshSubject);
+        refreshSubject();
+        const html = template.form.elements.html_body;
+        const formatted = document.querySelector('[data-html-preview]');
+        const refreshHtml = () => {
+            formatted.replaceChildren();
+            if (!html.value.trim()) {
+                formatted.textContent = sample(template.value);
+                return;
+            }
+            let parent = formatted;
+            for (const part of html.value.split(/(<\/?(?:strong|em|p)>|<br>)/g)) {
+                if (/^<(?:strong|em|p|br)>$/.test(part)) {
+                    const child = document.createElement(part.slice(1, -1));
+                    parent.append(child);
+                    if (part !== '<br>') parent = child;
+                } else if (parent !== formatted && part === '</' + parent.localName + '>') {
+                    parent = parent.parentElement;
+                } else {
+                    parent.append(document.createTextNode(sample(part)));
+                }
+            }
+        };
+        html.addEventListener('input', refreshHtml);
+        template.addEventListener('input', refreshHtml);
+        refreshHtml();
+    }
     const preview = () => {
         document.querySelector('[data-template-preview]').textContent =
             template.value.replace(/:[a-zA-Z_][a-zA-Z0-9_]*/g, key => samples[key] ?? key);
@@ -68,6 +102,8 @@ document.addEventListener('submit', (event) => {
         confirmation.showModal();
         return;
     }
+
+    if (form.method === 'get' && button.name === 'format' && ['csv', 'xlsx'].includes(button.value)) return;
 
     if (form.hasAttribute('aria-busy')) {
         event.preventDefault();

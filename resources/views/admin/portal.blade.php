@@ -70,6 +70,7 @@
                 <option value="{{ $group->id }}" @selected(request('group')===(string)$group->id)>{{ $group->name }}</option>
             @endforeach
         </select></label>
+        <label>Customer ID<input type="number" min="1" name="customer_id" value="{{ request('customer_id') }}"></label>
         <label>Customer name<input name="search" value="{{ request('search') }}"></label>
         <label>Status<select class="block rounded-lg border bg-white p-3" name="status">
             <option value="">All</option>
@@ -81,7 +82,7 @@
     @if(auth()->user()->hasAdminPermission('reports.view'))
         <p class="mb-4">Export filtered group counts
             @foreach(['csv','xlsx'] as $format)
-                <a class="mx-2 underline" href="{{ route('admin.customers', request()->only(['group','status','search']) + ['format'=>$format]) }}">{{ strtoupper($format) }}</a>
+                <a class="mx-2 underline" href="{{ route('admin.customers', request()->only(['group','status','search','customer_id']) + ['format'=>$format]) }}">{{ strtoupper($format) }}</a>
             @endforeach
         </p>
     @endif
@@ -159,7 +160,10 @@
         <form class="mb-6 flex flex-wrap items-end gap-4">
             <label>Orders created from<input type="date" name="from" value="{{ request('from') }}"></label>
             <label>Through<input type="date" name="until" value="{{ request('until') }}"></label>
+            <label>Seller account ID<input type="number" min="1" name="seller_account_id" value="{{ request('seller_account_id') }}"></label>
             <button>Filter orders</button>
+            <a class="underline" href="{{ route('admin.home') }}">Clear order filters</a>
+            <p class="w-full">Dates include both days in {{ config('app.timezone') }}. Order counts and financial snapshots exclude shared orders when a seller is selected. Other dashboard counts are marketplace-wide.</p>
         </form>
     @endif
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -175,17 +179,28 @@
             <h2 class="text-xl font-semibold">Order financial snapshots</h2>
             <h3 class="font-semibold">Period comparison · {{ config('app.timezone') }}</h3>
             <p>Defaults to seven calendar days including today. Commission includes subsequent ledger reversals for orders placed in each period.</p>
-            @if($finance['coverage'])
+            @if(request()->filled('seller_account_id'))
+                <p>Visit statistics are available for all sellers together.</p>
+                <a class="underline" href="{{ route('admin.finance',['section'=>'ledger']+request()->only('seller_account_id','from','until')) }}">Seller ledger including shared orders by entry date</a>
+            @elseif($finance['coverage'])
                 <p>People online (sessions active in the last five minutes) · {{ $finance['online'] }}</p>
                 <p>First recorded visit {{ $finance['coverage'] }}. Coverage may be partial. Conversion counts visits starting in each period with at least one resulting order, including later placements.</p>
             @else
                 <p>Visitor statistics unavailable. No measured sessions.</p>
             @endif
+            @if(!request()->filled('seller_account_id') && auth()->user()->hasAdminPermission('reports.view'))
+                @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
+                    <a class="mr-3 underline" href="{{ route('admin.home', [...request()->only('from','until'),'conversion'=>$format]) }}">Conversion {{ $label }}</a>
+                @endforeach
+            @endif
             @foreach($finance['comparison'] as $period)
                 <section aria-label="{{ $loop->first ? 'Selected period' : 'Previous period' }}" class="my-3 rounded-lg border border-line p-3">
                 <h4 class="font-semibold">{{ $loop->first ? 'Selected period' : 'Previous period' }}</h4>
                 <p>{{ $period['from'] }} through {{ $period['through'] }} · Orders {{ $period['orders'] }}</p>
-                @if($period['sessions'])
+                @if(request()->filled('seller_account_id'))
+                    <p>Single-seller orders only.</p>
+                @elseif($period['sessions'])
+                    <meter aria-label="Converted visits" max="{{ $period['sessions'] }}" value="{{ $period['converted'] }}"></meter>
                     <p>Visits {{ $period['sessions'] }} · Converted {{ $period['converted'] }} · Conversion {{ number_format(100 * $period['converted'] / $period['sessions'], 2) }}%</p>
                 @else
                     <p>No recorded visits in this period.</p>
@@ -239,7 +254,7 @@
                 </div>
             @endif
             @foreach($finance['sellers'] as $seller)
-                <a class="underline" href="{{ route('admin.home',['balance_seller'=>$seller->id]+request()->only('from','until','balances')) }}">#{{ $seller->id }} · {{ $seller->legal_business_name }}</a>
+                <a class="underline" href="{{ route('admin.home',['balance_seller'=>$seller->id]+request()->only('from','until','balances','seller_account_id')) }}">#{{ $seller->id }} · {{ $seller->legal_business_name }}</a>
             @endforeach
             {{ $finance['sellers']->links() }}
         </section>

@@ -12,6 +12,19 @@ class SettlementReview
 {
     public function __construct(private SellerFinance $finance) {}
 
+    public function verifyPayout(int $seller, ?int $statementId, int $additional = 0): void
+    {
+        if ($statementId === null) {
+            return;
+        }
+        $statement = DB::table('seller_settlements')->where('seller_account_id', $seller)->where('status', 'approved')->lockForUpdate()->find($statementId);
+        abort_unless($statement, 409, 'Approved statement required.');
+        $entries = DB::table('settlement_entries as e')->where('seller_settlement_id', $statementId)->leftJoin('seller_ledger as l', 'l.id', '=', 'e.ledger_id')->get(['e.ledger_id', 'e.claimed_ledger_id', 'l.seller_account_id', 'l.amount_minor', 'l.commission_minor']);
+        abort_unless($this->statementMatches($statement, $entries), 409, 'Statement requires review.');
+        $reserved = DB::table('seller_payouts')->where('seller_settlement_id', $statementId)->whereIn('status', ['requested', 'approved'])->sum('amount_minor');
+        abort_if($additional > $statement->net_minor - $reserved, 409, 'Statement balance exceeded.');
+    }
+
     public function statementMatches(object $batch, iterable $entries, ?int $expectedCount = null): bool
     {
         if (! in_array($batch->status, ['pending', 'approved', 'rejected'], true)) {
@@ -46,7 +59,7 @@ class SettlementReview
             }
             $open = $entries->reject(fn (object $entry) => $claimed->has($entry->id));
             if ($open->isNotEmpty()) {
-                $result->put($order->id, ['order' => $order->seller_order_number, 'entries' => $open->pluck('id')->all(), 'net' => $open->sum('amount_minor') - $open->sum('commission_minor')]);
+                $result->put($order->id, ['order' => $order->seller_order_number, 'entries' => $open->pluck('id')->all(), 'amount' => $open->sum('amount_minor'), 'commission' => $open->sum('commission_minor'), 'net' => $open->sum('amount_minor') - $open->sum('commission_minor')]);
             }
         });
         if ($balance['exceptions'] && ! $strict) {
@@ -57,14 +70,21 @@ class SettlementReview
         return $result;
     }
 
-    /** @param list<int> $orders */
-    public function prepare(User $actor, int $seller, array $orders): int
+    public function fingerprint(int $seller, Collection $lines): string
     {
-        return DB::transaction(function () use ($actor, $seller, $orders): int {
+        return hash('sha256', json_encode([$seller, $lines->sortKeys()->all()], JSON_THROW_ON_ERROR));
+    }
+
+    /** @param list<int> $orders */
+    public function prepare(User $actor, int $seller, array $orders, ?string $preview = null): int
+    {
+        return DB::transaction(function () use ($actor, $seller, $orders, $preview): int {
+            abort_if(! $orders || count($orders) > 30, 422);
             $this->lockSeller($actor, $seller);
             $this->lockOrders($seller, $orders);
             $lines = $this->eligible($seller, $orders);
             abort_unless($lines->count() === count($orders), 409, 'An order is no longer eligible or is already included.');
+            abort_if($preview !== null && $preview !== $this->fingerprint($seller, $lines), 409, 'Selection changed. Preview the statement again.');
             $id = DB::table('seller_settlements')->insertGetId(['seller_account_id' => $seller, 'created_by' => $actor->id, 'status' => 'pending', 'net_minor' => $lines->sum('net'), 'created_at' => now(), 'updated_at' => now()]);
             foreach ($lines->pluck('entries')->collapse() as $entry) {
                 DB::table('settlement_entries')->insert(['seller_settlement_id' => $id, 'ledger_id' => $entry, 'claimed_ledger_id' => $entry]);
@@ -77,6 +97,7 @@ class SettlementReview
     public function decide(User $actor, int $seller, int $id, string $decision, string $reason): void
     {
         DB::transaction(function () use ($actor, $seller, $id, $decision, $reason): void {
+            abort_unless(in_array($decision, ['approved', 'rejected'], true) && filled($reason), 422);
             $this->lockSeller($actor, $seller, $decision === 'approved');
             $batch = DB::table('seller_settlements')->where('seller_account_id', $seller)->lockForUpdate()->find($id);
             abort_unless($batch, 404);

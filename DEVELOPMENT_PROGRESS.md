@@ -323,3 +323,287 @@ Invoice GST uses seller order dates and latest issued document versions. CreditN
 Focused SQLite passed two tests and 337 assertions. Isolated MySQL 8.4.13 e20b4d413186 on port 13319 migrated all 62 files and passed InvoiceTaxReportTest with 45 assertions, including CSV and XLSX cell equality. The synthetic partial credits reduced 110 paise of tax to 78 then 44. Multi-seller COD coverage verified missing credit exclusion and zero remaining tax once both credits were issued. HTTPS Chromium passed at 390, 768 and 1440 px with 120 invoice, 12 credit and 108 net GST paise and filtered CSV. Pint and Git whitespace passed. Previous full run 177 tests and 2466 assertions remains historical. No real transfer or external delivery. No repeat restore or full regression.
 
 Development working tree has 55 modified and 88 untracked files. Next address seller payable and ledger end-to-end verification (8.3 and 8.4, original 14.2). GST statutory and historical seller review, merchant refund tests, delivery confirmation and staging and release approvals remain outstanding.
+
+## 22 December 2026 - seller payables and ledger
+
+Verified supplementary 8.3 Payables and 8.4 Ledger and original 14.2 Seller financial ledger. Supplementary 104 verified, zero pending verification, 261 partial, zero absent and one external (6.34). Original 17 verified and 27 incomplete (13: 10/10, 14: 7/20, 15: 0/14).
+
+Admin balance now links to seller ledger and shows net commission and permission-scoped payout references. Ledger filters sales, reversals, credits, debits and current statement claims. Filtered downloads include adjustment and statement references with references=1, retaining the old default export layout. No new ledger or migration. Payouts remain account reservations and approvals do not transfer money.
+
+Focused SQLite 4 tests / 332 assertions passed after correcting the encoding of new INR test labels. Verified commission snapshots, approved and released claims, duplicate and excessive adjustments, audit records, returns, payout reservations, access and isolation. MySQL 8.4.13 QA 283f49169bfb on port 13319 applied 62 migrations and passed LedgerReportTest (1 test / 30 assertions). Chromium passed ledger totals, current claim, CSV, withheld balance, filters and navigation at 390, 768 and 1440 px. Pint passed. No full regression or GST rerun. Prior consolidated 177 tests / 2466 assertions predates this work.
+
+Next 8.5 Settlements and original 14.3. Check settlement preview against eligible transaction selection, review decisions, duplicate claims and statement reconciliation. Keep external gates in place. Development base 82bc3a8, no commit or deployment.
+
+## 22 December 2026 - settlement management
+
+Workbook mapping: supplementary 8.5 Finance / Settlements and original 14.3
+Seller settlement management verified locally. Match workbook rows by feature
+name and ID. No workbook row number inferred. 105/366 verified, 260 partial,
+zero verification pending, zero absent, one external. Original 18/44 verified,
+26 incomplete. Phase 13 10/10, Phase 14 8/20, Phase 15 0/14.
+
+Admin settlement selection now previews eligible ledger IDs, amount, fees and
+net without claiming entries. Preparation recomputes under lock and compares
+the submitted preview fingerprint. Legacy requests without a fingerprint
+still use server-calculated eligibility. Decision validation rejects invalid
+states and missing reasons. Audits include seller and statement IDs. No new
+migration or transfer. Rejected claims are released and history retained.
+
+Focused SQLite split_packing passed 1 test / 156 assertions including hold
+expiry, INR 376.50 less 37.65 commission = 338.85, stale and duplicate
+selections, role and password restrictions, self-approval denial, rejection,
+independent approval, seller isolation, statement exports and audit history.
+Isolated MySQL 8.4.13 QA 8619977e5da1 port 13319 replayed 62 migrations.
+Two SQL clients competed for one entry. Lock timeout and duplicate rejection
+were verified, one claim remained, net 12000 minor units, difference zero,
+order and ledger digest unchanged. This was database-level contention,
+not concurrent HTTP requests. HTTPS Chromium verified preview and no writes
+at 390/768/1440 px and then preparation, self-approval UI exclusion, rejection
+and release at 1440 px. Pint ran. Earlier full regression remains historical.
+Next 8.6 Payouts and original 14.4. Check request and balance eligibility,
+duplicate reservation prevention, approval and rejection, masked references,
+audit history and reports with synthetic fixtures only. No actual transfers.
+
+## 22 December 2026 - finance decisions and account statements
+
+Locally verified supplementary 8.6 through 8.10 and original 14.4 through 14.6.
+8.11 already counted approved settlement exports. Period statements extend that coverage.
+The register confirmed 260 partial at entry. The earlier handover value of 263 was stale.
+Supplementary totals are 110/366 verified, 255 partial, zero pending verification,
+zero absent and one blocked (6.34). Original totals are 21/44 verified and 23 incomplete.
+Phases 13, 14 and 15 are respectively 10/10, 11/20 and 0/14.
+
+Payouts reserve eligible funds. Optional approved settlement links retain compatibility
+with general balance requests. Requests, approvals and instruction previews check
+linked ledger claims. Rejection releases the reservation. Displays and admin CSV
+mask references. Existing authorized API clients retain their request UUIDs.
+An approved request moves no money. The return fixture reserved 11295 paise,
+released it on rejection and reserved it once on retry with a new key.
+
+Capture checks compare order, currency, reference, amount and state. A 1000 paise
+payment matched two refunds of 500 paise through partial and full states. A missing
+transaction or unmatched refund remained visible. Finance reviewers record a reason
+and reauthenticate. Resolution rechecks the finding under lock. Reviews preserve
+history and never change provider records. Manual credits and debits append ledger
+entries. Customer order detail distinguishes partial and full refunds.
+
+Period CSV and Excel exports cover opening and closing earnings, sales, commission,
+reversals, adjustments, approved settlements and reservations. Refunded reversals
+are a subset of reversals. The 1000 paise fixture less 125 commission and 100
+reserved left 775. Missing commissions withhold closing figures.
+The new finance review migration ran only in disposable databases.
+
+Financial SQLite regression passed 11 tests and 958 assertions. Isolated MySQL
+8.4.13 on port 13319 (qa-mysql-58a89bd9b0a5) passed 1 test and 52 assertions.
+Two SQL clients contested the remaining 775 paise. One won, leaving zero difference.
+This exercised database locking. Concurrent HTTP requests were not tested.
+HTTPS Chromium checked finance reports and masked CSV at 390, 768 and 1440 px,
+then a credit, discrepancy review and payout rejection on desktop.
+Seller statement CSV showed 885 paise after the credit and rejection. The seller
+view, scoped download and customer partial refund message passed at all three
+widths. Final SQLite statement checks passed 2 tests and 216 assertions.
+These overlap the financial regression and must be reported separately.
+Pint, Vite and Git whitespace passed. Full application regression remains outstanding.
+Live merchant verification, professional review, delivery checks and production
+approval remain outstanding. No real transfer, development migration or workbook edit.
+
+Next 8.13 Finance / Exports. Verify cross-report CSV and Excel permissions, filters, masking and spreadsheet safety. Original 14.7 GST and invoices remains the next incomplete group. Reuse the verified tax and invoice work.
+
+## 22 December 2026 - financial exports, GST and reporting
+
+Verified locally against synthetic data. Supplementary 8.13 and 13.14 through
+13.17 bring the register to 115/366 verified, 250 partial, zero pending
+verification, zero absent and one externally blocked (6.34). No repeat credit
+for 8.11, 8.12 or 13.13. Original 14.7 and 14.17 bring the original register
+to 23/44 verified and 21 incomplete. Phases 13, 14 and 15 are 10/10, 13/20
+and 0/14 respectively.
+
+The finance screen separates earned commissions from rule definitions.
+Filtered totals span pages and group settlement and payout states separately.
+Payment and discrepancy totals distinguish currency and matching result.
+Seller-specific payment filters exclude shared orders to avoid attributing
+other sellers' amounts. Collection and refund references are masked on export.
+Settlement notes stay in the application. Seller owners can export CSV or
+Excel, inspect batches and reconcile ledger rows to statement claims.
+CSV protects formula-like text. Excel stores values as literal inline strings.
+Existing detail downloads remain available. The totals option adds footer rows.
+
+The 26-row commission fixture reconciled 1000 less 25 in signed corrections
+and 125 in commission to 850 paise. Screen and download totals agreed even
+on page two. The GST fixture used the issued invoice and two partial credits.
+Tax moved from 110 to 78 to 44 paise, with 22 CGST and 22 SGST remaining.
+Snapshot bytes were unchanged. Missing, inconsistent or unsupported currency
+records require review. No tax recalculation or rewrite of issued documents.
+
+Two independent loopback Laravel servers used an isolated MySQL 8.4.13 fixture
+on port 13319 (qa-mysql-eceea94eff51). Concurrent duplicate 100-paise requests
+returned 201 and 409. Distinct requests competing for the remaining 775 also
+returned 201 and 409. Two payout rows and two events reserved exactly 875,
+leaving zero available. Separate SQL contention also produced one winner.
+No new migration. Only disposable test databases received migrations.
+
+Final SQLite regression passed 179 tests and 2765 assertions. The first run
+caught an Excel literal SKU altered by CSV escaping. Inline text now preserves
+the SKU and the existing inventory test passed unchanged. Overlapping SQLite
+runs passed 4 tests / 222 assertions, 2 / 149 and 5 / 536. Do not add counts.
+MySQL 8.4.13 on 13319 passed the final export fixture (qa-mysql-e7723b52eacd,
+1 test / 124 assertions) and a separate GST fixture (qa-mysql-f8e791f036c3,
+1 / 51). Earlier export checks (1 / 113) and the HTTP fixture setup (1 / 52)
+overlap. Chromium at 390, 768 and 1440 px verified admin CSV totals, invoice
+Excel, seller reconciliation Excel, statements and refund messaging.
+Vite, Pint and Git whitespace passed. Full filtered totals scan matching
+records in batches. Production-volume latency has not been measured.
+
+The optional Vite font optimization dependency remains absent. No dependency,
+development database, live payment, external messaging, workbook or deployment
+change. GST statutory review, merchant verification, external delivery and
+production signoff remain open. Retain the unverified navigation permissions
+and remaining management screens in their existing register rows.
+
+Next 13.18 Reports / Dates. Check inclusive ranges, reversed dates, empty results and retained filters across the remaining report screens, then 13.19 seller filters. Original 14.8 Shipping is the next incomplete Phase 14 group.
+
+## 22 December 2026 - report dates and seller filters
+
+Supplementary 13.18 and 13.19 verified locally. The two 366-item registers
+agree on 117 verified, 248 partial, zero pending verification, zero absent
+and one blocked (6.34). Original acceptance remains 23/44 verified, with
+21 incomplete. Phase 13 is 10/10, Phase 14 is 13/20 and Phase 15 is 0/14.
+
+ReportFilters validates dates and applies UTC midnight through the start of
+the next day, excluding that next midnight. Stock uses the last update date.
+The overview applies the same seller restriction to both comparison periods.
+A seller filter excludes shared orders from whole-order finance reports.
+Seller ledger and invoice GST retain the seller's share. Global visits are
+hidden for seller comparisons. Seller report downloads require active ownership.
+Finance navigation retains date and seller filters where applicable.
+
+Five focused SQLite tests passed with 555 assertions. On 29 February 2024
+the two boundary orders for the selected seller contributed 200 paise,
+20 commission and 180 net. The prior day counted one order. The next midnight
+and another seller's order were excluded. Invalid and reversed dates, open
+bounds, empty results, CSV and Excel filters were checked.
+Isolated MySQL 8.4.13 (qa-mysql-213f6076d6ef on port 13319) passed
+1 overlapping test with 159 assertions. HTTPS Chromium at 390, 768 and
+1440 px checked same-day filters, navigation retention, empty seller results
+and a matching 875-paise CSV total. The browser fixture reads the existing
+ledger date to respect append-only history.
+Pint, Vite and Git whitespace passed. No full regression in this batch.
+The earlier 179 tests and 2765 assertions remain the prior baseline.
+No new migration, development data change, transaction with a provider,
+workbook edit, deployment or shipping work. Existing external gates remain.
+
+Next 13.20 Reports / Category filters. Verify category scope, seller and date combinations, retained pagination and matching CSV and Excel exports. Original 14.8 Shipping remains untouched.
+
+## 22 December 2026 - Reporting and statistics
+
+Original 14.16 Reporting locally verified. Supplementary Reports 13.1-13.12 and 13.20-13.32 add 25 verified items. The full Reports section now has 32 locally verified items. Supplementary totals are 142 verified, 223 partial, zero pending, zero absent and one external. Original totals are 24/44 verified and 20 incomplete. Phases 13, 14 and 15 stand at 10/10, 14/20 and 0/14.
+
+AdminReportController and the Sales reports screen group order lines by day, seller order, product, category, seller, coupon, registered customer or customer group. ReportFilters resolves nested categories for sales and stock. Seller order status, UTC dates and seller selections apply before grouping. Totals count distinct orders by currency across all pages. Category and group assignments are current. Gross includes cancelled lines and excludes subsequent adjustments. Coupon results describe ordered value within the coupon seller scope.
+
+The inventory monitor now exports movement history. The marketing and dashboard screens export aggregate email outcomes and conversion comparisons. Consecutive GET downloads remain usable. Existing adjustment reports mask refund references on export. Voucher reports cover drafts only. Inactive cart review is consent scoped. Supplementary 10.12 remains partial for simulated follow-up. External redemption 6.34 and production approvals remain gated.
+
+SQLite AdminReportTest passed 1 test with 167 assertions. Eleven related SQLite tests passed 290 assertions. The overlapping isolated MySQL 8.4.13 run passed 1 test with 168 assertions. HTTPS Chromium passed sales and operational report journeys at 390, 768 and 1440 pixels plus a voucher draft check at 1440. Pint, Vite and Git whitespace passed. The optional fontaine package was absent. No dependency changes. Prior full regression of 179 tests and 2765 assertions was not repeated.
+
+Next original 14.8 Shipping, starting with supplementary 14.7 System / Shipping and 6.9 Orders / Tracking. Check seller overrides, location eligibility and multi-seller checkout charges using isolated fixtures before changing fulfillment.
+
+## 23 December 2026 - Shipping, fulfillment and tracking
+
+**24 December recovery check.** Shipping was already complete. Both supplementary registers agree on 152 verified, 213 partial and one external. Original groups remain at 25/44. The isolated MySQL runner now supports QA_SHIPPING_ONLY=1. Fresh migrations and tracking passed on MySQL 8.4.13 (1 test, 36 assertions). In-memory SQLite passed 4 tests with 235 assertions. HTTPS Chromium passed the PIN rule, seller and admin corrections, registered and guest tracking, cross-session denial and width checks at 390, 768 and 1440 pixels. Both temporary servers stopped. These checks overlap earlier evidence.
+
+Original 14.8 Shipping and supplementary 6.1-6.9 Orders plus 14.7 System / Shipping locally verified. The two supplementary registers agree on 152 verified, 213 partial, zero pending, zero absent and one external. Original acceptance is 25/44 verified with 19 incomplete. Phases 13, 14 and 15 stand at 10/10, 15/20 and 0/14.
+
+The existing checkout engine applies marketplace exclusions, PIN and state checks, seller overrides and per-seller free-shipping thresholds. Existing packing and dispatch controls account for cancelled and previously assigned quantities. No database migration, repricing or changes to financial records. ParcelTracking serializes corrections, rejects stale values and duplicate carrier references within a seller order, and records history. Sellers can correct created parcels before dispatch. Authorized operations staff can also correct parcels in transit. Delivery locks tracking.
+
+The admin order list matches seller, seller order and tracking number on the same group. A matched order shows all splits, payment attempts, address snapshots and history. Seller and admin screens support corrections. Registered and verified guest views show parcel references, units, carrier, status and recorded dates. Guest tracking links still require the original session. The admin guide describes rule precedence and correction limits.
+
+Full in-memory SQLite regression passed 181 tests and 3035 assertions. An earlier focused run passed eight tests and 482 assertions before the final cancellation and transition checks were added. These checks overlap.
+The isolated MySQL 8.4.13 tracking test passed 36 assertions on port 13319 and the temporary server was stopped. HTTPS Chromium verified a marketplace PIN rule, seller and admin corrections, registered multi-seller tracking, guest verification and cross-session denial. Admin, registered and guest views passed width checks at 390, 768 and 1440 pixels. Pint, Vite and Git whitespace passed. Vite warned that optional fontaine is unavailable.
+
+Live courier booking, carrier status synchronization and proof of delivery remain outside local verification. Production credentials and approval are required before live checks. Voucher redemption 6.34 remains blocked. Shipping tests cover cancellation boundaries. The wider supplementary cancellation item 6.10 remains partial. No production messages, workbook changes, commit, push or deployment.
+
+Next original 14.9 Coupons. Start with supplementary 10.1 Marketplace coupons and 10.2 Seller coupons. Verify ownership, stacking rules where applicable, eligibility, expiry and usage limits against isolated fixtures. Retain completed coupon reporting 13.12.
+
+
+## 24 December 2026 - 14.9
+
+Workbook mapping 10.1 marketplace coupons, 10.2 seller coupons, 10.4 restrictions, 10.5 validity, 10.6 limits and 10.7 audit. Existing 13.12 reporting retained. Product targeting in both editors, marketplace-only customer and active group targeting, private eligibility lists, locked redemption checks, single-code checkout guidance and API audit records. No schema changes. SQLite 7 tests/411 assertions including featured placement plus 2 tests/69 assertions including mocked discounted capture and refund after rule edit. MySQL 8.4.13 QA_COUPON_ONLY=1 concurrent last use produced one success and one rejection. Same flag for HTTPS Chromium verified marketplace targeting, seller save and checkout layout at 390/768/1440. Vite passed with optional fontaine warning. Previous consolidated baseline 181/3035. Live payments and external communications remain excluded.
+
+Supplementary 158/366 verified, 207 partial, 0 pending, 0 absent, 1 external (6.34). Original 26/44 verified, 18 incomplete. Phase 13 10/10, Phase 14 16/20, Phase 15 0/14.
+
+Next original 14.12 Featured collections and supplementary 5.9 Featured products.
+
+
+## 24 December 2026 - 14.12
+
+Workbook mapping 5.9 Featured products and original 14.12 Featured collections. Product priority applies within root and child category collections, with deterministic tie ordering. Admin placement status and schedule clearing added. SQLite 2 tests/22 assertions passed including authorization, schedule, stock, search and audit. QA_FEATURED_ONLY=1 HTTPS Chromium verified category and product forms, storefront at 390/768/1440 and stock removal. No schema or historical finance changes.
+
+Supplementary 159/366 verified, 206 partial, 0 pending, 0 absent, 1 external (6.34). Original 27/44 verified, 17 incomplete. Phase 13 10/10, Phase 14 17/20, Phase 15 0/14.
+
+Consolidated in-memory SQLite regression passed 184 tests with 3,108 assertions on 24 December. Focused runs overlap this total. Pint, Vite and git diff --check passed. Optional fontaine was unavailable. The MySQL race used a separate temporary server. No development migration, live payment, messaging, deployment or workbook change. Next original 14.15 Notifications, including 14.5 System notifications and 3.10 Navigation notifications. Keep external delivery disabled.
+
+
+## 24 December 2026 - 14.15
+
+Workbook mapping 10.18 Preview, 14.4 Email and 14.5 Notifications. Added event and outcome filtering, review guidance, subject and allowlisted formatted previews with plain fallback. SQLite 12 tests/213 assertions passed covering authorization, variables, retries, seller preferences, consent, suppression and duplicate safeguards. HTTPS Chromium QA_NOTICES_ONLY=1 passed in-memory delivery through the database worker, event history and unsubscribe at 390/768/1440. MySQL QA_OPERATIONS_ONLY=1 rejected duplicate inserts and competing campaign claims and restored the delivery state. Vite passed with optional fontaine warning. Production campaigns and provider idempotency remain unverified. No external delivery.
+
+Supplementary 162/366 verified, 203 partial, 0 pending, 0 absent, 1 external (6.34). Original 28/44 verified, 16 incomplete. Phase 13 10/10, Phase 14 18/20, Phase 15 0/14.
+
+Next 14.18 Settings. Align quote options with deployment and admin pauses, check protected defaults and revision history.
+
+
+## 24 December 2026 - 14.18
+
+Workbook mapping 14.1 General settings, 14.2 Store details, 14.3 Branding, 14.6 Payments, 14.8 Checkout and 14.17 Maintenance. Settings now show changed field names and actors for ten revisions and retain omitted optional values. Quotes respect checkout, COD and online pauses without enabling deployment-disabled methods. SQLite 5 tests/106 assertions passed including stale updates, denied roles, file validation, logo retention, localization and stale placement. QA_SETTINGS_ONLY=1 Chromium verified history, directory, units, pauses, public contact and maintenance notice at 390/768/1440. The isolated MySQL restore matched two preference revisions and the financial digest. No changes to financial rules or development data.
+
+Supplementary 168/366 verified, 197 partial, 0 pending, 0 absent, 1 external (6.34). Original 29/44 verified, 15 incomplete. Phase 13 10/10, Phase 14 19/20, Phase 15 0/14.
+
+Next 14.20 System health and backups. Verify scheduler and queue visibility, archive integrity and isolated database restoration.
+
+
+## 24 December 2026 - 14.20
+
+Workbook mappings 3.10 Notification navigation, 14.13 Health, 14.14 Queue, 14.15 Scheduler and 14.16 Backup. Added queue breakdown and age, scheduler heartbeat, empty artifact warnings, encrypted manifest readback and per-file verification. Isolated MySQL 8.4.13 restored an application-generated SQL dump to an empty QA database, checked 63 migrations, 91 table counts, keys, indexes, preference versions, delivery states and unchanged order and ledger digest. Settlement difference zero. SQLite 6 tests/81 assertions including encrypted application restore, negative access and stale heartbeat. QA_HEALTH_ONLY=1 Chromium passed admin notification navigation, queue, log redaction, heartbeat, backup warning and settings link with isolated storage at 390/768/1440. Initial browser attempt displayed local artifact metadata before explicit test storage binding. No existing backup modified. No host scheduler, live queue, external storage or production recovery approval inferred.
+
+Supplementary 173/366 verified, 192 partial, 0 pending, 0 absent, 1 external (6.34). Original 30/44 verified, 14 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 0/14.
+
+Consolidated in-memory SQLite regression passed 187 tests with 3,157 assertions. Focused checks overlap. Pint, Vite and Git whitespace passed. Vite warned about optional fontaine. All temporary QA processes stopped. Next 15.1 Customer journey in a separate execution. Usage unavailable, stop before Phase 15.
+
+## 24 December 2026 - 15.1 Customer journey
+
+Supplementary 6.10 through 6.15. Product selection and checkout now fall back to the public seller slug when a display name is missing. This prevents a null checkout item and preserves historical orders. QA_JOURNEY=customer in tests/visit_browser.py passed HTTPS Chromium with 390/768/1440 layout checks. Signed-in search, variant, wishlist, cart, shipping, INR 10 coupon, GST and INR 209.50 COD placement, invoice PDF, cancellation decline, private notes, tracking, evidence download, return approval, synthetic manual refund, credit PDF and support verified. SQLite focused 56 tests/1500 assertions including mocked Razorpay and isolation, then updated checkout test 1/6. MySQL 8.4.13 qa-mysql-8975302a4e17 one coupon redemption and one rejection. No external calls. Pint passed. Consolidated regression in progress.
+
+Supplementary 179/366 verified, 186 partial, 0 pending, 0 absent, 1 external (6.34). Original 31/44 verified, 13 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 1/14.
+
+Next 15.2 Seller journey.
+
+## 24 December 2026 - 15.2 Seller journey
+
+Supplementary 7.1 through 7.20. A valid replacement profile from a rejected seller now restores pending review inside the submission transaction. Invalid proof leaves the rejection intact and stale approval fails. No change to approved or suspended account rules. QA_JOURNEY=seller in tests/visit_browser.py verified registration, private proof, masked GST and bank details, rejection, resubmission, approval, GST profile creation, directory search, staff, linked products and orders, performance, stock adjustment, statement CSV, approval history and suspension blocking portal and storefront visibility. HTTPS Chromium used temporary SQLite and storage with 390/768/1440 layout checks. A delivered fixture yielded 1000 minor units less 125 commission. The owner requested 875 against the approved statement. Admin approval reserved 875 with zero unreserved and no transfer. Existing ownership, staff permission, fulfilment and finance failure cases passed in regression.
+
+SQLite seller focus 7 tests/94 assertions. Consolidated SQLite after 15.1 passed 187/3158 and final after 15.2 passed 187 tests/3165 assertions. Focused checks overlap. Pint and git diff --check passed. Isolated MySQL 8.4.13 QA_LEDGER_ONLY=1 QA_HTTP_CLAIMS=1 initially hit two conflicts because the fixture assumed ledger ID 3. Linked the new statement to the actual inserted ledger row. Rerun qa-mysql-e2afa6db8e43 passed 1 test/159 assertions, duplicate and competing HTTP claims each returned 201 and 409, SQL reservation one winner, zero difference. Use py -3.13 -B with QA_OPENSSL=C:/Program Files/Git/usr/bin/openssl.exe for browser runs. No real provider, external message, development data, deployment or workbook change. Live usage unavailable, stopped after the two requested groups.
+
+Supplementary 199/366 verified, 166 partial, 0 pending, 0 absent, 1 external (6.34). Original 32/44 verified, 12 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 2/14.
+
+Next 15.3 Admin journey.
+
+## 24 December 2026 - 15.3 Admin journey
+
+Supplementary 3.6-3.9, 5.1-5.7, 5.13-5.20, 6.20, 6.24, 6.26-6.31, 6.33, 9.1-9.6 and 14.9-14.12. Customer ID filtering now applies to the scoped list and group exports alongside name, group and status. Invalid IDs and staff exclusion covered. SQLite 48 tests/1104 assertions. Chromium tests/admin_browser.py passed all three widths across dashboard, menus, product approval, metadata, customer groups and fields, support, settings, localisation, campaigns, templates and operations. QA_ADMIN_ONLY=1 tests/visit_browser.py passed customer address minimisation, taxonomy creation and deactivation, grouped choices and mapping, filtered pagination, escaped review moderation, private vouchers, staff role change, revoked session and audit filtering. Reused earlier order, return, refund, seller, inventory, coupon, report, statistics and health evidence. Synthetic journal only. Real redemption 6.34 remains blocked. MySQL 8.4.13 qa-mysql-7ccc71e1a1f6 verified 63 migrations, 91 tables, restore digest, keys, indexes, voucher and campaign contention, duplicate rejection and zero ledger difference.
+
+Supplementary 237/366 verified, 128 partial, 0 pending, 0 absent, 1 external (6.34). Original 33/44 verified, 11 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 3/14.
+
+Next 15.4 Multi-seller integration.
+
+## 24 December 2026 - 15.4 Multi-seller integration
+
+Supplementary 5.10 and 5.23. Product review links each stocked offer to its inventory history for inventory-authorized warehouse and super admin roles. Available stock excludes reservations and damage. Cart quantity controls identify sellers and use public slugs when display names are missing. Public catalogue and cart nested seller records now select only id, display_name, slug and status to exclude private contacts and reviewer notes.
+
+QA_JOURNEY=multi in tests/visit_browser.py verified two offers on the same variant, distinct cart labels, INR 272 after coupon, shipping and GST, two seller groups and invoice controls, one redemption, independent inventory deductions, seller-only order lists, both cross-seller status denials and scoped inventory drilldown. SQLite focused 6 tests/520 assertions including mocked payment capture, invoicing, credits and mixed seller filtering. QA_SHIPPING_ONLY=1 MySQL 8.4.13 qa-mysql-6675da84fd9f passed one test/36 assertions for seller and parcel matching, stale updates and history. Final in-memory SQLite 187 tests/3189 assertions. Focused counts overlap.
+
+Supplementary verification 16.1-16.10 uses the administrator role matrix, denied routes, validation, status, event history, filtered pagination, exports and shared order checks. 16.11-16.17 uses group assignment, custom fields, localisation and unit conversion, synthetic vouchers, template safety and consent in AdminPortalTest and the admin browser runs. 16.18-16.19 uses finance tests and QA_OPERATIONS_REPORTS=1 for conversion, inventory, refund and campaign reports. 16.20-16.26 and 16.29 use SQLite, isolated MySQL, consolidated regression, HTTPS Chromium at 390/768/1440, Pint, node --check on all four JS sources, Vite build with optional fontaine warning and git diff --check. Verification scores cover these local checks only. Later original release gates remain open.
+
+Use py -3.13 -B with Git OpenSSL for HTTPS tests. QA processes exited. No development database migration, real redemption, transfer, external delivery, commit, deployment or master workbook edit. Live allowance unavailable. Stopped at the requested boundary.
+
+Supplementary 266/366 verified, 99 partial, 0 pending, 0 absent, 1 external (6.34). Original 34/44 verified, 10 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 4/14.
+
+Next 15.5 Reconciliation.

@@ -13,6 +13,7 @@
             <label><input type="checkbox" name="same_billing" checked> Use my shipping address</label>
             <label data-saved-billing hidden>Saved billing address <select name="billing_address_id"></select></label>
             <fieldset data-address="billing" hidden disabled></fieldset>
+            <p>Use one coupon per order. Sign in for customer or group offers. The review shows your eligible discount.</p>
             <label>Coupon code <input name="coupon_code" maxlength="40" pattern="[A-Za-z0-9_\-]+"></label>
             <button class="button button-primary">Review order and apply coupon</button>
             <button type="button" class="button button-secondary" data-remove-coupon>Remove coupon</button>

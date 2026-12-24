@@ -31,6 +31,7 @@ class CheckoutController extends Controller
             'address_id' => ['required_without:shipping', 'prohibits:shipping', 'integer'],
             'billing_address_id' => ['sometimes', 'prohibits:billing', 'integer'],
             'email' => [$user ? 'nullable' : 'required', 'email', 'max:255'],
+            'coupon_codes' => ['missing'],
             'coupon_code' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{1,40}$/'],
             ...$addresses->rules('shipping'),
             ...$addresses->rules('billing'),
@@ -66,8 +67,7 @@ class CheckoutController extends Controller
     {
         $checkout = $this->owned($request, $checkout);
         $data = $request->validate(['payment_method' => ['required', 'in:online,cod']]);
-        $settings = app(StorefrontContent::class)->settings();
-        abort_if(($settings['pause_checkout'] ?? false) || ($settings['pause_'.$data['payment_method']] ?? false), 503, 'This checkout method is temporarily unavailable.');
+        abort_if($this->paused($data['payment_method']), 503, 'This checkout method is temporarily unavailable.');
         if ($data['payment_method'] === 'online' && config('razorpay.enabled')) {
             return $this->paymentResponse(app(RazorpayPayments::class)->initiate($checkout));
         }
@@ -95,14 +95,21 @@ class CheckoutController extends Controller
         return hash('sha256', $token);
     }
 
+    private function paused(string $method): bool
+    {
+        $settings = app(StorefrontContent::class)->settings();
+
+        return ($settings['pause_checkout'] ?? false) || ($settings['pause_'.$method] ?? false);
+    }
+
     private function quoteResponse(CheckoutSession $checkout, int $status = 200): JsonResponse
     {
         $methods = [];
         if (($checkout->pricing_snapshot['rules_pending'] ?? null) === [] && $checkout->grand_total > 0) {
-            if (app(CashOnDelivery::class)->eligible($checkout)) {
+            if (! $this->paused('cod') && app(CashOnDelivery::class)->eligible($checkout)) {
                 $methods[] = 'cod';
             }
-            if (app(RazorpayGateway::class)->available()) {
+            if (! $this->paused('online') && app(RazorpayGateway::class)->available()) {
                 $methods[] = 'online';
             }
         }

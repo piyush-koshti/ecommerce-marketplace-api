@@ -70,7 +70,7 @@ class GuestTrackingController extends Controller
     public function show(Request $request, int $order): Response
     {
         abort_unless($request->session()->get('tracking.order') === $order, 403);
-        $record = Order::whereNull('user_id')->whereNotNull('guest_email')->with(['sellerOrders.shipments', 'histories:id,order_id,seller_order_id,to_status,created_at'])->findOrFail($order);
+        $record = Order::whereNull('user_id')->whereNotNull('guest_email')->with(['sellerOrders.shipments.items', 'histories:id,order_id,seller_order_id,to_status,created_at'])->findOrFail($order);
 
         return response()->view('storefront.account.tracking', ['record' => $record])
             ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');

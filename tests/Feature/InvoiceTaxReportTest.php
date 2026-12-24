@@ -90,11 +90,19 @@ class InvoiceTaxReportTest extends TestCase
         } finally {
             unlink($file);
         }
+        $totals = $this->get($url)->assertOk()->viewData('totals')->rows()[0];
+        $this->assertSame(44, $totals['net_tax_minor']);
+        $this->assertSame(22, $totals['net_sgst_minor']);
+        $this->assertStringContainsString('Total INR / All (1 included, 0 excluded)', $this->get($url.'&format=csv&totals=1')->assertOk()->streamedContent());
         $this->assertSame($before, DB::table('invoice_versions')->orderBy('id')->pluck('snapshot')->all());
         $this->assertDatabaseHas('marketplace_audits', ['actor_id' => $finance->id, 'action' => 'admin.finance.invoice-gst.export']);
+        DB::table('orders')->where('id', 1)->update(['currency' => 'USD']);
+        $this->get($url)->assertOk()->assertSee('Review invoice currency')->assertSee('USD / All (0 included, 1 excluded)')->assertDontSee('Net GST');
+        DB::table('orders')->where('id', 1)->update(['currency' => 'INR']);
         $credit['number'] = 'CN-INVALID';
         $credit['groups'][0]['rows'][7]['parts']['sgst']++;
         $issue($credit, 2);
+        $this->get($url)->assertSee('0 included, 1 excluded');
         $this->get($url)->assertOk()->assertSee('Review invoice or credits')->assertDontSee('Net GST');
     }
 }

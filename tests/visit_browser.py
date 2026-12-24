@@ -45,6 +45,7 @@ def verify(directory, address, db, password, fixture_env):
                 self.wfile.write(result.read())
 
         do_POST = do_GET
+        do_PATCH = do_GET
         do_PUT = do_GET
 
     cert, key = Path(directory, "qa.crt"), Path(directory, "qa.key")
@@ -101,6 +102,983 @@ def verify(directory, address, db, password, fixture_env):
         page.get_by_role("button", name="Sign in").click()
         expect(page.get_by_role("heading", name="Overview")).to_be_visible()
         assert page.goto(origin).ok and count() == 3
+        def responsive(current):
+            for width in (390,768,1440):
+                current.set_viewport_size({"width":width,"height":850})
+                assert current.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,current.title())
+
+        def delivered_sale():
+            offer = data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(2,1,'qa-order',10,'active')").lastrowid
+            zero = dict.fromkeys(["cgst","sgst","utgst","igst"], "0.00")
+            pricing = dict(pricing_version="2", rules_pending=[], currency="INR", gst=zero,
+                lines=[dict(zero,offer_id=offer,seller_account_id=2,quantity=1,gross="10.00",discount="0.00")],
+                deliveries={"2":dict(zero,charge="0.00")}, subtotal="10.00", grand_total="10.00",
+                discount_total="0.00", shipping_total="0.00", tax_total="0.00", exclusive_tax_total="0.00")
+            data.execute("insert into carts(user_id,status) values(2,'converted')")
+            data.execute("insert into checkout_sessions(public_id,user_id,cart_id,subtotal,grand_total,pricing_snapshot,expires_at) values('00000000-0000-4000-8000-000000000002',2,2,10,10,'{}',CURRENT_TIMESTAMP)")
+            data.execute("insert into orders(order_number,user_id,checkout_session_id,payment_method,subtotal,grand_total,shipping_address_snapshot,pricing_snapshot,placed_at,created_at) values('QA-SET',2,2,'cod',10,10,'{}',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", (json.dumps(pricing),))
+            data.execute("insert into seller_orders(order_id,seller_account_id,seller_order_number,status,created_at) values(2,2,'QA-S2','delivered',CURRENT_TIMESTAMP)")
+            data.execute("insert into order_items(seller_order_id,seller_offer_id,product_variant_id,product_name,seller_name,seller_sku,quantity,unit_price,line_total) values(2,?,1,'Book','Settlement fixture','qa-order',1,10,10)",(offer,))
+            data.execute("insert into shipments(seller_order_id,carrier_name,status,delivered_at) values(2,'Fixture','delivered',datetime('now','-5 days'))")
+            data.execute("insert into cod_collections(seller_order_id,actor_id,amount_minor,reference,created_at) values(2,1,1000,'qa-cod',CURRENT_TIMESTAMP)")
+            data.execute("insert into seller_ledger(seller_account_id,seller_order_id,event_key,amount_minor,commission_minor,hold_days,lines,created_at) values(2,2,'order-2',1000,125,1,'[]',CURRENT_TIMESTAMP)")
+
+        if os.getenv("QA_JOURNEY"):
+            with data:
+                data.execute("update products set status='approved', approved_at=CURRENT_TIMESTAMP where id=1")
+                data.execute("insert into product_variants(product_id,name) values(1,'Hardcover')")
+                data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,1,'paper',80,'active'),(1,2,'hard',100,'active')")
+                data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand) values(1,5),(2,5)")
+                data.execute("insert into users(name,email,email_verified_at,password) select 'Owner','owner@example.test',CURRENT_TIMESTAMP,password from users where id=2")
+                data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(3,1,'owner','active')")
+                data.execute("insert into user_roles(user_id,role_id) select 3,id from roles where name='seller_owner'")
+            def login(name):
+                result = buyer.request.post(origin + "/api/v1/auth/login", ignore_https_errors=True, data={"login":name+"@example.test","password":password})
+                assert result.ok, result.status
+                return result.json()["data"]["access_token"]
+
+            def request(token, method, path, payload):
+                result = buyer.request.fetch(origin + "/api/v1/" + path, method=method, data=payload, ignore_https_errors=True,
+                                             headers={"Authorization":"Bearer "+token, "Accept":"application/json"})
+                assert result.ok, (path, result.status, result.text()[:220])
+                return result.json()["data"]
+
+            admin, owner, customer = map(login, ("staff","owner","author"))
+            buyer.evaluate("t=>sessionStorage.setItem('marketplace_access_token',t)", customer)
+            buyer.set_default_timeout(8000)
+            page.set_default_timeout(8000)
+            def submit(form):
+                form.locator("button").last.click()
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Confirm", exact=True).click()
+                assert not page.locator("[role=alert]").count(), page.locator("[role=alert]").all_text_contents()
+
+            print("Authenticated")
+            if os.getenv("QA_JOURNEY") == "seller":
+                def fill(form, **fields):
+                    for key,value in fields.items():
+                        form.locator(f"[name={key}]").fill(value)
+
+                def directory(search):
+                    page.goto(origin+"/admin/sellers?search="+search)
+                    page.locator("summary").filter(has_text=search).first.click()
+                    responsive(page)
+
+                def review(account, decision):
+                    form = page.locator(f"form[action$='/sellers/{account}/review']")
+                    form.locator("select").select_option(decision)
+                    fill(form,reason="QA "+decision)
+                    submit(form)
+                    assert data.execute("select status from seller_accounts where id=?",(account,)).fetchone()==(decision,)
+
+                buyer.goto(origin+"/seller#register")
+                workspace = buyer.locator("[data-workspace]")
+                registration = buyer.locator("[data-register]")
+                fill(registration,legal_business_name="Journey Books",display_name="Journey Books",
+                     business_type="Retail",contact_email="books@example.test")
+                registration.locator("button").click()
+                for decision in ("rejected","approved"):
+                    form = buyer.locator("[data-submit-profile]")
+                    fill(form,display_name="Journey Books",contact_email="books@example.test",contact_mobile="9876543210",
+                         address="Market Street",gstin="24DEMOQ0001X1Z0",holder="QA Seller",bank_account="9999991234",ifsc="TEST0123456")
+                    proof = form.locator("button").screenshot()
+                    form.locator("[name=document]").set_input_files(dict(name="business.png",mimeType="image/png",buffer=proof))
+                    responsive(buyer)
+                    with buyer.expect_response("**/accounts/2/profile") as sent:
+                        form.locator("button").click()
+                    assert sent.value.ok, sent.value.text()[:200]
+                    expect(workspace.locator("article").first).to_contain_text("pending")
+                    expect(workspace).to_contain_text("****1234")
+                    expect(workspace).to_contain_text("****X1Z0")
+                    expect(workspace).not_to_contain_text("9999991234")
+                    directory("Journey")
+                    with page.expect_download() as download:
+                        page.get_by_text("Review submitted proof").first.click()
+                    assert download.value.path().read_bytes()==proof
+                    review(2,decision)
+                    buyer.reload()
+                    expect(workspace.locator("article").first).to_contain_text(decision)
+                    print("Profile",decision)
+                assert data.execute("select count(*) from checkout_rules where scope=2 and type='seller_gst'").fetchone()==(1,)
+                with data:
+                    delivered_sale()
+                    data.execute("insert into seller_settlements(seller_account_id,created_by,status,net_minor,created_at,updated_at) values(2,1,'approved',875,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+                    data.execute("insert into settlement_entries(seller_settlement_id,ledger_id,claimed_ledger_id) values(3,2,2)")
+                buyer.locator("a[href='#finance']").click()
+                payout = workspace.locator("[data-payout]")
+                expect(payout.locator("[name=amount]")).to_have_attribute("max","8.75")
+                payout.locator("select").select_option("3")
+                fill(payout,amount="8.75")
+                responsive(buyer)
+                with buyer.expect_response("**/accounts/2/payouts") as reserved:
+                    payout.locator("button").click()
+                assert reserved.value.ok, reserved.value.text()[:200]
+                expect(workspace.locator("summary")).to_contain_text("requested")
+                page.goto(origin+"/admin/finance/payouts")
+                page.get_by_text("Review #1",exact=True).click()
+                expect(page.locator("main")).to_contain_text("****1234")
+                decision = page.locator("form[action$='/finance/payouts/1']")
+                decision.locator("select").select_option("approved")
+                fill(decision,reason="QA approval",current_password=password)
+                responsive(page)
+                submit(decision)
+                buyer.reload()
+                workspace.locator("summary").filter(has_text="approved").click()
+                expect(workspace).to_contain_text("QA approval")
+                expect(workspace.locator("[data-payout]")).to_have_count(0)
+                with buyer.expect_download() as statement:
+                    buyer.get_by_role("button",name="Statement CSV").click()
+                with open(statement.value.path(),encoding="utf-8-sig",newline="") as stream:
+                    row,=csv.DictReader(stream)
+                    assert row["commission_minor"]=="125" and row["closing_reserved_minor"]=="875"
+                    assert row["closing_unreserved_minor"]=="0" and row["seller_account_id"]=="2"
+                print("Payout approved and reserved")
+                buyer.evaluate("t=>sessionStorage.setItem('marketplace_access_token',t)",owner)
+                buyer.goto(origin+"/seller")
+                buyer.reload()
+                expect(workspace).to_contain_text("Order activity")
+                responsive(buyer)
+                for tab, label in [("orders","QA-S1"),("inventory","hard"),("staff","Staff"),("finance","Account statement"),("reports","Reports")]:
+                    buyer.locator(f"a[href='#{tab}']").click()
+                    expect(workspace).to_contain_text(label)
+                    responsive(buyer)
+                    if tab=="inventory":
+                        form = workspace.locator('[data-adjust="2"]')
+                        fill(form,quantity_change="2",reason="Fixture count")
+                        form.locator("button").click()
+                        expect(workspace).to_contain_text("7 available")
+                    if tab=="staff":
+                        form = workspace.locator("[data-staff]")
+                        fill(form,user_id="2")
+                        form.locator("button").click()
+                        expect(workspace.locator('[data-grant="2"]')).to_be_visible()
+                    if tab=="finance":
+                        with buyer.expect_download() as statement:
+                            buyer.get_by_role("button",name="Statement CSV").click()
+                        with open(statement.value.path(),encoding="utf-8-sig",newline="") as stream:
+                            row,=csv.DictReader(stream)
+                            assert row["seller_account_id"]=="1" and row["closing_unreserved_minor"]=="875"
+                    print("Seller",tab)
+                directory("Sample")
+                expect(page.locator("main")).to_contain_text("Test author")
+                expect(page.locator("main")).to_contain_text("Seller orders 1")
+                page.get_by_text("View listed products").click()
+                expect(page.locator("main")).to_contain_text("Browser fixture")
+                directory("Sample")
+                page.get_by_text("View seller orders").click()
+                expect(page.locator("main")).to_contain_text("QA-MESSAGE")
+                directory("Sample")
+                review(1,"suspended")
+                denied = buyer.request.get(origin+"/api/v1/seller/accounts/1/portal",ignore_https_errors=True,
+                                           headers={"Authorization":"Bearer "+owner,"Accept":"application/json"})
+                assert denied.status==403
+                buyer.goto(origin+"/products?q=Browser")
+                expect(buyer.locator("a[href$='/products/browser-fixture']")).to_have_count(0)
+                print("Seller journey passed")
+                return
+
+            request(owner,"PUT","seller/accounts/1/checkout-rules/seller_gst/profile",
+                    dict(gstin="24ABCDE1234F1Z5",state_code="24",legal_name="Sample Books"))
+            rules = "admin/checkout-rules/"
+            request(admin,"PUT",rules+"shipping/*",dict(serviceable=True,charge="10",gst_rate="0",gst_mode="exclusive"))
+            request(admin,"PUT",rules+"tax/2",dict(hsn="1234",rate="5",mode="exclusive"))
+            request(admin,"PUT",rules+"coupon/JOURNEY",dict(active=True,kind="fixed",value="10.00",
+                    starts_at="2025-01-01T00:00:00+00:00",ends_at="2035-01-01T00:00:00+00:00",registered_only=True,reduces_taxable_value=True))
+            buyer.goto(origin+"/products?q=Browser")
+            buyer.locator("a[href$='/products/browser-fixture']").first.click()
+            buyer.locator("[data-offer-select]").select_option("2")
+            expect(buyer.locator("[data-detail-meta]")).to_contain_text("hard")
+            expect(buyer.locator("[data-detail-meta]")).to_contain_text("sample-books")
+            responsive(buyer)
+            with buyer.expect_response("**/wishlist/items") as added:
+                buyer.locator("[data-wishlist-add]").click()
+            assert added.value.ok
+            buyer.goto(origin+"/wishlist")
+            expect(buyer.locator("[data-wishlist-page]")).to_contain_text("Browser fixture")
+            buyer.locator("a[href$='/products/browser-fixture']").first.click()
+            buyer.locator("[data-offer-select]").select_option("2")
+            buyer.locator("[data-detail-quantity]").fill("2")
+            with buyer.expect_response("**/cart/items") as added:
+                buyer.locator("[data-detail-add]").click()
+            assert added.value.ok
+            multi = os.getenv("QA_JOURNEY") == "multi"
+            if multi:
+                with data:
+                    data.execute("insert into users(name,email,email_verified_at,password) select 'Second','second@example.test',CURRENT_TIMESTAMP,password from users where id=2")
+                    data.execute("insert into user_roles(user_id,role_id) select 4,id from roles where name='seller_owner'")
+                    data.execute("insert into seller_accounts(legal_business_name,display_name,slug,status,reviewer_note) values('Other','Other Books','other','approved','restricted review')")
+                    data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(4,2,'owner','active')")
+                    data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(2,2,'other-hard',50,'active')")
+                    data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand,quantity_reserved,quantity_damaged) values(3,8,2,1)")
+                second = login("second")
+                request(second,"PUT","seller/accounts/2/checkout-rules/seller_gst/profile",
+                        dict(gstin="27ABCDE1234F1Z5",state_code="27",legal_name="Other Books"))
+                request(admin,"PUT",rules+"tax/3",dict(hsn="1234",rate="5",mode="exclusive"))
+                request(customer,"POST","cart/items",dict(seller_offer_id=3,quantity=1))
+            buyer.goto(origin+"/cart")
+            expect(buyer.locator("[data-cart-quantity]").first).to_have_value("2")
+            if multi:
+                expect(buyer.get_by_role("spinbutton",name="Quantity for Browser fixture from Other Books")).to_have_value("1")
+                expect(buyer.get_by_role("spinbutton",name="Quantity for Browser fixture from sample-books")).to_have_value("2")
+                assert "restricted review" not in json.dumps(request(customer,"GET","cart",None))
+            responsive(buyer)
+            print("Cart ready")
+            buyer.goto(origin+"/checkout")
+            shipping = buyer.locator("[data-address=shipping]")
+            for key,value in dict(recipient_name="Test buyer",mobile="9876543210",address_line_1="Checkout Road",
+                                  city="Ahmedabad",postal_code="380001").items():
+                shipping.locator(f"[name={key}]").fill(value)
+            shipping.locator("[name=state]").select_option("24")
+            buyer.locator("[name=coupon_code]").fill("JOURNEY")
+            with buyer.expect_response("**/checkout/quote") as quote:
+                buyer.get_by_text("Review order and apply coupon").click()
+            assert quote.value.ok, quote.value.text()[:400]
+            expect(buyer.locator("[data-quote-result]")).to_contain_text("sample-books")
+            responsive(buyer)
+            with buyer.expect_response("**/place") as placed:
+                buyer.locator("[data-place-order]").click()
+            assert placed.value.ok, placed.value.text()[:400]
+            receipt = placed.value.json()["data"]
+            expect(buyer.locator("[data-order-success]")).to_be_visible()
+            print("Order",receipt["id"],receipt["grand_total"])
+            if multi:
+                assert float(receipt["grand_total"])==272 and len(receipt["seller_orders"])==2
+                groups = data.execute("select id,seller_order_number from seller_orders where order_id=? order by seller_account_id",(receipt["id"],)).fetchall()
+                assert len(groups)==2 and data.execute("select count(*) from coupon_redemptions").fetchone()==(1,)
+                assert data.execute("select quantity_on_hand from inventory_items where seller_offer_id in (2,3) order by seller_offer_id").fetchall()==[(3,),(7,)]
+                buyer.goto(origin+f"/account/orders/{receipt['id']}")
+                expect(buyer.locator("[data-document][data-group]")).to_have_count(2)
+                responsive(buyer)
+                for index,token in enumerate((owner,second)):
+                    own,foreign = groups[index], groups[1-index]
+                    denied = buyer.request.patch(origin+f"/api/v1/seller/accounts/{index+1}/orders/{foreign[0]}/status",
+                        data={"status":"accepted"},ignore_https_errors=True,headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
+                    assert denied.status in (403,404), denied.status
+                    seller_page = browser.new_page()
+                    seller_page.goto(origin)
+                    seller_page.evaluate("t=>sessionStorage.setItem('marketplace_access_token',t)",token)
+                    seller_page.goto(origin+"/seller#orders")
+                    workspace = seller_page.locator("[data-workspace]")
+                    expect(workspace).to_contain_text(own[1],timeout=20000)
+                    expect(workspace).not_to_contain_text(foreign[1])
+                    responsive(seller_page)
+                    seller_page.close()
+                assert data.execute("select count(*) from seller_orders where order_id=? and status='confirmed'",(receipt["id"],)).fetchone()==(2,)
+                page.goto(origin+"/admin/products?seller=2&sku=other-hard")
+                page.locator("summary").filter(has_text="Browser fixture").click()
+                page.get_by_text("Offer #3 inventory (4 available)",exact=True).click()
+                expect(page.locator("main")).to_contain_text("other-hard")
+                expect(page.locator("main")).not_to_contain_text("sample-books")
+                responsive(page)
+                print("Shared order and stock isolation passed")
+                return
+            assert float(receipt["grand_total"]) == 209.5
+            group = receipt["seller_orders"][0]
+            seller_path = f"seller/accounts/1/orders/{group['id']}"
+            buyer.goto(origin+"/account/orders")
+            buyer.locator(f"a[href$='/account/orders/{receipt['id']}']").first.click()
+            with buyer.expect_download(timeout=30000) as invoice:
+                buyer.get_by_text("Seller invoice PDF").click()
+            assert invoice.value.path().read_bytes().startswith(b"%PDF")
+            responsive(buyer)
+            cancel = buyer.locator("[data-cancel-group]")
+            cancel.locator("[name=reason]").fill("Changed plans")
+            with buyer.expect_response("**/cancellation") as cancellation:
+                cancel.locator("button").click()
+            assert cancellation.value.ok
+
+            def open_order():
+                page.goto(origin+"/admin/orders?search="+receipt["order_number"])
+                page.locator("summary").filter(has_text=receipt["order_number"]).first.click()
+
+            def decide(form, status):
+                form.locator("[name=status]").select_option(status)
+                form.locator("[name=reason]").fill("Fixture review")
+                form.locator("[name=current_password]").fill(password)
+                submit(form)
+
+            open_order()
+            decide(page.locator("form[action*='/cancellations/']"),"declined")
+            open_order()
+            page.get_by_text("Private staff notes",exact=True).click()
+            note = page.locator("form[action*='/notes/order/']")
+            note.locator("textarea").fill("QA restricted note")
+            submit(note)
+            open_order()
+            expect(page.locator("main")).to_contain_text("QA restricted note")
+            for status in ("accepted","processing","packed"):
+                request(owner,"PATCH",seller_path+"/status",dict(status=status))
+            request(owner,"POST",seller_path+"/shipments",dict(carrier_name="Fixture",tracking_number="LOCAL123"))
+            for status in ("shipped","delivered"):
+                request(owner,"PATCH",seller_path+"/status",dict(status=status))
+            buyer.goto(origin+f"/account/orders/{receipt['id']}")
+            expect(buyer.locator("[data-orders]")).to_contain_text("LOCAL123")
+            expect(buyer.locator("[data-orders]")).not_to_contain_text("QA restricted note")
+            buyer.locator("summary").filter(has_text="Return items").click()
+            form = buyer.locator("[data-return-item]")
+            if form.locator("select").count():
+                form.locator("select").select_option(index=1)
+            form.locator("textarea").fill("Damaged cover")
+            proof = buyer.locator("[data-return-item] button").screenshot()
+            form.locator("[name=evidence]").set_input_files(dict(name="proof.png",mimeType="image/png",buffer=proof))
+            with buyer.expect_response("**/returns") as returned:
+                form.locator("button").click()
+            assert returned.value.ok, returned.value.text()[:200]
+            case, = data.execute("select id from order_adjustments where kind='return'").fetchone()
+            request(admin,"POST",f"admin/seller-orders/{group['id']}/collection",dict(reference="QA-ONLY",amount="209.50"))
+            print("Return submitted")
+            open_order()
+            with page.expect_download() as evidence:
+                page.get_by_text("Download evidence for case").click()
+            assert evidence.value.path().read_bytes() == proof
+            for status in ("accepted","received","refund_pending","approved","refunded"):
+                form = page.locator(f"form[action$='/cases/{case}']")
+                if status == "refunded":
+                    form.locator("[name=reference]").fill("QA-MANUAL")
+                responsive(page)
+                decide(form,status)
+                open_order()
+            assert data.execute("select status from order_adjustments where id=?",(case,)).fetchone()[0]=="refunded"
+            buyer.goto(origin+f"/account/orders/{receipt['id']}")
+            with buyer.expect_download(timeout=30000) as credit:
+                buyer.locator("[data-credit]").last.click()
+            assert credit.value.path().read_bytes().startswith(b"%PDF")
+            buyer.goto(origin+"/account/support")
+            ticket = buyer.locator("[data-new-ticket]")
+            ticket.get_by_label("Subject").fill("Return question")
+            ticket.get_by_label("Message").fill("Please review the return")
+            ticket.get_by_role("button",name="Create ticket").click()
+            expect(buyer.locator("[data-messages]")).to_contain_text("Please review the return")
+            responsive(buyer)
+            print("Customer journey passed")
+            return
+
+        if os.getenv("QA_HEALTH_ONLY") == "1":
+            with data:
+                data.execute("insert into jobs(queue,payload,attempts,available_at,created_at) values('private-queue','private-payload',0,1,1)")
+            assert page.goto(origin + "/admin").ok
+            page.get_by_role("link",name="Notifications",exact=True).click()
+            expect(page.locator("[data-template-preview]")).to_be_visible()
+            page.get_by_role("link",name="System health",exact=True).click()
+            main = page.locator("main")
+            for text in ["Ready 1 / Reserved 0 / Delayed 0", "No recent heartbeat recorded", "Empty backup", "ERROR"]:
+                expect(main).to_contain_text(text)
+            for text in ["private-log-value","private-payload","private-queue","111111.zip"]:
+                expect(main).not_to_contain_text(text)
+            responsive(page)
+            page.get_by_role("link",name="Backup time").click()
+            expect(page.locator("input[name=backup_time]")).to_be_visible()
+            print("Health, queue, log redaction, empty backup and scheduler status passed at 390/768/1440")
+            return
+        if os.getenv("QA_SETTINGS_ONLY") == "1":
+            assert page.goto(origin + "/admin/settings").ok
+            page.locator("input[name=brand_name]").fill("Test Bookshop")
+            page.locator("input[name=contact_email]").fill("shop@example.test")
+            page.locator("input[name=maintenance_message]").fill("Maintenance scheduled")
+            page.locator("input[name=backup_time]").fill("03:15")
+            page.locator("select[name=pause_cod]").select_option("1")
+            page.locator("select[name=weight_unit]").select_option("oz")
+            page.locator('textarea[name="directory[service_language]"]').fill("Malayalam")
+            page.get_by_label("Current password").fill(password)
+            page.get_by_role("button",name="Save settings").click()
+            page.get_by_role("button",name="Confirm",exact=True).click()
+            expect(page.get_by_role("status")).to_have_text("Marketplace settings saved.",timeout=30000)
+            page.reload()
+            page.get_by_text("Recent settings changes",exact=True).click()
+            expect(page.get_by_text("Version 1 by staff",exact=False)).to_be_visible()
+            expect(page.locator("details").filter(has_text="Recent settings changes")).to_contain_text("Brand Name")
+            expect(page.locator("select[name=pause_cod]")).to_have_value("1")
+            expect(page.locator("select[name=weight_unit]")).to_have_value("oz")
+            expect(page.locator('textarea[name="directory[service_language]"]')).to_have_value("Malayalam")
+            responsive(page)
+            page.goto(origin)
+            expect(page.get_by_text("Maintenance scheduled",exact=True)).to_be_visible()
+            expect(page.get_by_text("shop@example.test",exact=False).first).to_be_visible()
+            responsive(page)
+            print("Settings revision, pauses, units, directory and storefront passed at 390/768/1440")
+            return
+        if os.getenv("QA_NOTICES_ONLY") == "1":
+            from admin_browser import check_campaign
+            assert page.goto(origin + "/admin/notices").ok
+            check_campaign(page, origin, password, fixture_env)
+            responsive(page)
+            assert page.goto(origin + "/admin/notices?topic=marketing&event_only=1").ok
+            expect(page.get_by_text("Simulated (1)",exact=True)).to_be_visible()
+            responsive(page)
+            owner = browser.new_page()
+            owner.goto(origin)
+            assert owner.evaluate("""async password => {
+                const r = await fetch('/api/v1/auth/login', {method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({login:'author@example.test',password})});
+                if(!r.ok) return false;
+                sessionStorage.setItem('marketplace_access_token',(await r.json()).data.access_token);
+                return true;
+            }""", password)
+            owner.goto(origin + "/account/notifications")
+            consent = owner.locator("input[name=marketing]")
+            expect(consent).to_be_checked()
+            owner.get_by_role("button",name="Unsubscribe from marketing").click()
+            expect(owner.get_by_text("Marketing disabled",exact=True)).to_be_visible()
+            owner.reload()
+            expect(owner.locator("input[name=email]")).to_be_checked()
+            expect(consent).not_to_be_checked()
+            responsive(owner)
+            print("Subject and body preview, in-memory queue, event history and unsubscribe passed 390/768/1440")
+            return
+        if os.getenv("QA_FEATURED_ONLY") == "1":
+            with data:
+                data.execute("update products set status='approved', approved_at=CURRENT_TIMESTAMP where id=1")
+                data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,1,'qa-books',10,'active')")
+                data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand,quantity_reserved,quantity_damaged) values(1,4,2,1)")
+            def check_widths():
+                for width in (390,768,1440):
+                    page.set_viewport_size({"width":width,"height":850})
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,page.title())
+            for path, name in [("/admin/catalogue/categories","Books"),("/admin/products","Browser fixture")]:
+                assert page.goto(origin + path).ok
+                summary = page.locator("summary").filter(has_text=name).first
+                summary.click()
+                form = page.locator("form[action$='/feature']").first
+                form.locator("[name=featured_position]").fill("1")
+                check_widths()
+                form.get_by_text("Save homepage placement").click()
+                page.get_by_role("button",name="Confirm",exact=True).click()
+                expect(page.get_by_role("status")).to_contain_text("placement updated",timeout=30000)
+                summary.click()
+                expect(form).to_contain_text("Active priority 1")
+                print("Placement passed",name)
+            assert page.goto(origin).ok
+            collection = page.locator("section").filter(has_text="EXPLORE THE COLLECTION").last
+            expect(collection).to_contain_text("Browser fixture")
+            check_widths()
+            with data:
+                data.execute("update inventory_items set quantity_reserved=3")
+            page.reload()
+            expect(collection).to_have_count(0)
+            print("Featured collection and stock removal passed at 390/768/1440")
+            return
+        if os.getenv("QA_COUPON_ONLY") == "1":
+            assert page.goto(origin + "/admin/checkout/coupon").ok
+            page.get_by_text("New marketplace rule", exact=True).click()
+            form = page.locator("details[open] form")
+            for field, value in {"code":"SAVE","value":"15","customer_ids":"2","product_ids":"1","usage_limit":"3",
+                                 "starts_at":"2025-01-01T00:00:00+00:00","ends_at":"2099-01-01T00:00:00+00:00",
+                                 "current_password":password}.items():
+                form.locator(f"input[name={field}]").fill(value)
+            for field in ["active", "registered_only", "reduces_taxable_value", "kind"]:
+                form.locator(f"select[name={field}]").select_option("fixed" if field == "kind" else "1")
+            form.get_by_role("button", name="Save marketplace rule").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_role("status")).to_contain_text("Marketplace rule saved", timeout=30000)
+            page.get_by_text("Edit SAVE", exact=True).click()
+            expect(form.locator("[name=customer_ids]")).to_have_value("2")
+            print("Marketplace targeting saved")
+            with data:
+                data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(2,1,'owner','active')")
+                data.execute("insert into user_roles(user_id,role_id) select 2,id from roles where name='seller_owner'")
+            owner = browser.new_page()
+            owner.goto(origin)
+            assert owner.evaluate("""async password => {
+                const r = await fetch('/api/v1/auth/login', {method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({login:'author@example.test',password})});
+                if(!r.ok) return false;
+                sessionStorage.setItem('marketplace_access_token',(await r.json()).data.access_token);
+                return true;
+            }""", password)
+            owner.goto(origin + "/account/checkout-rules")
+            owner.locator("[name=scope]").select_option("seller")
+            owner.locator("[name=seller]").fill("1")
+            owner.get_by_text("Load rules", exact=True).click()
+            editor = owner.locator("[data-rule-editor]")
+            editor.locator("[name=type]").select_option("coupon")
+            assert editor.locator("[name=customer_ids]").count() == 0
+            editor.locator("[name=active]").check()
+            for field,value in {"code":"BOOKS","value":"10","starts_at":"2025-01-01T00:00","ends_at":"2099-01-01T00:00"}.items():
+                editor.locator(f"[name={field}]").fill(value)
+            editor.get_by_text("Save rule", exact=True).click()
+            expect(owner.locator("[data-rule-message]")).to_have_text("Rule saved.", timeout=30000)
+            assert data.execute("select scope from checkout_rules where code='BOOKS'").fetchone()[0] == 1
+            print("Seller coupon saved")
+            checkout = browser.new_page()
+            assert checkout.goto(origin + "/checkout").ok
+            expect(checkout.get_by_text("Use one coupon",exact=False)).to_have_count(1)
+            for width in (390,768,1440):
+                for current in (page,owner,checkout):
+                    current.set_viewport_size({"width":width,"height":850})
+                    assert current.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,current.title())
+                print("Coupons passed", width)
+            return
+        if os.getenv("QA_SHIPPING_ONLY") == "1":
+            with data:
+                data.execute("update orders set shipping_address_snapshot=? where id=1", (json.dumps({"city":"Ahmedabad","postal_code":"380001"}),))
+                data.execute("insert into payment_intents(order_id,amount,amount_minor,status,provider) values(1,10,1000,'failed','fixture')")
+                data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(2,1,'owner','active')")
+                data.execute("insert into user_roles(user_id,role_id) select 2,id from roles where name='seller_owner'")
+                data.execute("insert into seller_accounts(legal_business_name,slug,status) values('Second','second','approved')")
+                data.execute("update seller_orders set status='packed' where id=1")
+                data.execute("insert into seller_orders(order_id,seller_account_id,seller_order_number,status,created_at) values(1,2,'QA-S2','shipped',CURRENT_TIMESTAMP)")
+                data.execute("insert into order_items(seller_order_id,product_variant_id,product_name,seller_name,seller_sku,quantity,unit_price,line_total) values(1,1,'Book','Books','BOOK',1,10,10)")
+                data.execute("insert into shipments(seller_order_id,carrier_name,tracking_number,status) values(1,'Local','FIRST','created'),(2,'Postal','SECOND','in_transit')")
+                data.execute("insert into shipment_items(shipment_id,order_item_id,quantity) values(1,1,1)")
+                data.execute("insert into carts(status) values('converted')")
+                data.execute("insert into checkout_sessions(public_id,cart_id,subtotal,grand_total,pricing_snapshot,expires_at) values('00000000-0000-4000-8000-000000000002',2,10,10,'{}',CURRENT_TIMESTAMP)")
+                data.execute("insert into orders(order_number,guest_email,checkout_session_id,payment_method,subtotal,grand_total,shipping_address_snapshot,placed_at,created_at) values('QA-GUEST','guest@example.test',2,'cod',10,10,'{}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+                data.execute("insert into seller_orders(order_id,seller_account_id,seller_order_number,status,created_at) values(2,2,'QA-G','shipped',CURRENT_TIMESTAMP)")
+                data.execute("insert into shipments(seller_order_id,carrier_name,tracking_number,status) values(3,'Postal','GUEST-TRACK','in_transit')")
+            assert page.goto(origin + "/admin/checkout/shipping").ok
+            page.get_by_text("New marketplace rule", exact=True).click()
+            form = page.locator("details[open] form")
+            for field, value in [("code","380001"),("charge","30"),("free_above","200"),("gst_rate","0"),("current_password",password)]:
+                form.locator(f"input[name={field}]").fill(value)
+            form.locator("[name=serviceable]").select_option("1")
+            form.locator("[name=gst_mode]").select_option("exclusive")
+            form.get_by_role("button", name="Save marketplace rule").click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_role("status")).to_contain_text("Marketplace rule saved")
+            print("PIN rule saved")
+            owner = browser.new_page()
+            owner.goto(origin)
+            assert owner.evaluate("""async password => {
+                const r = await fetch('/api/v1/auth/login', {method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({login:'author@example.test',password})});
+                if(!r.ok) return false;
+                sessionStorage.setItem('marketplace_access_token',(await r.json()).data.access_token);
+                return true;
+            }""", password)
+            owner.goto(origin + "/seller#orders")
+            owner.get_by_text("Edit parcel #1 tracking").click()
+            owner.get_by_label("New tracking number").fill("SELLER-REF")
+            with owner.expect_response("**/shipments/1/tracking") as correction:
+                owner.get_by_role("button",name="Update tracking").click()
+            assert correction.value.ok, correction.value.status
+            expect(owner.locator("main")).to_contain_text("SELLER-REF", timeout=30000)
+            expect(owner.locator("main")).not_to_contain_text("SECOND")
+            print("Seller correction passed")
+            assert page.goto(origin + "/admin/orders?tracking=SELLER-REF&seller=1").ok
+            page.locator("summary").filter(has_text="QA-MESSAGE").click()
+            page.get_by_text("Correct tracking for parcel #1", exact=True).click()
+            page.get_by_label("New tracking number").first.fill("ADMIN-REF")
+            page.get_by_role("button",name="Save parcel tracking").first.click()
+            page.get_by_role("button",name="Confirm",exact=True).click()
+            expect(page.get_by_role("status")).to_contain_text("Parcel tracking saved")
+            print("Admin correction passed")
+            guest = browser.new_page()
+            guest.goto(origin + "/track")
+            guest.get_by_label("Order number").fill("QA-GUEST")
+            guest.get_by_label("Checkout email").fill("guest@example.test")
+            guest.get_by_role("button",name="Request code").click()
+            guest.get_by_label("Verification code").wait_for()
+            guest.get_by_label("Verification code").fill(Path(directory,"fixture-code").read_text())
+            guest.get_by_role("button",name="Track order",exact=True).click()
+            expect(guest.locator("main")).to_contain_text("GUEST-TRACK", timeout=30000)
+            print("Guest verification passed")
+            assert owner.goto(guest.url).status == 403
+            owner.goto(origin + "/account/orders/1")
+            expect(owner.locator("main")).to_contain_text("ADMIN-REF", timeout=30000)
+            expect(owner.locator("main")).to_contain_text("SECOND")
+            assert page.goto(origin + "/admin/orders?tracking=ADMIN-REF").ok
+            page.locator("summary").filter(has_text="QA-MESSAGE").click()
+            expect(page.locator("main")).to_contain_text("tracking_updated")
+            expect(page.locator("main")).to_contain_text("Ahmedabad")
+            expect(page.locator("main")).to_contain_text("Payment attempt #1")
+            for width in (390,768,1440):
+                for current in (guest, owner, page):
+                    current.set_viewport_size({"width":width,"height":850})
+                    assert current.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,current.title())
+                print("Tracking passed", width)
+            return
+        def verify_voucher(width):
+            assert page.goto(origin + "/admin/vouchers").ok
+            page.get_by_text("Create voucher draft", exact=True).click()
+            recipient = f"fixture-{width}@example.test"
+            page.get_by_label("Recipient email").fill(recipient)
+            page.get_by_label("Value in paise").fill(str(width))
+            page.get_by_label("Planned issue date").fill("2030-01-10")
+            page.get_by_label("Expiry date (optional)").fill("2030-02-10")
+            page.locator("details[open] input[name=current_password]").fill(password)
+            page.get_by_role("button", name="Save draft", exact=True).click()
+            page.get_by_role("button", name="Confirm", exact=True).click()
+            expect(page.get_by_role("status")).to_have_text("Voucher draft saved. Redemption remains disabled.")
+            expect(page.locator("main")).to_contain_text(f"Face value {width} / Unused draft amount {width}")
+            expect(page.locator("main")).to_contain_text("2030-01-10 through 2030-02-10")
+            assert recipient not in page.content()
+            saved = data.execute("select recipient,currency,enabled from gift_vouchers where value_minor=?", (width,)).fetchone()
+            assert saved[0] != recipient and saved[1:] == ("INR", 0)
+            assert data.execute("select count(*) from marketplace_audits where action='admin.voucher.draft' and actor_id=1").fetchone()[0] == data.execute("select count(*) from gift_vouchers").fetchone()[0]
+
+        if os.getenv("QA_ADMIN_ONLY") == "1":
+            page.set_default_timeout(12000)
+            main = page.locator("main")
+
+            def confirm(form):
+                form.locator("button").last.click()
+                with page.expect_navigation():
+                    page.get_by_role("button", name="Confirm", exact=True).click()
+                assert page.locator("[role=status]").count(), main.inner_text()[:220]
+
+            with data:
+                data.execute("insert into addresses(user_id,recipient_name,mobile,address_line_1,city,state,postal_code) values(2,'Author','9876543210','Private Lane','Ahmedabad','Gujarat','380001')")
+                data.execute("insert into users(name,email,email_verified_at,password) select 'Desk Agent','support@example.test',CURRENT_TIMESTAMP,password from users where id=2")
+                data.execute("insert into user_roles(user_id,role_id) select 3,id from roles where name='support_agent'")
+                data.executemany("insert into brands(name,slug) values(?,?)", [(f"Print {n:02}",f"print-{n}") for n in range(22)])
+                data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,1,'paper',10,'active')")
+                data.execute("insert into order_items(seller_order_id,seller_offer_id,product_variant_id,product_name,seller_name,seller_sku,quantity,unit_price,line_total) values(1,1,1,'Book','Sample Books','paper',1,10,10)")
+                data.execute("update seller_orders set status='delivered' where id=1")
+                data.execute("insert into product_reviews(product_id,user_id,order_item_id,rating,body,created_at,updated_at) values(1,2,1,4,'<b>Good</b>',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
+            page.goto(origin+"/admin/customers")
+            page.locator("[name=customer_id]").fill("2")
+            page.get_by_role("button", name="Search",exact=True).click()
+            expect(main).to_contain_text("Ahmedabad")
+            expect(main).not_to_contain_text("Private Lane")
+            assert "customer_id=2" in main.get_by_text("CSV",exact=True).first.get_attribute("href")
+            responsive(page)
+            page.locator("[name=customer_id]").fill("3")
+            page.get_by_role("button",name="Search",exact=True).click()
+            expect(main).to_contain_text("No matching customers")
+            print("Customer filter passed")
+            for section,name in [("attributes","Binding"),("categories","Editions"),("brands","Press")]:
+                page.goto(origin+"/admin/catalogue/"+section)
+                main.locator("summary").filter(has_text="Create ").first.click()
+                form = main.locator(f"form[action$='/catalogue/{section}']")
+                form.locator("[name=name]").fill(name)
+                form.locator("[name=slug]").fill(name.lower())
+                if section=="attributes":
+                    form.locator("[name=group_name]").fill("Books")
+                    form.locator("[name=data_type]").select_option("select")
+                    form.locator("[name=choices]").fill("Hardback\nPaperback")
+                else:
+                    form.locator("[name=meta_title]").fill(name+" title")
+                responsive(page)
+                confirm(form)
+                page.goto(origin+"/admin/catalogue/"+section+"?search="+name)
+                main.locator("summary").filter(has_text=name).first.click()
+                if section=="categories":
+                    mapping = main.locator("form[action$='/mapping']")
+                    mapping.locator("[name=attribute_id]").fill("1")
+                    mapping.locator("[name=is_required]").select_option("1")
+                    confirm(mapping)
+                    expect(main).to_contain_text("Binding")
+                    main.locator("summary").filter(has_text=name).first.click()
+                if section!="attributes":
+                    edit = main.locator("details[open] form").first
+                    edit.locator("[name=is_active]").select_option("0")
+                    confirm(edit)
+                    expect(main.locator("summary").filter(has_text=name)).to_contain_text("Inactive")
+                else:
+                    expect(main).to_contain_text("[Books]")
+                    expect(main.locator("[name=choices]").last).to_have_value("Hardback\nPaperback")
+                print(section,"passed")
+            page.goto(origin+"/admin/catalogue/brands?search=Print&sort=reverse")
+            expect(main.locator("summary").filter(has_text="Print ").first).to_contain_text("Print 21")
+            main.locator("a[href*='page=2']:visible").first.click()
+            expect(main).to_contain_text("Print 00")
+            assert "sort=reverse" in page.url and "search=Print" in page.url
+            responsive(page)
+            page.goto(origin+"/admin/ratings?product_id=1")
+            expect(main).to_contain_text("<b>Good</b>")
+            for status in ("approved","hidden"):
+                form = main.locator("form[action$='/ratings/1']")
+                form.locator("select").select_option(status)
+                form.locator("[name=reason]").fill("Checked "+status)
+                confirm(form)
+                expect(main).to_contain_text("Checked "+status)
+                responsive(page)
+            print("Pagination and moderation passed")
+            verify_voucher(1440)
+            digest,suffix = data.execute("select code_hash,suffix from gift_vouchers").fetchone()
+            assert len(digest)==64 and len(suffix)==4 and digest not in page.content()
+            for enabled in (1,0):
+                form = main.locator("form[action$='/vouchers/1']")
+                form.locator("[name=current_password]").fill(password)
+                confirm(form)
+                assert data.execute("select enabled from gift_vouchers").fetchone()==(enabled,)
+            with data:
+                data.execute("update gift_vouchers set synthetic=1 where id=1")
+                data.execute("insert into gift_voucher_redemptions(voucher_id,request_key,amount_minor,remaining_minor,created_at) values(1,'00000000-0000-4000-8000-000000000004',440,1000,CURRENT_TIMESTAMP)")
+            main.get_by_text("Redemption history").click()
+            expect(main).to_contain_text("Amount 440 / Remaining 1000")
+            expect(main).to_contain_text("Unused draft amount 1000")
+            responsive(page)
+            print("Synthetic voucher history passed")
+            agent = browser.new_page()
+            agent.goto(origin+"/admin")
+            agent.get_by_label("Email").fill("support@example.test")
+            agent.get_by_label("Password",exact=True).fill(password)
+            agent.get_by_role("button",name="Sign in").click()
+            expect(agent.locator("#administration")).to_contain_text("Customers")
+            expect(agent.locator("#administration")).not_to_contain_text("Staff access")
+            assert agent.goto(origin+"/admin/activity").status==403
+            page.goto(origin+"/admin/staff")
+            main.locator("summary").filter(has_text="Desk Agent").click()
+            form = main.locator("form[action$='/staff/3']")
+            form.locator("[name=role]").select_option("warehouse_fulfilment")
+            form.locator("[name=current_password]").fill(password)
+            responsive(page)
+            confirm(form)
+            denied = agent.goto(origin+"/admin/customers")
+            assert "/admin/login" in agent.url or denied.status==403
+            page.goto(origin+"/admin/activity?actor_id=1&action=admin.staff.updated")
+            expect(main.locator("tbody")).to_contain_text("admin.staff.updated")
+            expect(main.locator("tbody")).not_to_contain_text("admin.voucher")
+            responsive(page)
+            print("Staff permissions and activity passed")
+            return
+
+        if os.getenv("QA_OPERATIONS_REPORTS") == "1":
+            with data:
+                data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,1,'qa-books',10,'active')")
+                data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand,quantity_reserved,quantity_damaged,low_stock_threshold) values(1,4,2,1,2)")
+                data.execute("insert into stock_movements(inventory_item_id,actor_id,movement_type,reason,quantity_change,quantity_before,quantity_after,created_at) values(1,1,'restock','fixture',4,0,4,CURRENT_TIMESTAMP)")
+                data.execute("insert into carts(user_id,status,updated_at) values(2,'active','2020-01-01')")
+                data.execute("insert into cart_items(cart_id,seller_offer_id,quantity,updated_at) values(2,1,3,'2020-01-01')")
+                data.execute("insert into order_adjustments(seller_order_id,requested_by,kind,status,previous_status,amount_minor,shipping_minor,lines,refund_reference,created_at) values(1,2,'return','refunded','delivered',500,0,'[]','qa-refund',CURRENT_TIMESTAMP)")
+            for width in (390, 768, 1440):
+                page.set_viewport_size({"width": width, "height": 850})
+                assert page.goto(origin + "/admin").ok
+                expect(page.get_by_role("region", name="Selected period")).to_contain_text("Conversion 50.00%")
+                with page.expect_download() as conversion:
+                    page.get_by_role("link", name="Conversion CSV").click()
+                assert "50.00" in conversion.value.path().read_text()
+                assert page.goto(origin + "/admin/inventory?state=low&seller_account_id=1&category_id=1").ok
+                expect(page.locator("main")).to_contain_text("qa-books")
+                for label in ("Export filtered CSV", "Export filtered Excel"):
+                    with page.expect_download() as stock:
+                        page.get_by_role("button", name=label, exact=True).click()
+                    assert stock.value.path().stat().st_size > 0
+                page.get_by_role("link", name="Movement history").click()
+                with page.expect_download() as movements:
+                    page.get_by_role("link", name="Movements CSV").click()
+                assert "restock" in movements.value.path().read_text()
+                expect(page.locator("main")).to_contain_text("restock")
+                assert page.goto(origin + "/admin/finance/adjustments?kind=return&status=refunded&seller_account_id=1").ok
+                expect(page.locator("main")).to_contain_text("qa-refund")
+                assert page.goto(origin + "/admin/marketing?inactive_before=2021-01-01").ok
+                expect(page.locator("main")).to_contain_text("Cart #2 / Customer #2 / Units 3")
+                expect(page.locator("main")).to_contain_text("No marketing email records")
+                with page.expect_download() as outcomes:
+                    page.get_by_role("link", name="Email outcomes Excel").click()
+                assert zipfile.is_zipfile(outcomes.value.path())
+                print("Operations reports passed", width)
+            width = 1440
+            verify_voucher(width)
+            print("Voucher draft report passed")
+            return
+        if os.getenv("QA_REPORTS_ONLY") == "1":
+            with data:
+                data.execute("insert into checkout_rules(type,code,settings) values('coupon','BOOK','{}')")
+                data.execute("insert into coupon_redemptions(checkout_rule_id,order_id,customer_key,created_at) values(1,1,'qa',CURRENT_TIMESTAMP)")
+                data.execute("insert into categories(name,slug) values('Parent','parent')")
+                data.execute("update categories set parent_id=2 where id=1")
+                data.execute("insert into order_items(seller_order_id,product_variant_id,product_name,seller_name,seller_sku,quantity,unit_price,line_total) values(1,1,'Book','Books','sku',2,5,10)")
+            for width in (390, 768, 1440):
+                page.set_viewport_size({"width": width, "height": 850})
+                for report in ("sales", "orders", "products", "categories", "sellers", "coupons", "customers", "groups"):
+                    assert page.goto(origin + "/admin/reports").ok
+                    for field, value in [("report", report), ("category_id", "2"), ("status", "confirmed")]:
+                        page.locator(f"select[name={field}]").select_option(value)
+                    page.locator("input[name=seller_account_id]").fill("1")
+                    page.get_by_role("button", name="Apply", exact=True).click()
+                    expect(page.locator("tbody")).to_contain_text("100%")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width, report)
+                for label in ("CSV", "Excel"):
+                    with page.expect_download() as download:
+                        page.get_by_role("link", name=label, exact=True).click()
+                    assert download.value.path().stat().st_size > 0
+                print("Sales reports passed", width)
+            return
+        if os.getenv("QA_DATES_ONLY") == "1":
+            day=data.execute("select date(created_at) from seller_ledger where id=1").fetchone()[0]
+            assert day==data.execute("select date(created_at) from orders where id=1").fetchone()[0]
+            for width in (390,768,1440):
+                page.set_viewport_size({"width":width,"height":850})
+                assert page.goto(origin+"/admin").ok
+                for name,value in [("seller_account_id","1"),("from",day),("until",day)]:
+                    page.locator(f'input[name="{name}"]').fill(value)
+                page.get_by_role("button",name="Filter orders").click()
+                expect(page.get_by_role("region",name="Selected period")).to_contain_text(f"{day} through {day}")
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                page.get_by_role("link",name="Seller ledger including shared orders by entry date").click()
+                expect(page.get_by_text("qa-entry",exact=True)).to_be_visible()
+                page.get_by_role("link",name="Earned Commissions",exact=True).click()
+                expect(page.locator('input[name="seller_account_id"]')).to_have_value("1")
+                expect(page.locator('input[name="from"]')).to_have_value(day)
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                with page.expect_download() as file:
+                    page.get_by_role("link",name="CSV with totals").click()
+                with open(file.value.path(),encoding="utf-8-sig",newline="") as stream:
+                    entry,total=csv.DictReader(stream)
+                    assert entry["net_minor"]==total["net_minor"]=="875"
+                page.locator('input[name="seller_account_id"]').fill("999")
+                page.get_by_role("button",name="Apply filters").click()
+                expect(page.get_by_text("No matching records.")).to_be_visible()
+                print("UTC date and seller filters with CSV",width)
+            browser.close()
+            return
+        if os.getenv("QA_SETTLEMENT_ONLY") == "1" or os.getenv("QA_FINANCE_ONLY") == "1":
+            with data:
+                data.execute("insert into seller_accounts(legal_business_name,slug,status) values('Settlement fixture','settlement','approved')")
+                delivered_sale()
+            if os.getenv("QA_FINANCE_ONLY") == "1":
+                encrypt = r"""require 'vendor/autoload.php';
+                    $cipher = new Illuminate\Encryption\Encrypter(base64_decode(substr(getenv('APP_KEY'), 7)), 'AES-256-CBC');
+                    echo $cipher->encryptString(stream_get_contents(STDIN));"""
+                details = subprocess.check_output(["php", "-r", encrypt], input=json.dumps({"bank_account":"12345678"}), text=True, env=fixture_env)
+                invoice = dict(key="invoice-2", type="GST invoice", order="QA-SET", number="FIN-QA",
+                               issued="2026-12-22", total=1000, groups=[dict(number="QA-S2", amount=1000,
+                               shipping=0, rows=[dict(units=1,amount=1000,parts=dict(cgst=55,sgst=55,utgst=0,igst=0))])])
+                snapshot = subprocess.check_output(["php", "-r", encrypt], input=json.dumps(invoice), text=True, env=fixture_env)
+                with data:
+                    data.execute("insert into invoice_versions(order_id,seller_order_id,document_key,version,number,snapshot,created_at) values(2,2,'invoice-2',1,'FIN-QA',?,CURRENT_TIMESTAMP)", (snapshot,))
+                    data.execute("insert into seller_profiles(seller_account_id,submitted_by,status,details,created_at) values(2,2,'approved',?,CURRENT_TIMESTAMP)", (details,))
+                    data.execute("insert into seller_payouts(seller_account_id,seller_profile_id,requested_by,request_key,amount_minor,status,created_at) values(2,1,2,'00000000-0000-4000-8000-000000123456',100,'requested',CURRENT_TIMESTAMP)")
+                    data.execute("insert into payment_intents(order_id,provider,provider_payment_id,amount,amount_minor,status,captured_at) values(1,'razorpay','qa-pay',10,1000,'captured',CURRENT_TIMESTAMP)")
+                    data.execute("insert into payment_transactions(payment_intent_id,transaction_type,status,amount,provider_transaction_id) values(1,'payment','captured',10,'qa-pay')")
+                    data.execute("update orders set payment_status='paid' where id=1")
+                    data.execute("insert into payment_transactions(payment_intent_id,transaction_type,status,amount,provider_transaction_id) values(1,'refund','processed',1,'qa-refund')")
+                for width in (390,768,1440):
+                    page.set_viewport_size({"width":width,"height":850})
+                    for section, label in [("payments","Unmatched refund"),("discrepancies","Inspect transactions"),("payouts","****123456"),("ledger","Append an adjustment")]:
+                        assert page.goto(origin + "/admin/finance/" + section).ok
+                        expect(page.locator("main")).to_contain_text(label)
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                        if section == "payouts":
+                            assert "12345678" not in page.content()
+                            with page.expect_download() as file:
+                                page.get_by_role("link",name="Export filtered CSV").click()
+                            assert "****123456" in file.value.path().read_text()
+                    for section, field, expected in [("earned-commissions?seller_account_id=2","commission_minor","125"),
+                                                     ("settlements?status=approved","net_minor","875"),
+                                                     ("payouts?status=requested","amount_minor","100"),
+                                                     ("discrepancies?currency=INR","refunded_minor","100"),
+                                                     ("invoice-gst?seller_account_id=2","net_tax_minor","110")]:
+                        assert page.goto(origin+"/admin/finance/"+section).ok
+                        summary=page.get_by_role("region",name="Filtered totals")
+                        expect(summary).to_contain_text("1 included, 0 excluded")
+                        expect(summary.get_by_text(expected,exact=True).first).to_be_visible()
+                        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                        with page.expect_download() as download:
+                            summary.get_by_role("link",name="CSV with totals").click()
+                        with open(download.value.path(),encoding="utf-8-sig",newline="") as stream:
+                            detail,total=csv.DictReader(stream)
+                            assert detail[field]==total[field]==expected
+                        if section.startswith("invoice-gst"):
+                            with page.expect_download() as workbook:
+                                summary.get_by_role("link",name="Excel with totals").click()
+                            with zipfile.ZipFile(workbook.value.path()) as book:
+                                xml=book.read("xl/worksheets/sheet1.xml")
+                                assert b"net_tax_minor" in xml and b"Total INR" in xml and snapshot.encode() not in xml
+                    print("Finance reports and masked CSV",width)
+                assert page.goto(origin+"/admin/finance/ledger").ok
+                page.get_by_text("Append an adjustment").click()
+                form=page.locator("form[action$='/finance/ledger']")
+                for name,value in dict(seller_account_id="2",seller_order_id="2",amount_minor="10",reason="Fixture credit",reference="00000000-0000-4000-8000-000000123457",current_password=password).items():
+                    form.locator(f'[name="{name}"]').fill(value)
+                form.locator("select").select_option("credit")
+                form.get_by_role("button").click()
+                page.get_by_role("button",name="Confirm",exact=True).click()
+                expect(page.locator("main")).to_contain_text("manual-00000000",timeout=30000)
+                assert page.goto(origin+"/admin/finance/discrepancies").ok
+                page.get_by_label("Review notes").fill("Refund requires matching")
+                page.get_by_label("Current password").fill(password)
+                page.get_by_role("button",name="Open review #1").click()
+                page.get_by_role("button",name="Confirm",exact=True).click()
+                expect(page.locator("main")).to_contain_text("Refund requires matching",timeout=30000)
+                assert data.execute("select count(*) from payment_reviews").fetchone()==(1,)
+                assert page.goto(origin+"/admin/finance/payouts").ok
+                page.get_by_text("Review #1",exact=True).click()
+                page.locator("form[action$='/finance/payouts/1'] select[name=status]").select_option("rejected")
+                page.locator("form[action$='/finance/payouts/1'] input[name=reason]").fill("Fixture rejection")
+                page.get_by_label("Your password").fill(password)
+                page.get_by_role("button",name="Record decision #1").click()
+                page.get_by_role("button",name="Confirm",exact=True).click()
+                expect(page.locator("main")).to_contain_text("Fixture rejection",timeout=30000)
+                assert data.execute("select status from seller_payouts").fetchone()==("rejected",)
+                print("Credit, review and payout rejection passed")
+                with data:
+                    data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(2,2,'owner','active')")
+                    data.execute("insert into user_roles(user_id,role_id) select 2,id from roles where name='seller_owner'")
+                    data.execute("update orders set payment_status='partially_refunded',payment_method='razorpay' where id=1")
+                owner=browser.new_page(user_agent="QA Browser")
+                owner.set_default_timeout(30000)
+                owner.goto(origin)
+                token = owner.evaluate("""async password => {
+                    const response = await fetch('/api/v1/auth/login', {method:'POST',
+                        headers:{'Content-Type':'application/json','Accept':'application/json'},
+                        body: JSON.stringify({login:'author@example.test',password})})
+                    if (!response.ok) return false
+                    sessionStorage.setItem('marketplace_access_token', (await response.json()).data.access_token)
+                    return true
+                }""", password)
+                assert token
+                for width in (390,768,1440):
+                    owner.set_viewport_size({"width":width,"height":850})
+                    assert owner.goto(origin+"/seller#finance").ok
+                    expect(owner.get_by_role("heading",name="Account statement")).to_be_visible(timeout=30000)
+                    assert owner.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    with owner.expect_download() as download:
+                        owner.get_by_role("button",name="Statement CSV").click()
+                    with open(download.value.path(),encoding="utf-8-sig",newline="") as stream:
+                        row,=csv.DictReader(stream)
+                        assert row["seller_account_id"]=="2" and row["closing_unreserved_minor"]=="885"
+                    assert owner.goto(origin+"/seller#reports") is None or owner.url.endswith("#reports")
+                    expect(owner.get_by_role("heading",name="Reports",exact=True)).to_be_visible(timeout=30000)
+                    owner.locator('select[name="type"]').select_option("reconciliation")
+                    owner.get_by_role("button",name="Run report").click()
+                    expect(owner.locator("body")).to_contain_text("unclaimed",timeout=30000)
+                    with owner.expect_download() as workbook:
+                        owner.get_by_role("button",name="Export Excel",exact=True).click()
+                    with zipfile.ZipFile(workbook.value.path()) as book:
+                        xml=book.read("xl/worksheets/sheet1.xml")
+                        assert b"QA-S2" in xml and b"QA-S1" not in xml and b"885" in xml
+                    assert owner.goto(origin+"/account/orders/1").ok
+                    expect(owner.locator("body")).to_contain_text("Part of your payment has been refunded",timeout=30000)
+                    assert owner.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    print("Seller statement, scoped CSV and customer refund message",width)
+                browser.close()
+                return
+            url = origin + "/admin/settlements/2"
+            for width in (390,768,1440):
+                page.set_viewport_size({"width":width,"height":850})
+                assert page.goto(url).ok
+                page.get_by_role("checkbox",name="QA-S2",exact=False).check(timeout=5000)
+                page.get_by_role("button",name="Preview selected orders").click()
+                expect(page.locator("main")).to_contain_text("Statement net INR 8.75")
+                expect(page.locator("main")).to_contain_text("Commission INR 1.25")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                assert data.execute("select count(*) from settlement_entries where ledger_id=2").fetchone()[0] == 0
+                print("Settlement preview passed",width)
+            page.get_by_role("button",name="Prepare statement for review").click()
+            page.get_by_role("button",name="Confirm",exact=True).click()
+            expect(page.locator("main")).to_contain_text("Another finance reviewer")
+            expect(page.locator('option[value=approved]')).to_have_count(0)
+            page.get_by_label("Decision").select_option("rejected")
+            page.get_by_label("Reason",exact=True).fill("Fixture review")
+            page.get_by_label("Your password").fill(password)
+            page.get_by_role("button",name="Record decision for #3").click()
+            page.get_by_role("button",name="Confirm",exact=True).click()
+            expect(page.locator("main")).to_contain_text("Fixture review")
+            expect(page.get_by_role("checkbox",name="QA-S2",exact=False)).to_be_visible()
+            assert data.execute("select claimed_ledger_id from settlement_entries where ledger_id=2").fetchone() == (None,)
+            browser.close()
+            return
+        if os.getenv("QA_LEDGER_ONLY") == "1":
+            for width in (390, 768, 1440):
+                page.set_viewport_size({"width":width,"height":850})
+                assert page.goto(origin + "/admin/finance/ledger?seller_account_id=1&statement_id=1").ok
+                expect(page.locator("main")).to_contain_text("Net 875 paise")
+                expect(page.get_by_text("Statement #1 · approved")).to_be_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                with page.expect_download() as file:
+                    page.get_by_role("link", name="Export filtered CSV").click()
+                with open(file.value.path(), encoding="utf-8-sig", newline="") as stream:
+                    row, = csv.DictReader(stream)
+                    assert row["statement_id"] == "1" and row["net_minor"] == "875"
+                page.get_by_role("link", name="Balance for seller #1").click()
+                expect(page.get_by_text("Balance withheld", exact=False)).to_be_visible()
+                page.get_by_role("link", name="Seller ledger", exact=True).click()
+                page.get_by_label("Entry type").select_option("debit")
+                page.get_by_role("button", name="Apply filters").click()
+                expect(page.get_by_text("No matching records.")).to_be_visible()
+                print("Ledger and withheld balance passed",width)
+            browser.close()
+            return
         for width in (() if os.getenv("QA_FIELDS_ONLY") == "1" else (390, 768, 1440)):
             page.set_viewport_size({"width": width, "height": 850})
             assert page.goto(origin + "/admin").ok
@@ -158,23 +1136,7 @@ def verify(directory, address, db, password, fixture_env):
                         assert not any("address" in field for field in rows[0])
                         if expected == 2:
                             assert term in rows[1][rows[0].index(column)]
-            assert page.goto(origin + "/admin/vouchers").ok
-            page.get_by_text("Create voucher draft", exact=True).click()
-            recipient = f"fixture-{width}@example.test"
-            page.get_by_label("Recipient email").fill(recipient)
-            page.get_by_label("Value in paise").fill(str(width))
-            page.get_by_label("Planned issue date").fill("2030-01-10")
-            page.get_by_label("Expiry date (optional)").fill("2030-02-10")
-            page.locator("details[open] input[name=current_password]").fill(password)
-            page.get_by_role("button", name="Save draft", exact=True).click()
-            page.get_by_role("button", name="Confirm", exact=True).click()
-            expect(page.get_by_role("status")).to_have_text("Voucher draft saved. Redemption remains disabled.")
-            expect(page.locator("main")).to_contain_text(f"Face value {width} / Unused draft amount {width}")
-            expect(page.locator("main")).to_contain_text("2030-01-10 through 2030-02-10")
-            assert recipient not in page.content()
-            saved = data.execute("select recipient,currency,enabled from gift_vouchers where value_minor=?", (width,)).fetchone()
-            assert saved[0] != recipient and saved[1:] == ("INR", 0)
-            assert data.execute("select count(*) from marketplace_audits where action='admin.voucher.draft' and actor_id=1").fetchone()[0] == data.execute("select count(*) from gift_vouchers").fetchone()[0]
+            verify_voucher(width)
             print("HTTPS analytics and finance passed", width)
         with data:
             for position, label in enumerate(["Format preference", "Reading preference"], start=1):

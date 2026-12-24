@@ -114,10 +114,16 @@ class MarketplaceOperationsTest extends TestCase
         $this->assertSame('draft', $new->variant->product->status);
         $this->assertSame(8, $new->inventory->quantity_on_hand);
         $this->postJson("$base/offers/$new->id/activate")->assertUnprocessable();
+        $this->getJson($base.'/reports/commissions?seller_account_id=999999&format=xlsx')->assertUnprocessable();
+        $this->getJson($base.'/reports/commissions?from=2026-04-01&to=2026-03-31')->assertUnprocessable();
+        foreach (['commissions', 'settlement-batches', 'payouts', 'reconciliation', 'catalogue'] as $report) {
+            $this->assertStringStartsWith('PK', $this->getJson($base.'/reports/'.$report.'?format=xlsx&totals=1')->assertOk()->streamedContent());
+        }
         $this->assertStringContainsString('NEW1', $this->getJson($base.'/reports/catalogue?format=csv')->assertOk()->streamedContent());
         [$other] = $this->approvedSeller();
         Sanctum::actingAs($other);
         $this->getJson($base.'/reports/catalogue?format=csv')->assertNotFound();
+        $this->getJson($base.'/reports/reconciliation?format=xlsx')->assertNotFound();
     }
 
     public function test_bulk_preview_and_seller_reports_reject_cross_account_access(): void

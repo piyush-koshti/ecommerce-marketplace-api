@@ -46,7 +46,16 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
         const next = {confirmed:'accepted',accepted:'processing',processing:'packed',packed:'shipped',shipped:'delivered'};
         return list.data.slice(0,manage?15:4).map(row=>`<article class="shopping-panel my-3 break-words"><strong>${esc(row.seller_order_number)}</strong> · ${esc(row.status)}
             ${row.items.map(i=>`<p>${Number(i.remaining_quantity)} × ${esc(i.product_name)} ${esc(i.variant_name||'')}</p>`).join('')}
-            ${row.shipments.map(t=>`<p>${esc(t.carrier_name)} · ${esc(t.tracking_number)} · ${esc(t.status)} ${t.tracking_url?'<a class="underline" rel="noreferrer noopener" href="'+esc(t.tracking_url)+'">Track with courier</a>':''}</p>${manage && row.status==='packed' && t.status==='created' && (row.items.some(i=>i.unpacked>0) || row.shipments.filter(s=>s.status==='created').length>1) ? '<form data-dispatch="'+row.id+'" data-parcel="'+t.id+'"><button class="button">Dispatch this parcel</button></form>':''}`).join('')}
+            ${row.shipments.map(t=>`<p>Parcel #${Number(t.id)} / ${esc(t.carrier_name)} · ${esc(t.tracking_number)} · ${esc(t.status)} ${t.tracking_url?'<a class="underline" rel="noreferrer noopener" href="'+esc(t.tracking_url)+'">Track with courier</a>':''} / Units ${t.items.reduce((sum,item)=>sum+Number(item.quantity),0)}</p>
+            ${manage && row.status==='packed' && t.status==='created' ? `<details><summary>Edit parcel #${Number(t.id)} tracking</summary>
+                <form data-tracking="${row.id}" data-parcel="${t.id}">
+                    <input type="hidden" name="previous_carrier" value="${esc(t.carrier_name)}">
+                    <input type="hidden" name="previous_number" value="${esc(t.tracking_number||'')}">
+                    <label>Carrier<input name="carrier_name" required maxlength="100" value="${esc(t.carrier_name)}"></label>
+                    <label>New tracking number<input name="tracking_number" required maxlength="150" value="${esc(t.tracking_number||'')}"></label>
+                    <button class="button">Update tracking</button>
+                </form></details>` : ''}
+            ${manage && row.status==='packed' && t.status==='created' && (row.items.some(i=>i.unpacked>0) || row.shipments.filter(s=>s.status==='created').length>1) ? '<form data-dispatch="'+row.id+'" data-parcel="'+t.id+'"><button class="button">Dispatch this parcel</button></form>':''}`).join('')}
             ${manage && row.documents?.invoice ? '<div class="flex flex-wrap gap-2 my-3"><button type="button" class="button" data-document data-document-order="'+Number(row.order_id)+'" data-group="'+Number(row.id)+'">Seller invoice PDF</button>'+row.documents.credits.map(id=>'<button type="button" class="button" data-document data-document-order="'+Number(row.order_id)+'" data-group="'+Number(row.id)+'" data-credit="'+Number(id)+'">Credit note '+Number(id)+'</button>').join('')+'</div>' : ''}
             <details><summary>Order details and notes</summary>
             ${row.destination?'<p>'+esc(Object.values(row.destination).filter(Boolean).join(', '))+'</p>':''}
@@ -65,16 +74,22 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
             <form data-threshold="${row.id}"><label>Low stock threshold<input type="number" name="low_stock_threshold" required min="0" value="${row.threshold}"></label><button class="button">Set threshold</button></form>`:''}</article>`).join('')||'<p>No offers yet.</p>') + pager(list,'stock_page');
     }
     function finances(data) {
-        const balance = Object.fromEntries(Object.entries(data.balance).map(([key,value]) => [key,key==='exceptions'?value:money(value/100)]));
+        const balance = Object.fromEntries(Object.entries(data.balance).map(([key,value]) => [key,['exceptions','pending_orders'].includes(key)?value:money(value/100)]));
         return '<h2>Settlement balance</h2>' + cards(balance) + `
             <p>Pending balances include unsettled orders. Exceptions block payout requests until reviewed. Approved requests reserve funds without initiating transfers.</p>
             ${!balance.exceptions && data.balance.available>0 ? `<form data-payout="${crypto.randomUUID()}" class="shopping-panel my-4">
+            <label>Approved statement<select name="seller_settlement_id"><option value="">General balance</option>${data.statements.map(s=>`<option value="${s.id}">#${s.id} - ${money(s.net_minor/100)}</option>`).join('')}</select></label>
             <label>Request in INR<input type="number" step="0.01" min="0.01" max="${data.balance.available/100}" required name="amount"></label><button class="button">Request payout</button></form>`:''}
             ${data.issues.length?'<h3>Reconciliation issues · first 100</h3>'+data.issues.map(issue=>'<p>'+esc(issue.order)+' · '+esc(issue.reason)+'</p>').join(''):''}
             <h3>Payout history</h3>
-            ${data.payouts.map(p=>`<details class="my-3"><summary>${money(p.amount_minor/100)} · ${esc(p.status)}</summary>
+            ${data.payouts.map(p=>`<details class="my-3"><summary>${money(p.amount_minor/100)} · ${esc(p.status)} ****${esc(p.request_key.slice(-6))} ${p.seller_settlement_id?'Statement #'+p.seller_settlement_id:''}</summary>
                 ${p.events.map(event=>`<p>${esc(event.created_at)} · ${esc(event.status)} · ${esc(event.reason)}</p>`).join('')}</details>`).join('')||'<p>No requests yet.</p>'}
-            <h3>Sales and adjustments</h3>${dateForm()}
+            <h3>Account statement</h3><p>Dates include both days in UTC.</p>${dateForm()}
+            <p>Refunded reversals are included in total reversals. Settlements do not reduce earnings. Payouts remain reserved until rejected. Unreserved earnings include pending orders.</p>
+            ${data.statement.missing_commissions>0?'<p role="alert">Incomplete statement. Commission review required.</p>':''}
+            ${cards(Object.fromEntries(Object.entries(data.statement).filter(([k])=>k.endsWith('_minor')).map(([k,v])=>[k.slice(0,-6),v==null?'Review':money(v/100)])))}
+            ${button('Statement CSV','statement',1)} ${button('Statement Excel','statement',2)}
+            <h3>Sales and adjustments</h3>
             <div class="overflow-x-auto"><table class="text-left w-full"><thead><tr><th>Order</th><th>Event</th><th>Amount</th><th>Commission</th><th>Net</th></tr></thead><tbody>
             ${data.ledger.data.map(row=>`<tr class="border-b"><td class="p-2">${esc(row.seller_order_number)}</td><td>${esc(row.event_key)}</td>
                 <td>${money(row.amount_minor/100)}</td><td>${row.commission_minor==null?'Review':money(row.commission_minor/100)}</td>
@@ -163,15 +178,19 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
     }
     async function reportPage() {
         const type=query.get('type')||'sales';
+        if(!['payouts','settlement-batches','orders','refunds','returns'].includes(type))query.delete('status');
         const url=endpoint()+'/reports/'+type+'?'+query;
         const rows=await api(url);
         return `<h2>Reports</h2>
         <form data-filter class="grid sm:grid-cols-2 gap-2">
-        <label>Report<select name="type">${['sales','products','catalogue','inventory','movements','orders','returns','refunds','commissions','settlements','payouts','coupons'].map(k=>`<option ${k===type?'selected':''}>${k}</option>`).join('')}</select></label>
+        <label>Report<select name="type">${['sales','products','catalogue','inventory','movements','orders','returns','refunds','commissions','settlements','settlement-batches','payouts','reconciliation','coupons'].map(k=>`<option ${k===type?'selected':''}>${k}</option>`).join('')}</select></label>
         <label>From<input type="date" name="from" value="${esc(query.get('from')||'')}"></label><label>Through<input type="date" name="to" value="${esc(query.get('to')||'')}"></label>
+        <label>Status for payouts, batches, orders, refunds and returns<input name="status" maxlength="40" value="${esc(query.get('status')||'')}"></label>
         <button class="button">Run report</button></form>
-        <p>Amounts marked minor are in paise. Inventory dates filter last stock updates.</p>
-        ${rows.data.length?`<button data-action="export" class="button">Export CSV</button><div class="overflow-x-auto"><table class="text-left"><thead><tr>
+        <p>Dates include both days in UTC for the selected seller. Inventory dates filter last stock updates. Amounts marked minor are in paise.</p>
+        ${(rows.totals||[]).map(t=>`<h3>All filtered records - ${esc(t.currency)} / ${esc(t.group)} - ${t.included} included, ${t.excluded} excluded</h3>${cards(Object.fromEntries(Object.entries(t).filter(([k])=>k.endsWith('_minor')).map(([k,n])=>[k.slice(0,-6),t.included?money(n/100):'Review']))) }`).join('')}
+        ${rows.data.length?`<button data-action="export" class="button">Export CSV</button> <button data-action="export" data-id="2" class="button">Export Excel</button>
+        ${rows.totals?'<p>Downloads include filtered totals after the records.</p>':''}<div class="overflow-x-auto"><table class="text-left"><thead><tr>
         ${Object.keys(rows.data[0]).map(k=>`<th class="p-2">${esc(k.replaceAll('_',' '))}</th>`).join('')}</tr></thead><tbody>
         ${rows.data.map(row=>`<tr class="border-b">${Object.values(row).map(value=>`<td class="p-2">${esc(value??'Review')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p>No matching records.</p>'}${pager(rows)}`;
     }
@@ -308,6 +327,11 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
         submit.disabled=true;
         try {
             if ('filter' in d || 'search' in d) {
+                if (body.get('from') && body.get('to') && body.get('from')>body.get('to')) {
+                    status.textContent='Choose an end date on or after the start date.';
+                    form.elements.namedItem('to').focus();
+                    return;
+                }
                 for(const [key,value] of body.entries()) value ? query.set(key,value) : query.delete(key);
                 query.delete('page');
                 return await load();
@@ -374,6 +398,7 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                 }
                 else if (d.reviewId) {url='/admin/seller-profiles/'+d.reviewId;method='PATCH';data.status=submit.value;}
                 else if (d.order) {url+='/orders/'+d.order+'/status';method='PATCH';data.status=submit.value;}
+                else if (d.tracking) {url+='/orders/'+d.tracking+'/shipments/'+d.parcel+'/tracking';method='PATCH';}
                 else if (d.dispatch) {url+='/orders/'+d.dispatch+'/shipments/'+d.parcel+'/dispatch';method='PATCH';}
                 else if (d.shipment) {
                     url+='/orders/'+d.shipment+'/shipments';
@@ -417,16 +442,18 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
             }
             if (action==='instructions') {
                 const info=await api('/admin/payouts/'+id+'/instructions');
-                el.nextElementSibling.textContent='Seller '+info.seller_id+' · Profile '+info.profile_id+' · Reference '+info.reference+' · '+money(info.amount_minor/100);
+                el.nextElementSibling.textContent='Seller '+info.seller_id+' · Profile '+info.profile_id+' · Reference '+('****'+info.reference.slice(-6))+' · '+money(info.amount_minor/100);
                 return;
             }
-            if (action==='export') {
+            if (action==='export' || action==='statement') {
                 const type=query.get('type')||'sales';
-                const result=await fetch(API+endpoint()+'/reports/'+type+'?format=csv&'+query,{headers:{Authorization:'Bearer '+token(),Accept:'application/json'}});
+                const format=Number(id)===2?'xlsx':'csv';
+                const path=action==='statement'?'/finance?format='+format+'&':'/reports/'+type+'?format='+format+'&totals=1&';
+                const result=await fetch(API+endpoint()+path+query,{headers:{Authorization:'Bearer '+token(),Accept:'application/json'}});
                 if(!result.ok) throw new Error('Export unavailable.');
                 const link=document.createElement('a');
                 link.href=URL.createObjectURL(await result.blob());
-                link.download=type+'.csv';
+                link.download=action==='statement'?'statement.'+format:type+'.'+format;
                 link.click();
                 setTimeout(()=>URL.revokeObjectURL(link.href),30000);
                 return;

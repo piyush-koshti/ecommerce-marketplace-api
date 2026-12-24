@@ -10,6 +10,7 @@ use App\Models\SellerOrder;
 use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
 use App\Services\Checkout\OrderAdjustments;
+use App\Services\Checkout\ParcelTracking;
 use App\Services\OrderNotices;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -43,7 +44,7 @@ class OrderController extends Controller
     {
         abort_unless((int) $order->user_id === (int) $request->user()->id, 404);
 
-        $order->load(['sellerOrders.items', 'sellerOrders.shipments', 'histories']);
+        $order->load(['sellerOrders.items', 'sellerOrders.shipments.items', 'histories']);
         $this->adjustments->describe($order);
         foreach ($order->sellerOrders as $group) {
             $group->setAttribute('can_cancel', ! $order->pricing_review_required && $this->canCancel($order, $group));
@@ -51,7 +52,7 @@ class OrderController extends Controller
 
         $order->setAttribute('customer_notes', DB::table('order_customer_notes')->where('order_id', $order->id)->latest('id')->get(['body', 'created_at']));
 
-        return ApiResponse::success($order);
+        return ApiResponse::success($order)->header('Cache-Control', 'private, no-store');
     }
 
     public function sellerIndex(Request $request, int $sellerAccount): JsonResponse
@@ -278,14 +279,21 @@ class OrderController extends Controller
         }, 3);
     }
 
+    public function tracking(Request $request, int $sellerAccount, SellerOrder $sellerOrder, int $parcel, ParcelTracking $tracking): JsonResponse
+    {
+        $this->assertSellerMember($request, $sellerAccount, true);
+        abort_unless((int) $sellerOrder->seller_account_id === $sellerAccount, 404);
+
+        return ApiResponse::success($tracking->correct($request, $sellerOrder, $parcel, false));
+    }
+
     public function createShipment(Request $request, int $sellerAccount, SellerOrder $sellerOrder): JsonResponse
     {
         $this->assertSellerMember($request, $sellerAccount, true);
         abort_unless((int) $sellerOrder->seller_account_id === $sellerAccount, 404);
 
         $data = $request->validate([
-            'carrier_name' => ['required', 'string', 'max:100'],
-            'tracking_number' => ['nullable', 'string', 'max:150'],
+            ...ParcelTracking::rules(false),
             'quantities' => ['sometimes', 'array', 'min:1', 'max:1000'],
             'quantities.*' => ['integer', 'min:0'],
         ]);
@@ -297,9 +305,7 @@ class OrderController extends Controller
             abort_unless(array_filter($remaining), 409, 'All units have been packed.');
             $quantities = $data['quantities'] ?? $remaining;
             abort_if(array_diff_key($quantities, $remaining) || ! array_filter($quantities), 422, 'Select units from this seller order.');
-            if (! empty($data['tracking_number'])) {
-                abort_if($lockedSellerOrder->shipments()->where('carrier_name', $data['carrier_name'])->where('tracking_number', $data['tracking_number'])->exists(), 409, 'Tracking number already assigned.');
-            }
+            ParcelTracking::ensureAvailable($lockedSellerOrder, $data['carrier_name'], $data['tracking_number'] ?? null);
 
             $shipment = $lockedSellerOrder->shipments()->create([
                 'carrier_name' => $data['carrier_name'],

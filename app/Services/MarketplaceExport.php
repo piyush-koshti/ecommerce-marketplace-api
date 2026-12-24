@@ -12,12 +12,17 @@ use ZipArchive;
 class MarketplaceExport
 {
     /** @param list<string> $columns */
-    public function download(Builder|ModelQuery $query, array $columns, string $name, string $format, ?callable $project = null): StreamedResponse
+    public function download(Builder|ModelQuery $query, array $columns, string $name, string $format, ?callable $project = null, ?FinancialTotals $totals = null): StreamedResponse
+    {
+        return $this->stream($this->rows($this->records($query, $project), $columns, $totals), $name, $format);
+    }
+
+    /** @param iterable<list<mixed>> $rows */
+    public function stream(iterable $rows, string $name, string $format): StreamedResponse
     {
         $excel = $format === 'xlsx';
         abort_if($excel && (! class_exists(ZipArchive::class) || ! class_exists(XMLWriter::class)), 503, 'Workbook support is unavailable.');
         $mime = $excel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=UTF-8';
-        $rows = $this->rows($query, $columns, $project);
 
         return response()->streamDownload(function () use ($rows, $excel): void {
             if ($excel) {
@@ -33,12 +38,25 @@ class MarketplaceExport
         }, $name.'-'.now()->format('Ymd-His').'.'.$format, ['Content-Type' => $mime, 'Cache-Control' => 'private, no-store']);
     }
 
-    /** @param list<string> $columns
+    /** @param iterable<object> $records
+     * @param  list<string>  $columns
      * @return \Generator<int,list<mixed>>
      */
-    private function rows(Builder|ModelQuery $query, array $columns, ?callable $project): \Generator
+    public function rows(iterable $records, array $columns, ?FinancialTotals $totals = null): \Generator
     {
         yield $columns;
+        foreach ($records as $row) {
+            $totals?->add($row);
+            yield array_map(fn (string $field): mixed => $row->$field, $columns);
+        }
+        if ($totals) {
+            yield from $totals->footers($columns);
+        }
+    }
+
+    /** @return \Generator<int,object> */
+    public function records(Builder|ModelQuery $query, ?callable $project): \Generator
+    {
         $rows = $query->lazyByIdDesc($project ? 100 : 500);
         if ($project instanceof InvoiceTaxReport) {
             $rows = $rows->chunk(100)->flatMap(function ($batch) use ($project) {
@@ -53,7 +71,7 @@ class MarketplaceExport
             if ($project !== null) {
                 $row = $project($row);
             }
-            yield array_map(fn (string $field): mixed => $row->$field, $columns);
+            yield $row;
         }
     }
 
@@ -127,7 +145,13 @@ class MarketplaceExport
             $xml->startElement('c');
             $xml->writeAttribute('t', 'inlineStr');
             $xml->startElement('is');
-            $xml->writeElement('t', preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f]/', '', (string) $value));
+            $xml->startElement('t');
+            $text = preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f]/', '', (string) $value);
+            if (trim($text) !== $text) {
+                $xml->writeAttribute('xml:space', 'preserve');
+            }
+            $xml->text($text);
+            $xml->endElement();
             $xml->endElement();
             $xml->endElement();
         }

@@ -34,6 +34,7 @@
         @endif
     </form>
     @foreach($totals as $total)
+        <meter aria-label="Share of filtered drafts" value="{{ $total->drafts }}" max="{{ $totals->sum('drafts') }}"></meter>
         <p>{{ $total->synthetic ? 'Synthetic' : 'Unissued' }} drafts {{ $total->drafts }} / Face value {{ $total->face_total }} {{ $total->currency }} minor units</p>
     @endforeach
     @forelse($vouchers as $row)

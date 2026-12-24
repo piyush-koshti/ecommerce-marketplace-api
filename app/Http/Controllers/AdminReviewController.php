@@ -14,6 +14,7 @@ use App\Models\Product;
 use App\Models\SellerAccount;
 use App\Models\SellerOffer;
 use App\Models\SellerOrder;
+use App\Services\Checkout\ParcelTracking;
 use App\Services\MarketplaceExport;
 use App\Services\Payments\RazorpayGateway;
 use App\Services\Payments\RazorpayWebhooks;
@@ -134,7 +135,12 @@ class AdminReviewController extends Controller
         $latestRule = (int) (clone $history)->max('id');
         $rules = $history->latest('id')->paginate(20);
 
-        return view('admin.balance', compact('seller', 'balance', 'issues', 'rules', 'latestRule'));
+        $payouts = auth()->user()->hasAdminPermission('payouts.view')
+            ? DB::table('seller_payouts')->where('seller_account_id', $seller->id)->latest('id')
+                ->paginate(10, ['id', 'request_key', 'amount_minor', 'status'], 'payout_page')->withQueryString()
+            : null;
+
+        return view('admin.balance', compact('seller', 'balance', 'issues', 'rules', 'latestRule', 'payouts'));
     }
 
     public function sellerGroup(Request $request, ?int $seller = null): RedirectResponse
@@ -234,21 +240,43 @@ class AdminReviewController extends Controller
             return app(MarketplaceExport::class)->download($query->reorder()->select($columns)->toBase(), $columns, 'marketplace-products', $export['format']);
         }
 
+        $actor = $request->user();
+        if (($actor->hasRole('super_admin') || $actor->hasRole('warehouse_fulfilment')) && $actor->hasAdminPermission('inventory.view')) {
+            $query->with('variants.offers.inventory:id,seller_offer_id,quantity_on_hand,quantity_reserved,quantity_damaged');
+        }
+
         return $this->listing($request, $query, 'products');
+    }
+
+    public function tracking(Request $request, SellerOrder $group, int $parcel, ParcelTracking $tracking): RedirectResponse
+    {
+        $tracking->correct($request, $group, $parcel, true);
+
+        return to_route('admin.orders', ['split' => $group->seller_order_number])->with('status', 'Parcel tracking saved.');
     }
 
     public function orders(Request $request): View|StreamedResponse
     {
-        $filters = $request->validate(['search' => 'nullable|string|max:100', 'customer' => 'nullable|integer|min:1', 'seller' => 'nullable|integer|min:1', 'payment' => 'nullable|string|max:40', 'from' => 'nullable|date_format:Y-m-d', 'until' => 'nullable|date_format:Y-m-d']);
-        $query = Order::with(['sellerOrders.items', 'sellerOrders.shipments', 'histories', 'paymentIntents:id,order_id,provider,status,amount_minor,currency,created_at']);
+        $filters = $request->validate(['search' => 'nullable|string|max:100', 'customer' => 'nullable|integer|min:1', 'seller' => 'nullable|integer|min:1', 'tracking' => 'nullable|string|max:150', 'split' => 'nullable|string|max:50', 'payment' => 'nullable|string|max:40', 'from' => 'nullable|date_format:Y-m-d', 'until' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')]]);
+        $query = Order::with(['sellerOrders.items', 'sellerOrders.shipments.items', 'histories', 'paymentIntents:id,order_id,provider,status,amount_minor,currency,created_at']);
         if (isset($filters['search'])) {
             $query->where('order_number', 'like', '%'.$filters['search'].'%');
         }
         if (isset($filters['customer'])) {
             $query->where('user_id', $filters['customer']);
         }
-        if (isset($filters['seller'])) {
-            $query->whereHas('sellerOrders', fn (Builder $q) => $q->where('seller_account_id', $filters['seller']));
+        if (isset($filters['seller']) || isset($filters['tracking']) || isset($filters['split'])) {
+            $query->whereHas('sellerOrders', function (Builder $group) use ($filters): void {
+                if (isset($filters['seller'])) {
+                    $group->where('seller_account_id', $filters['seller']);
+                }
+                if (isset($filters['split'])) {
+                    $group->where('seller_order_number', $filters['split']);
+                }
+                if (isset($filters['tracking'])) {
+                    $group->whereHas('shipments', fn (Builder $shipment) => $shipment->where('tracking_number', $filters['tracking']));
+                }
+            });
         }
         if (isset($filters['payment'])) {
             $query->where('payment_status', $filters['payment']);
@@ -362,6 +390,10 @@ class AdminReviewController extends Controller
     private function placement(Request $request): array
     {
         $fields = $request->validate(['featured_position' => 'present|nullable|integer|min:1|max:100000', 'featured_from' => 'nullable|date_format:Y-m-d\TH:i', 'featured_until' => ['nullable', 'date_format:Y-m-d\TH:i', Rule::when($request->filled('featured_from'), 'after:featured_from')]]);
+
+        if ($fields['featured_position'] === null) {
+            return ['featured_position' => null, 'featured_from' => null, 'featured_until' => null];
+        }
 
         return $fields + ['featured_from' => null, 'featured_until' => null];
     }

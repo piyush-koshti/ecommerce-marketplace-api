@@ -2,7 +2,17 @@
     <p class="mb-4">Order currency INR · Application timezone {{ config('app.timezone') }} · Region India</p>
     <p class="mb-4">Checkout pauses apply to new placements. Removing a pause cannot enable a payment method disabled by deployment configuration.</p>
     <a class="mb-4 inline-block underline" href="{{ route('admin.locations') }}">Manage store locations</a>
-    <form method="post"  action="{{ route('admin.settings.save') }}" enctype="multipart/form-data" class="grid gap-4 rounded-xl bg-white p-5 sm:grid-cols-2">
+    <details class="mb-4 rounded-xl bg-white p-5 [overflow-wrap:anywhere]">
+        <summary>Recent settings changes</summary>
+        <p>Latest ten versions. Field names only.</p>
+        @forelse($history as $entry)
+            <p class="mt-3">Version {{ $entry['version'] }} by staff #{{ $entry['actor'] }} on {{ $entry['time'] }}</p>
+            <p>{{ collect($entry['fields'])->map(fn ($field) => (string) str($field)->headline())->join(', ') ?: 'No field changes' }}</p>
+        @empty
+            <p>Using deployment defaults.</p>
+        @endforelse
+    </details>
+    <form method="post" action="{{ route('admin.settings.save') }}" enctype="multipart/form-data" class="grid gap-4 rounded-xl bg-white p-5 sm:grid-cols-2">
         @csrf
         <input type="hidden" name="version" value="{{ $version }}">
         @foreach(['brand_name'=>'Marketplace name','contact_email'=>'Contact email','contact_phone'=>'Contact phone','meta_title'=>'Homepage search title','meta_description'=>'Homepage search description','maintenance_message'=>'Maintenance notice'] as $field=>$label)

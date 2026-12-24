@@ -8,6 +8,7 @@ use App\Support\ProductMeasurements;
 use App\Support\ReturnReasons;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -19,9 +20,18 @@ class AdminSettingsController extends Controller
 
     public function index(StorefrontContent $content): View
     {
-        $row = DB::table('marketplace_preferences')->latest('id')->first();
+        $versions = DB::table('marketplace_preferences')->latest('id')->limit(11)->get();
+        $row = $versions->first();
+        $history = $versions->take(10)->map(function (object $entry, int $index) use ($versions): array {
+            $current = json_decode($entry->settings, true, flags: JSON_THROW_ON_ERROR);
+            $previous = json_decode($versions->get($index + 1)?->settings ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+            $changed = array_filter(array_unique([...array_keys($current), ...array_keys($previous)]),
+                fn (string $key): bool => ($current[$key] ?? null) !== ($previous[$key] ?? null));
 
-        return view('admin.settings', ['settings' => $row ? json_decode($row->settings, true) : [], 'version' => $row->id ?? 0]);
+            return ['version' => $entry->id, 'actor' => $entry->actor_id, 'time' => $entry->created_at, 'fields' => $changed];
+        });
+
+        return view('admin.settings', ['history' => $history, 'settings' => $row ? json_decode($row->settings, true) : [], 'version' => $row->id ?? 0]);
     }
 
     public function save(Request $request): RedirectResponse
@@ -50,6 +60,11 @@ class AdminSettingsController extends Controller
             abort_unless((int) $data['version'] === ($row->id ?? 0), 409);
             $old = $row ? json_decode($row->settings, true) : [];
             unset($data['version'],$data['current_password']);
+            foreach (['contact_email', 'contact_phone', 'meta_title', 'meta_description', 'maintenance_message', 'backup_time'] as $optional) {
+                if (! array_key_exists($optional, $data) && array_key_exists($optional, $old)) {
+                    $data[$optional] = $old[$optional];
+                }
+            }
             $directory = $old['directory'] ?? [];
             foreach ($data['directory'] ?? [] as $key => $text) {
                 $values = preg_split('/\R/u', (string) $text);
@@ -139,7 +154,16 @@ class AdminSettingsController extends Controller
             ->map(fn (string $file): array => ['kind' => str_ends_with($file, '.sql') ? 'Database' : 'Application', 'time' => $disk->lastModified($file), 'bytes' => $disk->size($file)])
             ->sortByDesc('time')->take(20);
         $failed = DB::table('failed_jobs')->count();
-        $queue = DB::table('jobs')->count();
+        $timestamp = now()->timestamp;
+        $jobs = DB::table('jobs')->selectRaw('COUNT(*) AS total,
+            COUNT(CASE WHEN reserved_at IS NOT NULL THEN 1 END) AS reserved,
+            COUNT(CASE WHEN reserved_at IS NULL AND available_at > ? THEN 1 END) AS delayed,
+            MIN(CASE WHEN reserved_at IS NULL AND available_at <= ? THEN available_at END) AS oldest', [$timestamp, $timestamp])->first();
+        $queue = $jobs->total;
+        $ready = $queue - $jobs->reserved - $jobs->delayed;
+        $oldest = $jobs->oldest === null ? null : $timestamp - $jobs->oldest;
+        $lastTick = rescue(fn () => Cache::get('marketplace.scheduler.last_tick'), null, false);
+        $tickAge = is_int($lastTick) && $lastTick <= $timestamp ? $timestamp - $lastTick : null;
         $notices = DB::table('notice_deliveries')->whereIn('status', ['failed', 'review'])->count();
         $migrations = DB::table('migrations')->count();
         $space = disk_free_space(storage_path());
@@ -155,7 +179,7 @@ class AdminSettingsController extends Controller
         $time = $content->settings()['backup_time'] ?? null;
         $this->audit($request, []);
 
-        return view('admin.health', compact('backups', 'failed', 'queue', 'notices', 'space', 'levels', 'migrations', 'time'));
+        return view('admin.health', compact('backups', 'failed', 'queue', 'jobs', 'ready', 'oldest', 'tickAge', 'notices', 'space', 'levels', 'migrations', 'time'));
     }
 
     /** @param array<string,int> $entities */

@@ -63,9 +63,11 @@ class MarketplaceDatabaseBackup extends Command
 
             $process = new Process([
                 $binary,
-                '--defaults-extra-file='.$defaultsFile,
+                '--defaults-file='.$defaultsFile,
                 '--single-transaction',
                 '--skip-add-drop-table',
+                '--skip-add-locks',
+                '--hex-blob',
                 '--set-gtid-purged=OFF',
                 '--quick',
                 '--routines',

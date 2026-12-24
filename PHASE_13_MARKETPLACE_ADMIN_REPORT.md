@@ -220,3 +220,51 @@ Invoice GST uses seller order dates and latest issued document versions. CreditN
 Focused SQLite passed two tests and 337 assertions. Isolated MySQL 8.4.13 e20b4d413186 on port 13319 migrated all 62 files and passed InvoiceTaxReportTest with 45 assertions, including CSV and XLSX cell equality. The synthetic partial credits reduced 110 paise of tax to 78 then 44. Multi-seller COD coverage verified missing credit exclusion and zero remaining tax once both credits were issued. HTTPS Chromium passed at 390, 768 and 1440 px with 120 invoice, 12 credit and 108 net GST paise and filtered CSV. Pint and Git whitespace passed. Previous full run 177 tests and 2466 assertions remains historical. No real transfer or external delivery. No repeat restore or full regression.
 
 Development working tree has 55 modified and 88 untracked files. Next address seller payable and ledger end-to-end verification (8.3 and 8.4, original 14.2). GST statutory and historical seller review, merchant refund tests, delivery confirmation and staging and release approvals remain outstanding.
+
+## 22 December 2026 - seller payables and ledger
+
+Verified supplementary 8.3 Payables and 8.4 Ledger and original 14.2 Seller financial ledger. Supplementary 104 verified, zero pending verification, 261 partial, zero absent and one external (6.34). Original 17 verified and 27 incomplete (13: 10/10, 14: 7/20, 15: 0/14).
+
+Admin balance now links to seller ledger and shows net commission and permission-scoped payout references. Ledger filters sales, reversals, credits, debits and current statement claims. Filtered downloads include adjustment and statement references with references=1, retaining the old default export layout. No new ledger or migration. Payouts remain account reservations and approvals do not transfer money.
+
+Focused SQLite 4 tests / 332 assertions passed after correcting the encoding of new INR test labels. Verified commission snapshots, approved and released claims, duplicate and excessive adjustments, audit records, returns, payout reservations, access and isolation. MySQL 8.4.13 QA 283f49169bfb on port 13319 applied 62 migrations and passed LedgerReportTest (1 test / 30 assertions). Chromium passed ledger totals, current claim, CSV, withheld balance, filters and navigation at 390, 768 and 1440 px. Pint passed. No full regression or GST rerun. Prior consolidated 177 tests / 2466 assertions predates this work.
+
+Next 8.5 Settlements and original 14.3. Check settlement preview against eligible transaction selection, review decisions, duplicate claims and statement reconciliation. Keep external gates in place. Development base 82bc3a8, no commit or deployment.
+
+## 22 December 2026 - settlement management
+
+Workbook mapping: supplementary 8.5 Finance / Settlements and original 14.3
+Seller settlement management verified locally. Match workbook rows by feature
+name and ID. No workbook row number inferred. 105/366 verified, 260 partial,
+zero verification pending, zero absent, one external. Original 18/44 verified,
+26 incomplete. Phase 13 10/10, Phase 14 8/20, Phase 15 0/14.
+
+Admin settlement selection now previews eligible ledger IDs, amount, fees and
+net without claiming entries. Preparation recomputes under lock and compares
+the submitted preview fingerprint. Legacy requests without a fingerprint
+still use server-calculated eligibility. Decision validation rejects invalid
+states and missing reasons. Audits include seller and statement IDs. No new
+migration or transfer. Rejected claims are released and history retained.
+
+Focused SQLite split_packing passed 1 test / 156 assertions including hold
+expiry, INR 376.50 less 37.65 commission = 338.85, stale and duplicate
+selections, role and password restrictions, self-approval denial, rejection,
+independent approval, seller isolation, statement exports and audit history.
+Isolated MySQL 8.4.13 QA 8619977e5da1 port 13319 replayed 62 migrations.
+Two SQL clients competed for one entry. Lock timeout and duplicate rejection
+were verified, one claim remained, net 12000 minor units, difference zero,
+order and ledger digest unchanged. This was database-level contention,
+not concurrent HTTP requests. HTTPS Chromium verified preview and no writes
+at 390/768/1440 px and then preparation, self-approval UI exclusion, rejection
+and release at 1440 px. Pint ran. Earlier full regression remains historical.
+Next 8.6 Payouts and original 14.4. Check request and balance eligibility,
+duplicate reservation prevention, approval and rejection, masked references,
+audit history and reports with synthetic fixtures only. No actual transfers.
+
+## 22 December 2026 - finance integration
+
+Phase 13 remains 10/10 locally verified. The Phase 14 report records linked payout decisions, review history and account statement evidence. Original acceptance now stands at 21/44.
+
+## 22 December 2026 - financial reporting
+
+Phase 13 remains 10/10 locally verified. The Phase 14 report records historical invoice reconciliation, filtered Excel and CSV totals, and HTTP contention results. Original acceptance is 23/44.

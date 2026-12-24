@@ -1,4 +1,7 @@
 <x-admin-shell :title="['shipping'=>'Shipping rules','coupon'=>'Coupons','tax'=>'GST rules'][$type]">
+    @if($type === 'shipping')
+        <p class="mb-4">Use a six-digit PIN or * for all other destinations. Marketplace delivery restrictions apply to every seller. Within each scope an exact PIN takes priority. A seller rule sets the charge for that seller only. Free shipping starts at the threshold after discounts.</p>
+    @endif
     <form class="mb-5 grid gap-4 sm:grid-cols-3">
         <label>Exact code<input name="code" value="{{ request('code') }}"></label>
         <label>Seller ID (0 for marketplace)<input type="number" name="seller" min="0" value="{{ request('seller') }}"></label>
@@ -10,8 +13,8 @@
             $settings = $editing?->settings ?? [];
             $fields = match ($type) {
                 'tax'=>['hsn'=>'HSN','rate'=>'GST rate (%)'],
-                'shipping'=>['charge'=>'Shipping charge','free_above'=>'Free above (optional)','state_code'=>'State code (optional)','gst_rate'=>'GST rate (%)'],
-                'coupon'=>['value'=>'Discount value','maximum_discount'=>'Maximum discount','minimum'=>'Minimum subtotal','usage_limit'=>'Total usage limit','customer_limit'=>'Per-customer limit','starts_at'=>'Start with UTC offset','ends_at'=>'End with UTC offset','category_ids'=>'Category IDs, comma separated','offer_ids'=>'Seller offer IDs, comma separated'],
+                'shipping'=>['charge'=>'Shipping charge','free_above'=>'Free from INR (optional)','state_code'=>'State code (optional)','gst_rate'=>'GST rate (%)'],
+                'coupon'=>['value'=>'Discount value','maximum_discount'=>'Maximum discount','minimum'=>'Minimum subtotal','usage_limit'=>'Total usage limit','customer_limit'=>'Per-customer limit','starts_at'=>'Start with UTC offset','ends_at'=>'End with UTC offset','product_ids'=>'Product IDs, comma separated','customer_ids'=>'Customer IDs, comma separated','customer_group_ids'=>'Active customer group IDs, comma separated','category_ids'=>'Category IDs, comma separated','offer_ids'=>'Seller offer IDs, comma separated'],
             };
             $boolean = [1=>'Yes',0=>'No'];
             $modes = ['inclusive'=>'Inclusive','exclusive'=>'Exclusive'];
@@ -38,10 +41,13 @@
                     </select>
                 </label>
             @endforeach
+            @if($type === 'coupon')
+                <p class="col-span-full">Leave a restriction blank to allow all. Each filled list must match. Customer and group restrictions require sign-in. Only one coupon applies per order.</p>
+            @endif
             @foreach($fields as $field=>$label)
-                @php($value = $settings[$field] ?? null)
+                @php($value = old($field, $settings[$field] ?? null))
                 <label>{{ $label }}
-                    <input name="{{ $field }}" value="{{ old($field,is_array($value)?implode(',',$value):$value) }}" @required(in_array($field,['hsn','rate','charge','value','starts_at','ends_at'],true))>
+                    <input name="{{ $field }}" value="{{ is_array($value)?implode(',',array_filter($value,'is_scalar')):$value }}" @required(in_array($field,['hsn','rate','charge','value','starts_at','ends_at'],true))>
                     @if(in_array($field,['starts_at','ends_at'],true))
                         <span class="text-sm">YYYY-MM-DDTHH:MM:SS+HH:MM</span>
                     @endif
