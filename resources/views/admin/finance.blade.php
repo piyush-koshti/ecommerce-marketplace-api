@@ -20,6 +20,7 @@
         @endif
     @endif
     @if($section === 'credit-notes')
+        @php($creditLabel = \App\Support\MarketplaceLabels::display(returns: true)['credit_issued'])
         <p class="mb-4">Credit and GST components are positive amounts in INR minor units for each issued version. Blank amounts require review. Do not sum multiple versions of a credit or treat a credit as proof of payment.</p>
     @endif
     @if($section === 'seller-gst')
@@ -65,9 +66,16 @@
             </form>
         </details>
     @endif
-    <p class="mb-3">Dates include both days in {{ config('app.timezone') }} and apply to record creation.</p>
+    <p class="mb-3">Dates include both days in {{ $financeTimezone }} and apply to record creation. Exports and other timestamps use {{ config('app.timezone') }}.</p>
     <form class="mb-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
         @foreach([...$filters,'from','until'] as $field)
+            @if($field === 'currency' && $currencyLabels)
+                <label>Currency<input name="currency" list="currency-options" maxlength="3" value="{{ request('currency') }}"></label>
+                <datalist id="currency-options">
+                    @foreach($currencyLabels as $code=>$name)<option value="{{ $code }}">{{ $name }}</option>@endforeach
+                </datalist>
+                @continue
+            @endif
             @if($field === 'entry_type')
                 <label>Entry type<select name="entry_type"><option value="">All entries</option>
                     @foreach(['sale','reversal','credit','debit','other'] as $type)
@@ -86,6 +94,9 @@
     @if($totals)
         <section class="mb-5" aria-label="Filtered totals">
             <h2 class="text-xl font-semibold">All filtered records</h2>
+            @if($section === 'transactions')
+                <p>Payments and refunds are grouped by status. Compare captured payments with processed refunds only. Failed attempts do not move funds.</p>
+            @endif
             <p>Amounts use minor currency units. Rows with missing amounts are excluded from sums. Exports with totals include a summary after the records.</p>
             @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
                 <a class="mr-4 underline" href="{{ route('admin.finance',['section'=>$section,'format'=>$format,'totals'=>1,'references'=>1]+request()->only([...$filters,'from','until'])) }}">{{ $label }} with totals</a>
@@ -180,7 +191,22 @@
                                 </details>
                             </td>
                         @endif
-                        @foreach($columns as $column)<td>{{ $row->$column ?? '—' }}</td>@endforeach
+                        @foreach($columns as $column)
+                            <td>
+                                @if($column === 'created_at' && $row->$column && $financeTimezone !== config('app.timezone'))
+                                    {{ \Carbon\CarbonImmutable::parse($row->$column)->setTimezone($financeTimezone)->format('Y-m-d H:i:s P') }}
+                                @else
+                                    {{ $row->$column ?? '—' }}
+                                    @if($column === 'currency' && isset($currencyLabels[$row->$column])) ({{ $currencyLabels[$row->$column] }}) @endif
+                                @endif
+                                @if($section === 'credit-notes' && $column === 'review' && $row->credit_minor !== null)
+                                    <span class="block">{{ $creditLabel['label'] }}</span>
+                                    @if($creditLabel['description'] !== '')
+                                        <span class="block max-w-xs whitespace-normal wrap-anywhere">{{ $creditLabel['description'] }}</span>
+                                    @endif
+                                @endif
+                            </td>
+                        @endforeach
                     </tr>
                 @empty
                     <tr><td colspan="{{ count($columns) }}">No matching records.</td></tr>

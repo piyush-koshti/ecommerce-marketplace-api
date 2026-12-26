@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PaymentIntent;
 use App\Models\PaymentTransaction;
 use App\Models\PaymentWebhookEvent;
+use App\Services\OrderNotices;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,6 +85,7 @@ class PaymentWebhookController extends Controller
 
                 if ($data['status'] === 'succeeded') {
                     $intent->order->update(['payment_status' => 'paid', 'status' => 'confirmed']);
+                    app(OrderNotices::class)->paymentConfirmed($intent->order);
                 } else {
                     $intent->order->update(['payment_status' => 'failed']);
                 }

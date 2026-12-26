@@ -44,6 +44,10 @@ class LedgerReportTest extends TestCase
             DB::table('seller_orders')->insert(['order_id' => 1, 'seller_account_id' => $id, 'seller_order_number' => 'QA-S'.$id, 'created_at' => now()]);
         }
 
+        $this->get('/admin')->assertOk()->assertSee('Totals withheld.')->assertDontSee('Net sales 0.00');
+        DB::table('seller_orders')->update(['status' => 'pending_payment']);
+        $this->get('/admin')->assertOk()->assertDontSee('Totals withheld.');
+        DB::table('seller_orders')->update(['status' => 'confirmed']);
         $this->actingAs($other, 'web')->post('/admin/finance/ledger')->assertForbidden();
         $this->actingAs($finance, 'web');
         foreach ([1, 2] as $id) {
@@ -79,6 +83,8 @@ class LedgerReportTest extends TestCase
         $this->assertEquals(875, $statement->approved_settlements_minor);
         $this->assertEquals(875, app(SellerStatement::class)->query(1, today()->addDay()->toDateString(), today()->addDays(2)->toDateString())->first()->opening_minor);
         $this->assertStringNotContainsString($keys[1], $this->get('/admin/finance/payouts?format=csv')->assertOk()->streamedContent());
+        $this->get('/admin')->assertOk()->assertSee('Net sales 20.00')->assertSee('Net commission 2.50')->assertSee('Seller earnings 17.50');
+        $this->get('/admin?seller_account_id=1')->assertOk()->assertDontSee('Net sales 20.00');
         DB::table('orders')->update(['payment_status' => 'partially_refunded', 'payment_method' => 'razorpay']);
         DB::table('payment_intents')->insert(['order_id' => 1, 'amount' => 10, 'amount_minor' => 1000, 'status' => 'partially_refunded', 'provider' => 'razorpay', 'provider_payment_id' => 'pay_fixture', 'captured_at' => now()]);
         DB::table('payment_transactions')->insert(['payment_intent_id' => 1, 'provider_transaction_id' => 'pay_fixture', 'transaction_type' => 'payment', 'amount' => 10, 'status' => 'captured']);
@@ -94,6 +100,13 @@ class LedgerReportTest extends TestCase
             $this->get('/admin/finance/payments')->assertOk()->assertSee('Matched');
         }
         DB::table('payment_transactions')->where('provider_transaction_id', 'refund_2')->update(['status' => 'failed']);
+        $transactions = '/admin/finance/transactions?currency=inr';
+        $this->get($transactions)->assertOk()->assertSee('payment / captured')->assertSee('refund / processed')->assertSee('refund / failed');
+        $this->get('/admin/finance/transactions?currency=USD')->assertOk()->assertSee('No matching records.');
+        $this->get($transactions.'&seller_account_id=1')->assertOk()->assertDontSee('payment / captured');
+        $totals = $this->get($transactions.'&transaction_type=refund&status=processed&format=csv&totals=1')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Total INR / refund / processed', $totals);
+        $this->assertStringEndsWith(',500', trim($totals));
         $this->get('/admin/finance/discrepancies')->assertSee('Missing refund transaction');
         $this->get('/admin/finance/payments?currency=USD')->assertOk()->assertSee('No matching records.');
         $this->get('/admin/finance/discrepancies?currency=inr&reconciliation=Missing%20refund%20transaction')->assertOk()->assertSee('1 included, 0 excluded');
@@ -110,6 +123,7 @@ class LedgerReportTest extends TestCase
         for ($i = 0; $i < 25; $i++) {
             DB::table('seller_ledger')->insert(['seller_account_id' => 1, 'seller_order_id' => 1, 'event_key' => $i === 0 ? "\u{200B}=1+2" : 'manual-test-'.$i, 'amount_minor' => -1, 'commission_minor' => 0, 'lines' => '[]', 'created_at' => today()->endOfDay()]);
         }
+        $this->get('/admin')->assertOk()->assertSee('Totals withheld.')->assertSee('Incomplete ledger')->assertDontSee('Seller earnings 17.25');
         DB::table('seller_ledger')->insert(['seller_account_id' => 1, 'seller_order_id' => 1, 'event_key' => 'manual-tomorrow', 'amount_minor' => 10, 'commission_minor' => 0, 'lines' => '[]', 'created_at' => today()->addDay()]);
         foreach (['earned-commissions' => 850, 'settlements' => 875, 'payouts' => 100, 'discrepancies' => 1000] as $section => $expected) {
             $path = '/admin/finance/'.$section.'?totals=1'.($section === 'discrepancies' ? '' : '&seller_account_id=1').($section === 'earned-commissions' ? "&from=$date&until=$date&page=2" : '');

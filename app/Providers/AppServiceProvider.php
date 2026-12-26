@@ -2,10 +2,17 @@
 
 namespace App\Providers;
 
+use App\Notifications\EmailOtpNotification;
+use App\Services\NoticeEmail;
 use App\Services\StorefrontContent;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
@@ -32,13 +39,18 @@ class AppServiceProvider extends ServiceProvider
             $view->with('pages', $ready ? $content->published('page')->get(['title', 'slug']) : collect());
             $view->with('hasFaq', $ready && $content->published('faq')->exists());
         });
-        ResetPassword::createUrlUsing(function ($user, string $token): string {
-            return route('storefront.auth', [
-                'page' => 'reset-password',
-                'token' => $token,
-                'email' => $user->getEmailForPasswordReset(),
-            ]);
+        Queue::after(function (JobProcessed $event): void {
+            if ($event->connectionName === config('queue.default') && in_array(config('queue.connections.'.$event->connectionName.'.driver'), ['database', 'redis'], true) && ! $event->job->isReleased() && ! $event->job->hasFailed()) {
+                rescue(fn () => Cache::put('marketplace.worker.last_processed', now()->timestamp, now()->addDay()), null, false);
+            }
         });
+        Event::listen(NotificationSent::class, function (NotificationSent $event): void {
+            if ($event->channel === 'mail' && $event->response === null && ($event->notification instanceof ResetPassword || $event->notification instanceof EmailOtpNotification)) {
+                throw new \RuntimeException('Security email was not accepted.');
+            }
+        });
+
+        ResetPassword::createUrlUsing(NoticeEmail::resetUrl(...));
 
         RateLimiter::for('api', function (Request $request) {
             $key = $request->user()

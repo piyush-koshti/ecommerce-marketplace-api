@@ -79,10 +79,14 @@ class ProductOfferInventoryTest extends TestCase
             'category_id' => $category->id,
             'name' => 'Laravel Guide',
             'slug' => 'laravel-guide',
+            'status' => 'approved', 'approved_by' => $user->id, 'moderation_note' => 'Self approval',
             'variants' => [['name' => 'Paperback', 'attribute_values' => ['format' => 'paperback']]],
         ])->assertCreated();
 
         $productId = $response->json('data.id');
+        $this->assertDatabaseHas('products', [
+            'id' => $productId, 'status' => 'draft', 'approved_by' => null, 'moderation_note' => null,
+        ]);
         Storage::fake('public');
         $media = "/api/v1/seller/accounts/{$seller->id}/products/{$productId}/media";
         $first = $this->post($media, ['file' => UploadedFile::fake()->image('one.jpg', 60, 60)], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.mime_type', 'image/webp')->json('data.id');
@@ -124,10 +128,13 @@ class ProductOfferInventoryTest extends TestCase
             'created_by' => $owner->id,
             'name' => 'Review Product',
             'slug' => 'review-product',
+            'moderation_note' => 'Review pending',
             'status' => 'pending_review',
         ]);
 
         Sanctum::actingAs($owner);
+        $this->getJson("/api/v1/seller/accounts/$seller->id/products/$product->id")
+            ->assertOk()->assertJsonPath('data.moderation_note', 'Review pending');
         $this->postJson("/api/v1/admin/products/{$product->id}/approve")->assertForbidden();
 
         $admin = User::factory()->create();
@@ -135,7 +142,7 @@ class ProductOfferInventoryTest extends TestCase
         Sanctum::actingAs($admin);
         $this->getJson('/api/v1/user')->assertOk()->assertJsonPath('data.workspaces.operations', true)->assertJsonPath('data.workspaces.audit', false);
         $this->get('/account/moderation')->assertOk()->assertSee('data-product-queue');
-        $this->getJson('/api/v1/admin/products?status=pending_review')->assertOk()->assertJsonPath('data.data.0.id', $product->id);
+        $this->getJson('/api/v1/admin/products?status=pending_review')->assertOk()->assertJsonPath('data.data.0.id', $product->id)->assertJsonPath('data.data.0.moderation_note', 'Review pending');
         $this->getJson("/api/v1/admin/products/$product->id/images/9999")->assertNotFound();
         $this->postJson("/api/v1/admin/products/{$product->id}/approve")
             ->assertOk()->assertJsonPath('data.status', 'approved');

@@ -54,6 +54,42 @@ def inventory(db):
     return dict(zip(tables, counts.splitlines(), strict=True))
 
 
+def verify_integrity():
+    assert sql("SELECT @@foreign_key_checks, @@unique_checks") == "1\t1"
+    assert not sql("""SELECT table_name FROM information_schema.tables
+        WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND engine <> 'InnoDB'""")
+    try:
+        sql("""INSERT INTO seller_orders(order_id,seller_account_id,seller_order_number)
+            VALUES(999999,1,'QA-ORPHAN')""")
+        raise AssertionError("Orphan seller order accepted")
+    except sp.CalledProcessError as error:
+        assert b"ERROR 1452" in error.stderr
+
+    # Exercise selective reads on temporary rows within the same transaction.
+    assert sql("SELECT COUNT(*) FROM notice_deliveries") == "0"
+    plans = sql("""START TRANSACTION;
+        INSERT INTO seller_ledger(seller_account_id,seller_order_id,event_key,amount_minor,commission_minor,`lines`,created_at)
+        WITH RECURSIVE samples(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM samples WHERE n<512)
+        SELECT 1,1,CONCAT('sample-',n),100,1,JSON_ARRAY(),DATE_ADD('2024-01-01',INTERVAL n DAY) FROM samples;
+        INSERT INTO notice_deliveries(user_id,event_key,channel,message,status,mandatory,marketing,created_at,updated_at)
+        SELECT 1,event_key,'campaign_test','Fixture','queued',0,1,created_at,created_at
+        FROM seller_ledger WHERE event_key LIKE 'sample-%';
+        SELECT COUNT(*) FROM notice_deliveries;
+        EXPLAIN FORMAT=TRADITIONAL SELECT amount_minor FROM seller_ledger
+            WHERE seller_account_id=1 AND created_at BETWEEN '2024-02-01' AND '2024-02-03';
+        EXPLAIN FORMAT=TRADITIONAL SELECT message FROM notice_deliveries
+            WHERE status='queued' AND updated_at BETWEEN '2024-02-01' AND '2024-02-03';
+        ROLLBACK;""").splitlines()
+    assert plans[0] == "512"
+    for row, expected in zip(plans[1:], ("seller_ledger_seller_account_id_created_at_index",
+                                         "notice_deliveries_status_updated_at_index"), strict=True):
+        columns = row.split("\t")
+        assert columns[4] == "range" and columns[6] == expected, row
+    assert sql("SELECT COUNT(*) FROM seller_ledger") == "1"
+    assert sql("SELECT COUNT(*) FROM notice_deliveries") == "0"
+    print("InnoDB, orphan rejection, two range plans and rollback of 1024 rows passed")
+
+
 import hashlib
 import http.client
 import json
@@ -272,7 +308,11 @@ try:
       VALUES(1,1,'order-1',12345,345,0,JSON_OBJECT('fixture',true),NOW())""")
     before = digest()
     migrate()
+    history = sql("SELECT migration,batch FROM migrations ORDER BY migration")
+    assert [row.split("\t")[0] for row in history.splitlines()] == [file.stem for file in files]
     migrate()
+    assert history == sql("SELECT migration,batch FROM migrations ORDER BY migration")
+    verify_integrity()
     assert len(before) == 64 and before == digest()
     assert int(sql("SELECT COUNT(*) FROM migrations")) == len(files)
     print("Upgrade and replay", len(files), before)
@@ -341,6 +381,10 @@ try:
     simulation = """INSERT INTO notice_deliveries(user_id,event_key,channel,message,status,mandatory,marketing,created_at,updated_at)
         VALUES (1,'1','campaign_test','Internal campaign simulation','queued',0,1,NOW(),NOW())"""
     sql(simulation)
+    assert sql("SELECT email_snapshot IS NULL FROM notice_deliveries WHERE channel='campaign_test'") == "1"
+    sql("""INSERT INTO notice_deliveries(user_id,event_key,channel,message,status,mandatory,marketing,created_at,updated_at,email_snapshot)
+        VALUES (1,'receipt','email','Synthetic receipt','accepted',0,0,NOW(),NOW(),JSON_OBJECT('revision',7,'subject','QA'))""")
+    assert sql("SELECT email_snapshot->>'$.revision' FROM notice_deliveries WHERE event_key='receipt'") == "7"
     try:
         sql(simulation)
         raise AssertionError("Duplicate campaign delivery accepted")
@@ -363,6 +407,31 @@ try:
     assert second.communicate(timeout=15)[0].strip() == b"0" and second.returncode == 0
     assert sql("SELECT attempts FROM notice_deliveries WHERE channel='campaign_test'") == "1"
     print("Campaign test unique key and competing SQL claims passed")
+    # Exercise the worker failure callback and recovery on the actual MySQL rows.
+    sql("""INSERT INTO notice_deliveries(user_id,event_key,channel,message,status,attempts,mandatory,marketing,created_at,updated_at)
+        VALUES (1,'interrupted','email','Synthetic','sending',1,0,0,NOW(),NOW()),
+               (1,'rejected','email','Synthetic','retry',4,0,0,NOW(),NOW())""")
+    recovery = r"""
+        require 'vendor/autoload.php';
+        $app = require 'bootstrap/app.php';
+        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        $server = Illuminate\Support\Facades\DB::selectOne('SELECT DATABASE() AS db, @@port AS port, @@datadir AS folder');
+        if (!$app->environment('testing') || $server->db !== 'qa_source' || (int)$server->port !== 13319 ||
+            realpath($server->folder) !== realpath(getenv('QA_NOTICE_DATA')) || config('mail.default') !== 'array') {exit(2);}
+        $records = Illuminate\Support\Facades\DB::table('notice_deliveries')->where('channel', 'email');
+        foreach ((clone $records)->pluck('id') as $id) {
+            (new App\Jobs\DeliverOrderNotice($id))->failed(null);
+        }
+        $records->update(['updated_at'=>now()->subHour()]);
+        app(App\Services\OrderNotices::class)->recover();
+    """
+    result = sp.run(["php", "-r", recovery], env=dict(env, QA_NOTICE_DATA=str(data.resolve())), capture_output=True)
+    if result.returncode:
+        raise RuntimeError("Isolated email recovery check failed")
+    assert sql("SELECT event_key,status FROM notice_deliveries WHERE channel='email' ORDER BY event_key").splitlines() == [
+        "interrupted\treview", "receipt\taccepted", "rejected\tfailed"]
+    assert sql("SELECT COUNT(*) FROM jobs") == "0"
+    print("Interrupted email quarantined, accepted preserved, exhausted retry failed, no replay")
     if os.getenv("QA_OPERATIONS_ONLY") == "1":
         storage = folder / "isolated-storage"
         (storage / "framework/views").mkdir(parents=True)
@@ -381,14 +450,16 @@ try:
     assert not any(word in dump.upper() for word in (b"DROP TABLE", b"DROP DATABASE", b"TRUNCATE TABLE", b"DELETE FROM"))
     (folder/"fixture.sql").write_bytes(dump)
     sp.run([binary/"mysql.exe", *args, "qa_restored"], input=dump, env=env, check=True)
-    for table, fields in [("marketplace_preferences","id,actor_id,settings"),("notice_deliveries","id,status,attempts,channel")]:
+    for table, fields in [("marketplace_preferences","id,actor_id,settings"),("notice_deliveries","id,status,attempts,channel,email_snapshot")]:
         query = f"SELECT {fields} FROM {table} ORDER BY id"
         assert sql(query) == sql(query, "qa_restored")
     counts = inventory("qa_source")
     assert counts == inventory("qa_restored") and digest("qa_restored") == before == digest()
-    for relation, fields in [("statistics", "table_name,index_name,seq_in_index,column_name,non_unique"),
+    for relation, fields in [("statistics", "table_name,index_name,seq_in_index,column_name,non_unique,index_type,is_visible"),
+                             ("referential_constraints", "table_name,constraint_name,referenced_table_name,update_rule,delete_rule"),
                              ("key_column_usage", "table_name,column_name,constraint_name,referenced_table_name,referenced_column_name")]:
-        query = "SELECT "+fields+" FROM information_schema."+relation+" WHERE table_schema=DATABASE() ORDER BY "+fields
+        schema = "constraint_schema" if relation == "referential_constraints" else "table_schema"
+        query = f"SELECT {fields} FROM information_schema.{relation} WHERE {schema}=DATABASE() ORDER BY {fields}"
         assert sql(query) == sql(query, "qa_restored")
     result = f"Verified {len(files)} migrations, {len(counts)} tables, indexes, keys, contention, reconciliation and digest {before}"
     (folder/"verified.txt").write_text(result)

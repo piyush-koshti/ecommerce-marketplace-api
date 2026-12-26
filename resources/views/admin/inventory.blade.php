@@ -20,10 +20,17 @@
         <button name="format" value="csv">Export filtered CSV</button>
         <button name="format" value="xlsx">Export filtered Excel</button>
     </form>
+    @php $canViewProducts = (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('operations_admin')) && auth()->user()->hasAdminPermission('products.view'); @endphp
     @forelse($items as $item)
         <article class="my-4 grid gap-2 rounded-xl bg-white p-5 [overflow-wrap:anywhere]">
             <h2 class="font-semibold">{{ $item->seller_sku }} · Seller #{{ $item->seller_account_id }}</h2>
             <p>Product #{{ $item->product_id }} · Variant #{{ $item->product_variant_id }} · Offer #{{ $item->seller_offer_id }}</p>
+            @if($canViewProducts)
+                <div class="flex flex-wrap gap-3">
+                    <a class="underline" href="{{ route('admin.products', ['product_id' => $item->product_id]) }}">View product #{{ $item->product_id }}</a>
+                    <a class="underline" href="{{ route('admin.products', ['product_id' => $item->product_id, 'variant_id' => $item->product_variant_id]) }}#variant-{{ $item->product_variant_id }}">View variant #{{ $item->product_variant_id }}</a>
+                </div>
+            @endif
             <p>Available {{ $item->available }} · On hand {{ $item->quantity_on_hand }} · Reserved {{ $item->quantity_reserved }} · Damaged {{ $item->quantity_damaged }}</p>
             @php $stockLabel = $stockLabels[$item->available > 0 ? 'in_stock' : 'out_of_stock']; @endphp
             <p><strong>{{ $stockLabel['label'] }}</strong> {{ $stockLabel['description'] }}</p>

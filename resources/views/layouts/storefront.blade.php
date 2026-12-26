@@ -28,7 +28,7 @@
     @if(!empty($identity['maintenance_message']))
         <p role="status" class="container">{{ $identity['maintenance_message'] }}</p>
     @endif
-    <main id="main-content">
+    <main id="main-content" tabindex="-1">
         @yield('content')
     </main>
     @include('storefront.partials.footer')

@@ -20,7 +20,7 @@ class CartController extends Controller
     public function show(Request $request): JsonResponse
     {
         $cart = $this->resolveCart($request, $request->user() !== null);
-        $payload = $cart?->load(['items.offer.variant.product', 'items.offer.sellerAccount:id,display_name,slug,status', 'items.offer.inventory']);
+        $payload = $cart?->load(['items.offer.variant.product:'.implode(',', Product::CUSTOMER_COLUMNS), 'items.offer.sellerAccount:id,display_name,slug,status', 'items.offer.inventory']);
         if ($payload === null && ($request->user() || $request->hasHeader('X-Guest-Cart-Token'))) {
             $payload = ['items' => []];
         }
@@ -67,7 +67,7 @@ class CartController extends Controller
             $item->quantity = $newQuantity;
             $item->save();
 
-            return $item->load('offer.variant.product');
+            return $item->load('offer.variant.product:'.implode(',', Product::CUSTOMER_COLUMNS));
         });
 
         return $this->withGuestToken($request, ApiResponse::success($item, 201));
@@ -86,7 +86,7 @@ class CartController extends Controller
             $cart->items()->findOrFail($item->id)->update($data);
         });
 
-        return ApiResponse::success($item->fresh('offer.variant.product'));
+        return ApiResponse::success($item->fresh('offer.variant.product:'.implode(',', Product::CUSTOMER_COLUMNS)));
     }
 
     public function remove(Request $request, CartItem $item): JsonResponse

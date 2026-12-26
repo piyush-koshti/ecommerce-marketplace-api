@@ -62,6 +62,10 @@ class SellerAccountController extends Controller
             $role = Role::where('name', 'seller_owner')->firstOrFail();
             $request->user()->roles()->syncWithoutDetaching([$role->id]);
 
+            app(OrderNotices::class)->queue($request->user()->id, 'seller-registration-'.$account->id, 'seller_registration', [
+                ':seller' => $account->display_name ?: $account->legal_business_name,
+            ]);
+
             return $account;
         });
 

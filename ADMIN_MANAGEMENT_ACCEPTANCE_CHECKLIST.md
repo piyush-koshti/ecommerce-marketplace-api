@@ -1,6 +1,6 @@
 ﻿# Supplementary acceptance
 
-24 December 2026 Phase 15.4 checkpoint. 266 verified, 99 partial, zero pending, zero absent and one external (6.34). All 366 scores agree. See PHASE_15_FINAL_QA_REPORT.md for evidence.
+26 December 2026 Notification corrections and Carbon security update checkpoint. 358 verified, 7 partial, zero pending, zero absent and one external (6.34). All 366 scores agree. See PHASE_15_FINAL_QA_REPORT.md for evidence.
 
 Use the audit status key. Each item requires a working integration and applicable permission, failure and browser checks.
 
@@ -20,17 +20,17 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 3.14 Navigation / Profile dropdown â€” 1
 - 4.1 Dashboard / Seven-day order comparison â€” 1
 - 4.2 Dashboard / Revenue comparison â€” 1
-- 4.3 Dashboard / Date ranges â€” 3
-- 4.4 Dashboard / Gross and net sales â€” 3
-- 4.5 Dashboard / Marketplace commission â€” 3
-- 4.6 Dashboard / Seller earnings â€” 3
-- 4.7 Dashboard / Refund treatment â€” 3
-- 4.8 Dashboard / Sales chart â€” 3
+- 4.3 Dashboard / Date ranges â€” 1
+- 4.4 Dashboard / Gross and net sales â€” 1
+- 4.5 Dashboard / Marketplace commission â€” 1
+- 4.6 Dashboard / Seller earnings â€” 1
+- 4.7 Dashboard / Refund treatment â€” 1
+- 4.8 Dashboard / Sales chart â€” 1
 - 4.9 Dashboard / Order chart â€” 1
-- 4.10 Dashboard / Recent orders table â€” 3
-- 4.11 Dashboard / Seller performance â€” 3
-- 4.12 Dashboard / Operational alerts â€” 3
-- 4.13 Dashboard / Activity feed â€” 3
+- 4.10 Dashboard / Recent orders table â€” 1
+- 4.11 Dashboard / Seller performance â€” 1
+- 4.12 Dashboard / Operational alerts â€” 1
+- 4.13 Dashboard / Activity feed â€” 1
 - 4.14 Dashboard / Total orders â€” 1
 - 4.15 Dashboard / Customers â€” 1
 - 4.16 Dashboard / Sellers â€” 1
@@ -52,10 +52,10 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 5.5 Catalogue / Attributes â€” 1
 - 5.6 Catalogue / Groups â€” 1
 - 5.7 Catalogue / Reviews and ratings â€” 1
-- 5.8 Catalogue / Product media â€” 3
+- 5.8 Catalogue / Product media â€” 1
 - 5.9 Catalogue / Featured products â€” 1
 - 5.10 Catalogue / Stock visibility â€” 1
-- 5.11 Catalogue / Bulk import â€” 3
+- 5.11 Catalogue / Bulk import â€” 1
 - 5.12 Catalogue / Bulk export â€” 1
 - 5.13 Catalogue / Search â€” 1
 - 5.14 Catalogue / Filters â€” 1
@@ -65,10 +65,10 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 5.18 Catalogue / Duplicate prevention â€” 1
 - 5.19 Catalogue / Metadata â€” 1
 - 5.20 Catalogue / Slugs â€” 1
-- 5.21 Catalogue / Product links â€” 3
-- 5.22 Catalogue / Variant links â€” 3
+- 5.21 Catalogue / Product links â€” 1
+- 5.22 Catalogue / Variant links â€” 1
 - 5.23 Catalogue / Offer links â€” 1
-- 5.24 Catalogue / History â€” 3
+- 5.24 Catalogue / History â€” 1
 - 5.25 Catalogue / Product approval â€” 1
 - 6.1 Orders / Listing â€” 1
 - 6.2 Orders / Detail â€” 1
@@ -125,8 +125,8 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 7.19 Sellers / Payout history â€” 1
 - 7.20 Sellers / Suspension propagation â€” 1
 - 7.21 Sellers / Seller grouping â€” 1
-- 8.1 Finance / Transactions â€” 3
-- 8.2 Finance / Commission â€” 3
+- 8.1 Finance / Transactions â€” 1
+- 8.2 Finance / Commission â€” 1
 - 8.3 Finance / Payables â€” 1
 - 8.4 Finance / Ledger â€” 1
 - 8.5 Finance / Settlements â€” 1
@@ -170,55 +170,55 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 9.29 Custom fields / Historical preservation â€” 1
 - 10.1 Marketing / Marketplace coupons â€” 1
 - 10.2 Marketing / Seller coupons â€” 1
-- 10.3 Marketing / Banners â€” 3
+- 10.3 Marketing / Banners â€” 1
 - 10.4 Marketing / Restrictions â€” 1
 - 10.5 Marketing / Validity â€” 1
 - 10.6 Marketing / Limits â€” 1
 - 10.7 Marketing / Audit â€” 1
-- 10.8 Marketing / Consent â€” 3
-- 10.9 Marketing / Overview â€” 3
-- 10.10 Marketing / Campaigns â€” 3
-- 10.11 Marketing / Subscribers â€” 3
-- 10.12 Marketing / Abandoned carts â€” 3
-- 10.13 Marketing / Marketing email â€” 3
-- 10.14 Marketing / Performance â€” 3
-- 10.15 Marketing / Segmentation â€” 3
+- 10.8 Marketing / Consent â€” 1
+- 10.9 Marketing / Overview â€” 1
+- 10.10 Marketing / Campaigns â€” 1
+- 10.11 Marketing / Subscribers â€” 1
+- 10.12 Marketing / Abandoned carts â€” 1
+- 10.13 Marketing / Marketing email â€” 1
+- 10.14 Marketing / Performance â€” 1
+- 10.15 Marketing / Segmentation â€” 1
 - 10.16 Marketing / Unsubscribe â€” 1
 - 10.17 Marketing / Suppression â€” 1
 - 10.18 Marketing / Preview â€” 1
 - 10.19 Marketing / Test send â€” 1
 - 10.20 Marketing / Queue â€” 3
 - 10.21 Marketing / Duplicate prevention â€” 3
-- 10.22 Marketing / Outcomes â€” 3
-- 10.23 Marketing / Permissions â€” 3
-- 11.1 Templates / Order confirmation â€” 3
-- 11.2 Templates / Order status â€” 3
-- 11.3 Templates / Shipment â€” 3
-- 11.4 Templates / Delivery â€” 3
-- 11.5 Templates / Cancellation â€” 3
-- 11.6 Templates / Return request â€” 3
-- 11.7 Templates / Return approval â€” 3
-- 11.8 Templates / Refund â€” 3
-- 11.9 Templates / Seller approval â€” 3
-- 11.10 Templates / Payout â€” 3
-- 11.11 Templates / Variables â€” 3
-- 11.12 Templates / Preview â€” 3
-- 11.13 Templates / Activation â€” 3
-- 11.14 Templates / Versions â€” 3
-- 11.15 Templates / Fallback â€” 3
-- 11.16 Templates / Plain text â€” 3
-- 11.17 Templates / Mock delivery â€” 3
-- 11.18 Templates / Registration â€” 3
-- 11.19 Templates / Verification â€” 3
-- 11.20 Templates / Reset â€” 3
-- 11.21 Templates / Payment confirmation â€” 3
-- 11.22 Templates / Seller registration â€” 3
+- 10.22 Marketing / Outcomes â€” 1
+- 10.23 Marketing / Permissions â€” 1
+- 11.1 Templates / Order confirmation â€” 1
+- 11.2 Templates / Order status â€” 1
+- 11.3 Templates / Shipment â€” 1
+- 11.4 Templates / Delivery â€” 1
+- 11.5 Templates / Cancellation â€” 1
+- 11.6 Templates / Return request â€” 1
+- 11.7 Templates / Return approval â€” 1
+- 11.8 Templates / Refund â€” 1
+- 11.9 Templates / Seller approval â€” 1
+- 11.10 Templates / Payout â€” 1
+- 11.11 Templates / Variables â€” 1
+- 11.12 Templates / Preview â€” 1
+- 11.13 Templates / Activation â€” 1
+- 11.14 Templates / Versions â€” 1
+- 11.15 Templates / Fallback â€” 1
+- 11.16 Templates / Plain text â€” 1
+- 11.17 Templates / Mock delivery â€” 1
+- 11.18 Templates / Registration â€” 1
+- 11.19 Templates / Verification â€” 1
+- 11.20 Templates / Reset â€” 1
+- 11.21 Templates / Payment confirmation â€” 1
+- 11.22 Templates / Seller registration â€” 1
 - 11.23 Templates / Gift voucher â€” 3
 - 11.24 Templates / Abandoned cart â€” 3
 - 11.25 Templates / Marketing â€” 3
-- 11.26 Templates / Name â€” 3
-- 11.27 Templates / Subject â€” 3
-- 11.28 Templates / Sanitized HTML â€” 3
+- 11.26 Templates / Name â€” 1
+- 11.27 Templates / Subject â€” 1
+- 11.28 Templates / Sanitized HTML â€” 1
 - 12.1 Localisation / Location name â€” 1
 - 12.2 Localisation / Address â€” 1
 - 12.3 Localisation / Contact â€” 1
@@ -234,7 +234,7 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 12.13 Localisation / Awaiting products â€” 1
 - 12.14 Localisation / Complete â€” 1
 - 12.15 Localisation / Pending â€” 1
-- 12.16 Localisation / Credit issued â€” 3
+- 12.16 Localisation / Credit issued â€” 1
 - 12.17 Localisation / Refunded â€” 1
 - 12.18 Localisation / Replacement sent â€” 3
 - 12.19 Localisation / Dead on arrival â€” 1
@@ -254,15 +254,15 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 12.33 Localisation / Countries â€” 1
 - 12.34 Localisation / Zones â€” 1
 - 12.35 Localisation / Languages â€” 1
-- 12.36 Localisation / Tax rates â€” 3
-- 12.37 Localisation / Classes â€” 3
-- 12.38 Localisation / Regions â€” 3
-- 12.39 Localisation / Effective dates â€” 3
-- 12.40 Localisation / Assignments â€” 3
-- 12.41 Localisation / Historical reference â€” 3
+- 12.36 Localisation / Tax rates â€” 1
+- 12.37 Localisation / Classes â€” 1
+- 12.38 Localisation / Regions â€” 1
+- 12.39 Localisation / Effective dates â€” 1
+- 12.40 Localisation / Assignments â€” 1
+- 12.41 Localisation / Historical reference â€” 1
 - 12.42 Localisation / States â€” 1
-- 12.43 Localisation / Currencies â€” 3
-- 12.44 Localisation / Timezone â€” 3
+- 12.43 Localisation / Currencies â€” 1
+- 12.44 Localisation / Timezone â€” 1
 - 13.1 Reports / Sales â€” 1
 - 13.2 Reports / Orders â€” 1
 - 13.3 Reports / Products â€” 1
@@ -312,19 +312,19 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 14.15 System / Scheduler â€” 1
 - 14.16 System / Backup â€” 1
 - 14.17 System / Maintenance â€” 1
-- 15.1 Standards / Authorization â€” 3
-- 15.2 Standards / CSRF â€” 3
-- 15.3 Standards / IDOR â€” 3
-- 15.4 Standards / SQL safety â€” 3
-- 15.5 Standards / Escaping â€” 3
-- 15.6 Standards / Mass assignment â€” 3
-- 15.7 Standards / Privacy â€” 3
-- 15.8 Standards / Transactions â€” 3
-- 15.9 Standards / API compatibility â€” 3
-- 15.10 Standards / Migration preservation â€” 3
-- 15.11 Standards / Indexes â€” 3
-- 15.12 Standards / Query growth â€” 3
-- 15.13 Standards / Responsive UI â€” 3
+- 15.1 Standards / Authorization â€” 1
+- 15.2 Standards / CSRF â€” 1
+- 15.3 Standards / IDOR â€” 1
+- 15.4 Standards / SQL safety â€” 1
+- 15.5 Standards / Escaping â€” 1
+- 15.6 Standards / Mass assignment â€” 1
+- 15.7 Standards / Privacy â€” 1
+- 15.8 Standards / Transactions â€” 1
+- 15.9 Standards / API compatibility â€” 1
+- 15.10 Standards / Migration preservation â€” 1
+- 15.11 Standards / Indexes â€” 1
+- 15.12 Standards / Query growth â€” 1
+- 15.13 Standards / Responsive UI â€” 1
 - 16.1 Verification / Authentication â€” 1
 - 16.2 Verification / Role matrix â€” 1
 - 16.3 Verification / Denied routes â€” 1
@@ -351,22 +351,22 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 16.24 Verification / Pint â€” 1
 - 16.25 Verification / JS â€” 1
 - 16.26 Verification / Build â€” 1
-- 16.27 Verification / Composer checks â€” 3
-- 16.28 Verification / Dependency audits â€” 3
+- 16.27 Verification / Composer checks â€” 1
+- 16.28 Verification / Dependency audits â€” 1
 - 16.29 Verification / Whitespace â€” 1
-- 17.1 Integration / Phase 13 additions â€” 3
-- 17.2 Integration / Phase 14 additions â€” 3
+- 17.1 Integration / Phase 13 additions â€” 1
+- 17.2 Integration / Phase 14 additions â€” 1
 - 17.3 Integration / Phase 15 integration â€” 3
-- 18.1 Documentation / Audit â€” 3
-- 18.2 Documentation / Supplementary acceptance â€” 3
-- 18.3 Documentation / Implementation report â€” 3
-- 18.4 Documentation / User guide â€” 3
-- 18.5 Documentation / Progress â€” 3
-- 18.6 Documentation / Master report â€” 3
-- 18.7 Documentation / Phase reports â€” 3
-- 19.1 Safeguards / Data preservation â€” 3
-- 19.2 Safeguards / External side effects â€” 3
-- 19.3 Safeguards / Dependencies â€” 3
-- 19.4 Safeguards / Release controls â€” 3
-- 20.1 Acceptance / Totals and evidence â€” 3
-- 20.2 Acceptance / Release assessment â€” 3
+- 18.1 Documentation / Audit â€” 1
+- 18.2 Documentation / Supplementary acceptance â€” 1
+- 18.3 Documentation / Implementation report â€” 1
+- 18.4 Documentation / User guide â€” 1
+- 18.5 Documentation / Progress â€” 1
+- 18.6 Documentation / Master report â€” 1
+- 18.7 Documentation / Phase reports â€” 1
+- 19.1 Safeguards / Data preservation â€” 1
+- 19.2 Safeguards / External side effects â€” 1
+- 19.3 Safeguards / Dependencies â€” 1
+- 19.4 Safeguards / Release controls â€” 1
+- 20.1 Acceptance / Totals and evidence â€” 1
+- 20.2 Acceptance / Release assessment â€” 1

@@ -4,11 +4,14 @@ namespace App\Jobs;
 
 use App\Models\User;
 use App\Services\CampaignPreview;
+use App\Services\GiftVouchers;
 use App\Services\OrderNotices;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -31,7 +34,13 @@ class DeliverOrderNotice implements ShouldQueue
             return;
         }
         $row = $record->first();
+        $uncertainEmail = false;
         try {
+            if ($row->channel === GiftVouchers::PREVIEW) {
+                app(GiftVouchers::class)->preview($row);
+
+                return;
+            }
             if ($row->channel === CampaignPreview::CHANNEL) {
                 app(CampaignPreview::class)->process($row);
 
@@ -59,7 +68,15 @@ class DeliverOrderNotice implements ShouldQueue
 
                     return;
                 }
-                if (! Mail::raw($row->message, fn ($message) => $message->to($user->email)->subject('Order update'))) {
+                $snapshot = json_decode($row->email_snapshot ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+                $uncertainEmail = true;
+                if (! Mail::raw($row->message, function (Message $message) use ($user, $snapshot): void {
+                    $message->to($user->email)->subject($snapshot['subject'] ?? 'Order update');
+                    if (isset($snapshot['html'])) {
+                        $message->getSymfonyMessage()->html($snapshot['html']);
+                    }
+                })) {
+                    $uncertainEmail = false;
                     throw new RuntimeException('Mail transport did not accept the notice.');
                 }
             } else {
@@ -77,15 +94,26 @@ class DeliverOrderNotice implements ShouldQueue
                     throw new RuntimeException('Messaging provider rejected the notice.');
                 }
             }
-            $record->update(['status' => 'accepted', 'updated_at' => now()]);
+            $record->where('status', 'sending')->where('attempts', $row->attempts)->update(['status' => 'accepted', 'updated_at' => now()]);
         } catch (Throwable $exception) {
-            $record->where('status', 'sending')->where('attempts', $row->attempts)->update(['status' => $row->channel === CampaignPreview::CHANNEL && $row->attempts >= $this->tries ? 'failed' : 'retry', 'updated_at' => now()]);
+            $claim = DB::table('notice_deliveries')->where('id', $this->deliveryId)->where('status', 'sending')->where('attempts', $row->attempts);
+            if ($uncertainEmail) {
+                if ($claim->update(['status' => 'review', 'updated_at' => now()])) {
+                    Log::warning('Transactional email requires review.', ['delivery_id' => $this->deliveryId, 'attempt' => $row->attempts]);
+                }
+
+                return;
+            }
+            $claim->update(['status' => $row->attempts >= $this->tries ? 'failed' : 'retry', 'updated_at' => now()]);
             throw new RuntimeException('Order notification dispatch failed.');
         }
     }
 
     public function failed(?Throwable $error): void
     {
-        DB::table('notice_deliveries')->where('id', $this->deliveryId)->whereIn('status', ['retry', 'sending'])->update(['status' => 'failed', 'updated_at' => now()]);
+        DB::table('notice_deliveries')->where('id', $this->deliveryId)->whereIn('status', ['retry', 'sending'])->update([
+            'status' => DB::raw("CASE WHEN channel = 'email' AND status = 'sending' THEN 'review' ELSE 'failed' END"),
+            'updated_at' => now(),
+        ]);
     }
 }

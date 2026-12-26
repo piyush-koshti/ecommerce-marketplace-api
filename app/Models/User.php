@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\NoticeEmail;
+use App\Services\OrderNotices;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -26,6 +28,25 @@ class User extends Authenticatable implements MustVerifyEmail
         'super_admin', 'operations_admin', 'finance_admin',
         'support_agent', 'warehouse_fulfilment', 'auditor_analyst',
     ];
+
+    public function sendPasswordResetNotification(#[\SensitiveParameter] mixed $token): void
+    {
+        $url = NoticeEmail::resetUrl($this, $token);
+        if (! NoticeEmail::securityLink($this, 'reset', $url)) {
+            parent::sendPasswordResetNotification($token);
+        }
+    }
+
+    public function markEmailAsVerified(): bool
+    {
+        $first = ! $this->hasVerifiedEmail();
+        $saved = parent::markEmailAsVerified();
+        if ($first && $saved && $this->hasRole('customer')) {
+            app(OrderNotices::class)->queue($this->id, 'welcome-'.$this->id, 'registration', [':name' => $this->name]);
+        }
+
+        return $saved;
+    }
 
     public function hasAdminPermission(string $permission): bool
     {

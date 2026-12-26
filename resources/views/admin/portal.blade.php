@@ -222,12 +222,13 @@
                 <p>Payment {{ $state }} · {{ $count }} orders</p>
             @endforeach
             <h3 class="font-semibold">Recorded ledger entries</h3>
-            <p class="text-sm">Includes subsequent adjustments for these orders. Orders without ledger entries are excluded. Seller earnings are before payout eligibility checks.</p>
+            <p class="text-sm">Includes subsequent adjustments for these orders. Net sales include shipping and tax after discounts and recorded reversals. Manual ledger corrections affect earnings only. Unpaid pending and expired orders are excluded. Missing sales, commission amounts or unmatched reversals withhold totals. Seller earnings are before payout eligibility checks.</p>
             @foreach($finance['ledger'] as $row)
                 @if($row->missing)
-                    <p>{{ $row->currency }} · Commission review required for {{ $row->missing }} entries. Totals withheld.</p>
+                    <p>{{ $row->currency }} · Ledger review required for {{ $row->missing }} ledger issues. Totals withheld.</p>
                 @else
-                    <p>{{ $row->currency }} · Net commission {{ number_format($row->commission/100,2) }} · Seller earnings {{ number_format($row->earnings/100,2) }}</p>
+                    <p>{{ $row->currency }} · Net sales {{ number_format($row->net_sales/100,2) }}</p>
+                    <p>{{ $row->currency }} &middot; Net commission {{ number_format($row->commission/100,2) }} · Seller earnings {{ number_format($row->earnings/100,2) }}</p>
                 @endif
             @endforeach
             @foreach($finance['refunds'] as $row)
@@ -270,15 +271,24 @@
     @if(isset($metrics['Orders']))
         <section class="mb-6 rounded-xl bg-white p-6">
             <h2 class="mb-4 text-xl font-semibold">Recent orders</h2>
-            @forelse($recent as $order)
-                <div class="flex flex-wrap justify-between gap-2 border-t border-line py-3">
-                    <span>{{ $order->order_number }}</span>
-                    <span>{{ $order->created_at }}</span>
-                    <span class="rounded-full bg-teal-50 px-3 text-teal-900">{{ $order->status }}</span>
-                </div>
-            @empty
-                <p>No orders in this period.</p>
-            @endforelse
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Recent order list">
+                <table class="w-full text-left text-sm">
+                    <thead><tr><th scope="col">Order</th><th scope="col">Created</th><th scope="col">Status</th></tr></thead>
+                    <tbody>
+                        @forelse($recent as $order)
+                            <tr class="border-t border-line">
+                                <th scope="row" class="py-3 pr-3">
+                                    <a class="underline" href="{{ route('admin.orders', ['search' => $order->order_number]) }}">{{ $order->order_number }}</a>
+                                </th>
+                                <td class="pr-3">{{ $order->created_at }}</td>
+                                <td>{{ $order->status }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="3">No orders in this period.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </section>
     @endif
     <section class="rounded-xl bg-white p-6 shadow-sm">

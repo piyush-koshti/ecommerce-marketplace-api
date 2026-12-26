@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1;
 
 use App\Http\Controllers\Api\V1\Shopping\ReviewController;
+use App\Jobs\DeliverOrderNotice;
 use App\Models\Address;
 use App\Models\Brand;
 use App\Models\Cart;
@@ -18,6 +19,7 @@ use App\Notifications\EmailOtpNotification;
 use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
 use App\Services\CreditNoteReview;
+use App\Services\OrderNotices;
 use Database\Seeders\DemoCheckoutSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\QueryException;
@@ -27,6 +29,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -142,6 +145,44 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $offer->inventory()->update(['quantity_on_hand' => 0]);
         $this->assertStringNotContainsString($product->slug, $this->get('/sitemap.xml')->assertOk()->streamedContent());
         $this->get('/products/'.$product->slug)->assertNotFound();
+    }
+
+    public function test_customer_product_responses_exclude_moderation_and_staff_fields(): void
+    {
+        [$owner, , $product, $offer] = $this->purchasableOffer();
+        $product->update(['approved_by' => $owner->id, 'moderation_note' => 'Internal assessment']);
+        $catalog = '/api/v1/catalog/products';
+        $this->getJson($catalog.'?sort=unknown_column')->assertUnprocessable();
+        $this->getJson($catalog.'?q=O%27Brien')->assertOk()->assertJsonPath('data.data', []);
+        $list = $this->getJson($catalog)->assertOk();
+        $detail = $this->getJson($catalog.'/'.$product->slug)->assertOk();
+
+        Sanctum::actingAs(User::factory()->create());
+        $line = $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1])->assertCreated();
+        $updated = $this->patchJson('/api/v1/cart/items/'.$line->json('data.id'), ['quantity' => 2])->assertOk();
+        $wish = $this->postJson('/api/v1/wishlist/items', ['product_id' => $product->id])->assertCreated();
+
+        foreach ([
+            [$list, 'data.data.0'], [$detail, 'data'],
+            [$line, 'data.offer.variant.product'], [$updated, 'data.offer.variant.product'],
+            [$this->getJson('/api/v1/cart')->assertOk(), 'data.items.0.offer.variant.product'],
+            [$wish, 'data.product'], [$this->getJson('/api/v1/wishlist')->assertOk(), 'data.items.0.product'],
+        ] as [$response, $path]) {
+            $response->assertJsonPath($path.'.name', $product->name)
+                ->assertJsonMissingPath($path.'.moderation_note')
+                ->assertJsonMissingPath($path.'.created_by')
+                ->assertJsonMissingPath($path.'.approved_by');
+        }
+    }
+
+    public function test_product_page_escapes_the_seller_supplied_name(): void
+    {
+        $this->withoutVite();
+        [, , $product] = $this->purchasableOffer();
+        $product->update(['name' => '<b>Books & Maps</b>']);
+
+        $this->get('/products/'.$product->slug)->assertOk()
+            ->assertSee($product->name)->assertDontSee($product->name, false);
     }
 
     public function test_guest_cart_token_is_returned_and_cart_is_token_scoped(): void
@@ -262,6 +303,58 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->putJson($endpoint.'/shipping/380001', $shipping, $sellerHeaders)->assertOk();
         $this->putJson('/api/v1/admin/checkout-rules/shipping/380001', [...$shipping, 'serviceable' => false], $market)->assertOk();
         $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $headers)->assertUnprocessable();
+    }
+
+    public function test_finance_can_reuse_a_tax_class_without_replacing_the_source(): void
+    {
+        [, , , $first] = $this->purchasableOffer();
+        [, , , $second] = $this->purchasableOffer();
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::where('name', 'finance_admin')->firstOrFail());
+        $this->actingAs($admin, 'web')->withoutVite();
+        $url = '/admin/checkout/tax';
+        $terms = ['revision' => 'new', 'current_password' => 'password', 'hsn' => '1234', 'tax_class' => 'Books', 'mode' => 'exclusive', 'rate' => '5'];
+        $this->post($url, ['code' => (string) $first->id] + $terms)->assertSessionHas('status');
+        $id = DB::table('checkout_rules')->where('type', 'tax')->sole()->id;
+        $this->get($url.'?copy='.$id)->assertOk()->assertSee('Copied from offer')->assertViewHas('revision', 'new');
+        $this->get($url.'?copy='.$id.'&edit='.$id)->assertSessionHasErrors('copy');
+        $this->post($url, ['code' => (string) $first->id] + $terms)->assertConflict();
+        $this->post($url, ['code' => (string) $second->id] + $terms)->assertSessionHas('status');
+        $this->get($url.'?tax_class=Books')->assertOk()->assertViewHas('rules', fn ($rules) => $rules->total() === 2);
+        $this->get($url.'?tax_class=Music')->assertOk()->assertSee('No rules found.');
+    }
+
+    public function test_offer_tax_window_and_region_block_unmatched_quotes_and_preserve_existing_terms(): void
+    {
+        $this->freezeSecond();
+        [, , , $offer] = $this->purchasableOffer();
+        $finance = $this->adminHeaders('finance_admin');
+        $path = "/api/v1/admin/checkout-rules/tax/$offer->id";
+        $rule = ['hsn' => '1234', 'rate' => '0', 'mode' => 'inclusive', 'destination_state' => '24',
+            'tax_class' => 'Books', 'effective_from' => now()->addMinute()->toIso8601String(),
+            'effective_until' => now()->addMinutes(2)->toIso8601String()];
+        $this->putJson($path, ['destination_state' => 'XX', 'effective_until' => $rule['effective_from']] + $rule, $finance)
+            ->assertUnprocessable()->assertJsonValidationErrors(['destination_state', 'effective_until'], 'error.fields');
+        $this->putJson($path, $rule, $finance)->assertOk();
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.checkout.tax', 'transition' => 'created']);
+        $this->putJson('/api/v1/admin/checkout-rules/shipping/*', ['serviceable' => true, 'charge' => '0', 'gst_rate' => '0', 'gst_mode' => 'exclusive'], $this->adminHeaders())->assertOk();
+        $headers = $this->guestCart($offer);
+        $url = '/api/v1/checkout/quote';
+        $this->postJson($url, $this->quoteInput(), $headers)->assertCreated()
+            ->assertJsonPath('data.pricing_snapshot.rules_pending', ['tax'])->assertJsonPath('data.payment_methods', []);
+        $this->travelTo(now()->parse($rule['effective_from']));
+        $other = $this->address(['state' => '27', 'city' => 'Mumbai', 'postal_code' => '400001']);
+        $this->postJson($url, $this->quoteInput(['shipping' => $other]), $headers)->assertCreated()
+            ->assertJsonPath('data.pricing_snapshot.rules_pending', ['tax']);
+        $quote = $this->postJson($url, $this->quoteInput(), $headers)->assertCreated()
+            ->assertJsonPath('data.pricing_snapshot.rules_pending', [])
+            ->assertJsonPath('data.pricing_snapshot.lines.0.tax_rule.tax_class', 'Books');
+        $this->travelTo(now()->parse($rule['effective_until']));
+        $this->postJson($url, $this->quoteInput(), $headers)->assertCreated()
+            ->assertJsonPath('data.pricing_snapshot.rules_pending', ['tax'])->assertJsonPath('data.payment_methods', []);
+        $this->putJson($path, ['tax_class' => 'Updated'] + $rule, $finance)->assertOk();
+        $snapshot = DB::table('checkout_sessions')->where('id', $quote->json('data.id'))->value('pricing_snapshot');
+        $this->assertSame('Books', json_decode($snapshot, true, flags: JSON_THROW_ON_ERROR)['lines'][0]['tax_rule']['tax_class']);
     }
 
     public function test_gst_components_round_for_exclusive_and_inclusive_quotes(): void
@@ -589,6 +682,8 @@ class ShoppingCheckoutOrdersTest extends TestCase
             $input['coupon_code'] = 'REFUND';
         }
         $buyer = User::factory()->create();
+        DB::table('notification_preferences')->insert(['user_id' => $buyer->id, 'email' => true, 'updated_at' => now()]);
+        DB::table('notice_templates')->insert(['topic' => 'payment_confirmation', 'channel' => 'email', 'body' => 'Paid :number', 'subject' => 'Receipt', 'active' => true, 'actor_id' => $buyer->id, 'created_at' => now()]);
         $headers = ['Authorization' => 'Bearer '.$buyer->createToken('checkout')->plainTextToken];
         $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $headers)->assertCreated();
         $quote = $this->postJson('/api/v1/checkout/quote', $input, $headers)->assertCreated();
@@ -611,6 +706,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
             'razorpay_signature' => hash_hmac('sha256', 'order_buyer|pay_buyer', 'payment-fixture-secret'),
         ], $headers)->assertOk()->assertJsonPath('data.confirmation.payment_method', 'upi')
             ->assertJsonPath('data.confirmation.items.0.quantity', 1)->assertJsonPath('data.checkout', null);
+        $this->assertDatabaseHas('notice_deliveries', ['user_id' => $buyer->id, 'channel' => 'email', 'message' => 'Paid '.DB::table('orders')->value('order_number')]);
         $this->getJson('/api/v1/cart', $headers)->assertOk()->assertJsonPath('data.items', []);
         $this->postJson($path.'/payment/reconcile', [], [
             'Authorization' => 'Bearer '.User::factory()->create()->createToken('other')->plainTextToken,
@@ -743,6 +839,62 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $item->tax_snapshot = ['seller_account_id' => 0] + $snapshot;
         $this->expectException(HttpException::class);
         $pricing->groups($order);
+    }
+
+    public function test_homepage_batches_card_relationships_across_populated_collections(): void
+    {
+        $this->withoutVite();
+        [, , $product, $offer] = $this->purchasableOffer();
+        $categories = [$product->category_id];
+        for ($i = 1; $i < 4; $i++) {
+            $categories[] = Category::create(['name' => "Shelf $i", 'slug' => "shelf-$i"])->id;
+        }
+
+        $counts = [];
+        foreach ([1, 128] as $size) {
+            for ($i = 1; $i < $size; $i++) {
+                $copy = $product->replicate();
+                $copy->fill(['slug' => "book-$i", 'category_id' => $categories[$i % 4]])->save();
+                $variant = $copy->variants()->create(['name' => 'Standard']);
+                $stock = $offer->replicate();
+                $stock->fill(['product_variant_id' => $variant->id, 'seller_sku' => "BOOK-$i"])->save();
+                $stock->inventory()->create(['quantity_on_hand' => 5]);
+            }
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $response = $this->get('/')->assertOk()->assertSee('125.50');
+            $counts[] = count(DB::getQueryLog());
+            DB::disableQueryLog();
+        }
+
+        $this->assertCount(8, $response->viewData('featuredProducts'));
+        $this->assertCount(4, $response->viewData('categoryCollections'));
+        foreach ($response->viewData('categoryCollections') as $collection) {
+            $this->assertCount(4, $collection['products']);
+            $this->assertSame([$collection['category']->id], $collection['products']->pluck('category_id')->unique()->all());
+        }
+        $this->assertLessThanOrEqual($counts[0] + 1, $counts[1], json_encode($counts));
+    }
+
+    public function test_catalogue_filters_ignore_inactive_variant_prices_and_break_ties_by_id(): void
+    {
+        $this->withoutVite();
+        [, , $product, $offer] = $this->purchasableOffer();
+        [, , $next] = $this->purchasableOffer();
+        $inactive = $product->variants()->create(['name' => 'Archived', 'is_active' => false]);
+        $cheap = $offer->replicate();
+        $cheap->fill(['product_variant_id' => $inactive->id, 'seller_sku' => 'ARCHIVED', 'price' => 1])->save();
+        $cheap->inventory()->create(['quantity_on_hand' => 5]);
+
+        $query = '?q=Cart&category_id='.$product->category_id.'&min_price=0&max_price=2';
+        $this->get('/products'.$query)->assertOk()->assertViewHas('products', fn ($rows) => $rows->total() === 0);
+        $this->getJson('/api/v1/catalog/products'.$query)->assertOk()->assertJsonPath('data.total', 0);
+        foreach (['name_asc', 'price_desc'] as $sort) {
+            $this->get('/products?sort='.$sort)->assertOk()->assertViewHas('products', fn ($rows) => $rows->first()->is($next));
+            $url = '/api/v1/catalog/products?per_page=1&sort='.$sort;
+            $this->getJson($url)->assertOk()->assertJsonPath('data.data.0.id', $next->id);
+            $this->getJson($url.'&page=2')->assertOk()->assertJsonPath('data.data.0.id', $product->id);
+        }
     }
 
     public function test_featured_collection_orders_available_child_products_and_clears_schedules(): void
@@ -992,6 +1144,37 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->get('/admin/balances/'.$seller->id)->assertOk()->assertSee('Available after reservations · INR 338.85');
     }
 
+    public function test_cart_simulation_rechecks_inactivity_before_queue_and_after_conversion(): void
+    {
+        Queue::fake();
+        $this->withoutVite();
+        [, , , $offer] = $this->purchasableOffer();
+        $buyer = User::factory()->create();
+        $buyer->roles()->sync([Role::where('name', 'customer')->firstOrFail()->id]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
+        DB::table('notification_preferences')->insert(['user_id' => $buyer->id, 'marketing' => true, 'email' => true, 'updated_at' => now()]);
+        $cart = Cart::create(['user_id' => $buyer->id, 'status' => 'active']);
+        $item = $cart->items()->create(['seller_offer_id' => $offer->id, 'quantity' => 2]);
+        $password = ['current_password' => 'password'];
+        $this->actingAs($admin, 'web')->post('/admin/notices', $password + ['topic' => 'abandoned_cart', 'channel' => 'email',
+            'active' => 0, 'revision' => 0, 'template_name' => 'Cart', 'subject' => 'Cart reminder', 'body' => 'Cart :link'])->assertSessionHas('status');
+        $this->post('/admin/campaigns', $password + ['template_id' => DB::table('notice_templates')->sole()->id, 'name' => 'Reminder'])->assertSessionHas('status');
+        $path = '/admin/campaigns/'.DB::table('marketing_campaigns')->sole()->id;
+        $data = $password + ['customer_id' => $buyer->id, 'mode' => 'queue'];
+        $this->get('/admin/campaigns')->assertOk()->assertSee('inactive_before='.today()->toDateString());
+        $this->post($path, $data)->assertSessionHasErrors('customer_id');
+        $this->assertDatabaseCount('notice_deliveries', 0);
+        $cart->forceFill(['updated_at' => today()->subDay()])->save();
+        $item->forceFill(['updated_at' => today()->subDay()])->save();
+        $this->post($path, $data)->assertSessionHas('status', 'Simulation queued. External delivery disabled.');
+        $id = DB::table('notice_deliveries')->sole()->id;
+        Queue::assertPushed(DeliverOrderNotice::class, fn ($job) => $job->deliveryId === $id);
+        $cart->update(['status' => 'converted']);
+        (new DeliverOrderNotice($id))->handle(app(OrderNotices::class));
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'status' => 'suppressed']);
+    }
+
     public function test_cart_inactivity_report_excludes_recent_converted_and_unsubscribed_carts(): void
     {
         [,,,$offer] = $this->purchasableOffer();
@@ -1034,6 +1217,16 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $super->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
         $offer->inventory()->update(['quantity_reserved' => 2, 'quantity_damaged' => 1]);
         $this->actingAs($super, 'web')->get($url)->assertOk()->assertSee('17 available)')->assertSee('No stock record for offer');
+        $inventory = '/admin/inventory?seller_offer_id='.$offer->id;
+        $link = '/admin/products?product_id='.$product->id.'&variant_id='.$offer->product_variant_id;
+        $this->get($inventory)->assertOk()->assertSee($link.'#variant-'.$offer->product_variant_id);
+        $this->get($link)->assertOk()->assertSee('Cart Product')->assertSee($link.'&format=csv');
+        $this->get($link.'&barcode=00456')->assertOk()->assertDontSee('Cart Product');
+        $this->getJson('/admin/products?variant_id=0')->assertUnprocessable();
+        $warehouse = User::factory()->create();
+        $warehouse->roles()->attach(Role::where('name', 'warehouse_fulfilment')->firstOrFail());
+        $this->actingAs($warehouse, 'web')->get($inventory)->assertOk()->assertDontSee('View variant #');
+        $this->get($link)->assertForbidden();
         $this->actingAs($operator, 'web');
         $import = '/admin/products/import-metadata';
         $upload = fn (string $rows): array => ['sheet' => UploadedFile::fake()->createWithContent('catalogue.csv', "id,meta_title,meta_description\n".$rows)];
@@ -1043,6 +1236,12 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertNotSame('Updated', $product->fresh()->meta_title);
         $this->post($import, $upload($line))->assertSessionHas('status');
         $this->assertSame('Updated', $product->fresh()->meta_title);
+        $extended = fn (string $rows): array => ['sheet' => UploadedFile::fake()->createWithContent('catalogue.csv', "id,meta_title,meta_description,description\n".$rows)];
+        $row = "{$product->id},Book,Details,\"First, revised\"\n";
+        $this->post($import, $extended($row."99999,Missing,Summary,Text\n"))->assertNotFound();
+        $this->assertNull($product->fresh()->description);
+        $this->post($import, $extended($row))->assertSessionHas('status');
+        $this->assertSame('First, revised', $product->fresh()->description);
         $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.product.import', 'actor_id' => $operator->id]);
         $this->actingAs($super, 'web');
         $this->assertStringContainsString('Cart Product', $this->get($url.'&barcode=00123&format=csv')->assertOk()->streamedContent());
@@ -1218,6 +1417,9 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->withoutVite()->get('/admin/orders')->assertOk()->assertSee('Record case decision');
         $this->assertSame(1, $this->get('/admin')->assertOk()->viewData('metrics')['Open returns']);
         $data = ['current_password' => 'password', 'reason' => 'Inspected fixture'];
+        $this->post($url, ['status' => 'replacement_sent'] + $data)->assertSessionHasErrors('status');
+        $this->assertDatabaseMissing('adjustment_events', ['order_adjustment_id' => $case, 'status' => 'replacement_sent']);
+        $this->assertDatabaseCount('shipments', 1);
         $this->post($url, ['status' => 'approved'] + $data)->assertConflict();
         foreach (['accepted', 'received', 'refund_pending', 'approved'] as $status) {
             $this->post($url, ['status' => $status, 'restock' => $status === 'refund_pending'] + $data)->assertSessionHas('status');
@@ -1744,7 +1946,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
             $csv = $this->get($register.'&format=csv')->assertOk()->streamedContent();
             $this->assertStringContainsString($stored->number, $csv);
             if ($section === 'credit-notes') {
-                $credit = $this->get($register)->assertOk()->assertSee('Credit amount matched')->viewData('records')->first();
+                $credit = $this->get($register)->assertOk()->assertSee('Credit amount matched')->assertSee('Credit issued')->viewData('records')->first();
                 $report = '/admin/finance/invoice-gst?seller_account_id='.$issuer->id.'&order_id='.$id;
                 $this->get($report)->assertOk()->assertSee('Review invoice or credits')->assertDontSee('Net GST');
                 $this->assertSame((int) DB::table('order_adjustments')->where('id', $adjustmentId)->value('amount_minor'), $credit->credit_minor);

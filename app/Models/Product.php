@@ -8,6 +8,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
+    public const CUSTOMER_COLUMNS = [
+        'id', 'category_id', 'brand_id', 'name', 'slug', 'description', 'tax_classification_code',
+        'status', 'created_at', 'updated_at', 'featured_position', 'featured_from', 'featured_until',
+        'meta_title', 'meta_description',
+    ];
+
     protected $fillable = [
         'created_by_seller_account_id', 'category_id', 'brand_id', 'created_by',
         'approved_by', 'name', 'slug', 'description', 'tax_classification_code',

@@ -16,13 +16,13 @@ final class ReportFilters
         return ['from' => ['nullable', 'date_format:Y-m-d'], $end => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')]];
     }
 
-    public static function period(Builder|ModelQuery $query, Request $request, string $column = 'created_at', string $end = 'until'): void
+    public static function period(Builder|ModelQuery $query, Request $request, string $column = 'created_at', string $end = 'until', ?string $timezone = null): void
     {
         if ($request->filled('from')) {
-            $query->where($column, '>=', $request->date('from')->startOfDay());
+            $query->where($column, '>=', $request->date('from', '!Y-m-d', $timezone)->startOfDay()->setTimezone(config('app.timezone')));
         }
         if ($request->filled($end)) {
-            $query->where($column, '<', $request->date($end)->startOfDay()->addDay());
+            $query->where($column, '<', $request->date($end, '!Y-m-d', $timezone)->addDay()->startOfDay()->setTimezone(config('app.timezone')));
         }
     }
 

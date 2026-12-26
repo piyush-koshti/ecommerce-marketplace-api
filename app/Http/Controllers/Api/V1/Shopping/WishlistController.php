@@ -15,7 +15,7 @@ class WishlistController extends Controller
     {
         $wishlist = Wishlist::firstOrCreate(['user_id' => $request->user()->id, 'name' => 'My Wishlist']);
 
-        return ApiResponse::success($wishlist->load('items.product'));
+        return ApiResponse::success($wishlist->load('items.product:'.implode(',', Product::CUSTOMER_COLUMNS)));
     }
 
     public function add(Request $request): JsonResponse
@@ -25,7 +25,7 @@ class WishlistController extends Controller
         $wishlist = Wishlist::firstOrCreate(['user_id' => $request->user()->id, 'name' => 'My Wishlist']);
         $item = $wishlist->items()->firstOrCreate(['product_id' => $product->id]);
 
-        return ApiResponse::success($item->load('product'), 201);
+        return ApiResponse::success($item->load('product:'.implode(',', Product::CUSTOMER_COLUMNS)), 201);
     }
 
     public function remove(Request $request, int $item): JsonResponse

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AdminSettingsController extends Controller
@@ -37,6 +38,8 @@ class AdminSettingsController extends Controller
     public function save(Request $request): RedirectResponse
     {
         $data = $request->validate(['current_password' => 'required|current_password:web', 'version' => 'required|integer|min:0',
+            'finance_timezone' => 'sometimes|required|timezone',
+            'currency_labels' => 'sometimes|nullable|string|max:8000',
             'directory' => ['sometimes', 'array:'.implode(',', array_keys(self::DIRECTORY))],
             'directory.*' => ['nullable', 'string', 'max:25000'],
             'display_labels' => ['sometimes', 'array:'.implode(',', array_keys(MarketplaceLabels::ORDERS + MarketplaceLabels::STOCK + MarketplaceLabels::RETURNS + MarketplaceLabels::ACTIONS))],
@@ -54,13 +57,26 @@ class AdminSettingsController extends Controller
             'pause_checkout' => 'required|boolean', 'pause_cod' => 'required|boolean', 'pause_online' => 'required|boolean', 'backup_time' => 'nullable|date_format:H:i',
             'logo' => 'nullable|image|mimes:png,jpeg,webp|max:1024|dimensions:max_width=2048,max_height=2048',
             'favicon' => 'nullable|image|mimes:png|max:256|dimensions:max_width=512,max_height=512']);
+        if (array_key_exists('currency_labels', $data)) {
+            $labels = [];
+            foreach (preg_split('/\R/u', (string) $data['currency_labels']) as $line) {
+                if (trim($line) === '') {
+                    continue;
+                }
+                if (! preg_match('/^([A-Z]{3}) +([\pL\pN][\pL\pM\pN .()&-]{0,59})$/uD', trim($line), $match) || isset($labels[$match[1]])) {
+                    throw ValidationException::withMessages(['currency_labels' => 'Use each three-letter uppercase code once followed by a display name of up to 60 characters.']);
+                }
+                $labels[$match[1]] = $match[2];
+            }
+            $data['currency_labels'] = $labels;
+        }
         DB::transaction(function () use ($request, $data): void {
             DB::table('roles')->where('name', 'super_admin')->lockForUpdate()->firstOrFail();
             $row = DB::table('marketplace_preferences')->latest('id')->lockForUpdate()->first();
             abort_unless((int) $data['version'] === ($row->id ?? 0), 409);
             $old = $row ? json_decode($row->settings, true) : [];
             unset($data['version'],$data['current_password']);
-            foreach (['contact_email', 'contact_phone', 'meta_title', 'meta_description', 'maintenance_message', 'backup_time'] as $optional) {
+            foreach (['finance_timezone', 'currency_labels', 'contact_email', 'contact_phone', 'meta_title', 'meta_description', 'maintenance_message', 'backup_time'] as $optional) {
                 if (! array_key_exists($optional, $data) && array_key_exists($optional, $old)) {
                     $data[$optional] = $old[$optional];
                 }
@@ -162,6 +178,8 @@ class AdminSettingsController extends Controller
         $queue = $jobs->total;
         $ready = $queue - $jobs->reserved - $jobs->delayed;
         $oldest = $jobs->oldest === null ? null : $timestamp - $jobs->oldest;
+        $processed = rescue(fn () => Cache::get('marketplace.worker.last_processed'), null, false);
+        $workerAge = is_int($processed) && $processed <= $timestamp ? $timestamp - $processed : null;
         $lastTick = rescue(fn () => Cache::get('marketplace.scheduler.last_tick'), null, false);
         $tickAge = is_int($lastTick) && $lastTick <= $timestamp ? $timestamp - $lastTick : null;
         $notices = DB::table('notice_deliveries')->whereIn('status', ['failed', 'review'])->count();
@@ -179,7 +197,7 @@ class AdminSettingsController extends Controller
         $time = $content->settings()['backup_time'] ?? null;
         $this->audit($request, []);
 
-        return view('admin.health', compact('backups', 'failed', 'queue', 'jobs', 'ready', 'oldest', 'tickAge', 'notices', 'space', 'levels', 'migrations', 'time'));
+        return view('admin.health', compact('workerAge', 'backups', 'failed', 'queue', 'jobs', 'ready', 'oldest', 'tickAge', 'notices', 'space', 'levels', 'migrations', 'time'));
     }
 
     /** @param array<string,int> $entities */

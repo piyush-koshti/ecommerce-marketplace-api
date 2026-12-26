@@ -43,7 +43,7 @@ class CatalogController extends Controller
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:48'],
         ]);
 
-        $query = Product::query()->where('status', 'approved')
+        $query = Product::query()->select(Product::CUSTOMER_COLUMNS)->where('status', 'approved')
             ->whereHas('variants', fn ($v) => $v->where('is_active', true)->whereHas('offers', fn ($o) => $o->where('status', 'active')
                 ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
                 ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'))))
@@ -63,17 +63,18 @@ class CatalogController extends Controller
             }
         }
         if (isset($filters['min_price']) || isset($filters['max_price'])) {
-            $query->whereHas('variants.offers', function ($o) use ($filters) {
-                $o->where('status', 'active')
-                    ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
-                    ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'));
-                if (isset($filters['min_price'])) {
-                    $o->where('price', '>=', $filters['min_price']);
-                }
-                if (isset($filters['max_price'])) {
-                    $o->where('price', '<=', $filters['max_price']);
-                }
-            });
+            $query->whereHas('variants', fn ($variant) => $variant->where('is_active', true)
+                ->whereHas('offers', function ($o) use ($filters) {
+                    $o->where('status', 'active')
+                        ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
+                        ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'));
+                    if (isset($filters['min_price'])) {
+                        $o->where('price', '>=', $filters['min_price']);
+                    }
+                    if (isset($filters['max_price'])) {
+                        $o->where('price', '<=', $filters['max_price']);
+                    }
+                }));
         }
 
         $sort = $filters['sort'] ?? 'latest';
@@ -92,15 +93,15 @@ class CatalogController extends Controller
         } elseif ($sort === 'name_asc' || $sort === 'name_desc') {
             $query->orderBy('name', $sort === 'name_asc' ? 'asc' : 'desc');
         } else {
-            $query->latest('approved_at')->latest('id');
+            $query->latest('approved_at');
         }
 
-        return ApiResponse::success($query->paginate($filters['per_page'] ?? 12)->withQueryString());
+        return ApiResponse::success($query->latest('id')->paginate($filters['per_page'] ?? 12)->withQueryString());
     }
 
     public function show(string $slug): JsonResponse
     {
-        $product = Product::query()->where('slug', $slug)->where('status', 'approved')
+        $product = Product::query()->select(Product::CUSTOMER_COLUMNS)->where('slug', $slug)->where('status', 'approved')
             ->whereHas('variants', fn ($v) => $v->where('is_active', true)->whereHas('offers', fn ($o) => $o->where('status', 'active')
                 ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
                 ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'))))

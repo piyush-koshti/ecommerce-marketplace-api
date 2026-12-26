@@ -54,9 +54,9 @@ class CheckoutConfigurationController extends Controller
                     ['scope' => $scope, 'type' => $type, 'code' => $code],
                     ['settings' => $settings, 'coupon_code' => $type === 'coupon' ? $code : null]
                 );
-                if ($type === 'coupon' && $request->is('api/*')) {
+                if (in_array($type, ['coupon', 'tax'], true) && $request->is('api/*')) {
                     DB::table('marketplace_audits')->insert([
-                        'actor_id' => $request->user()->id, 'action' => $scope ? 'seller.checkout.coupon' : 'admin.checkout.coupon',
+                        'actor_id' => $request->user()->id, 'action' => $scope ? 'seller.checkout.coupon' : 'admin.checkout.'.$type,
                         'entities' => json_encode(['checkout_rule_id' => $rule->id, 'scope' => $scope], JSON_THROW_ON_ERROR),
                         'transition' => $rule->wasRecentlyCreated ? 'created' : 'updated',
                         'method' => 'PUT', 'response_status' => 200, 'created_at' => now(),
@@ -114,6 +114,10 @@ class CheckoutConfigurationController extends Controller
 
         return $request->validate([
             'offer_id' => ['required', 'integer', 'exists:seller_offers,id'],
+            'tax_class' => ['nullable', 'string', 'max:80', 'regex:/^[\pL\pN][\pL\pN ._-]*$/u'],
+            'destination_state' => ['nullable', 'string', Rule::in(array_map('strval', array_keys(CheckoutAddress::STATES)))],
+            'effective_from' => ['nullable', 'date_format:Y-m-d\TH:i:sP'],
+            'effective_until' => ['nullable', 'date_format:Y-m-d\TH:i:sP', Rule::when($request->filled('effective_from'), 'after:effective_from')],
             'hsn' => ['required', 'regex:/^(?:[0-9]{4}|[0-9]{6}|[0-9]{8})$/'],
             'rate' => ['required', 'decimal:0,2', 'between:0,100'],
             'mode' => ['required', 'in:inclusive,exclusive'],

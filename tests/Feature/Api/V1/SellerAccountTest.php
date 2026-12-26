@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\SellerAccount;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
@@ -53,6 +54,8 @@ class SellerAccountTest extends TestCase
         $user = User::factory()->create();
         Sanctum::actingAs($user);
 
+        DB::table('notification_preferences')->insert(['user_id' => $user->id, 'email' => true, 'updated_at' => now()]);
+        DB::table('notice_templates')->insert(['topic' => 'seller_registration', 'channel' => 'email', 'body' => 'Received :seller', 'subject' => 'Receipt', 'active' => true, 'actor_id' => $user->id, 'created_at' => now()]);
         $response = $this->postJson('/api/v1/seller/accounts', [
             'legal_business_name' => 'Example Retail Private Limited',
             'display_name' => 'Example Retail',
@@ -69,6 +72,7 @@ class SellerAccountTest extends TestCase
             'status' => 'active',
         ]);
 
+        $this->assertDatabaseHas('notice_deliveries', ['user_id' => $user->id, 'channel' => 'email', 'message' => 'Received Example Retail', 'status' => 'unavailable']);
         $this->assertTrue($user->fresh()->hasRole('seller_owner'));
     }
 

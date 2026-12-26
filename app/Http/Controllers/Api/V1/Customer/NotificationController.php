@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Services\CampaignPreview;
+use App\Services\GiftVouchers;
 use App\Services\OrderNotices;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -63,7 +64,7 @@ class NotificationController extends Controller
     {
         return ApiResponse::success([
             'preferences' => app(OrderNotices::class)->preferences($request->user()->id),
-            'deliveries' => DB::table('notice_deliveries')->where('channel', '!=', CampaignPreview::CHANNEL)->where('user_id', $request->user()->id)->latest('id')->limit(20)->get(['message', 'status', 'channel', 'created_at']),
+            'deliveries' => DB::table('notice_deliveries')->whereNotIn('channel', [CampaignPreview::CHANNEL, GiftVouchers::PREVIEW])->where('user_id', $request->user()->id)->latest('id')->limit(20)->get(['message', 'status', 'channel', 'created_at']),
             'items' => $request->user()->notifications()->latest()->paginate(20),
             'unread_count' => $request->user()->unreadNotifications()->count(),
         ]);

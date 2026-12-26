@@ -43,6 +43,19 @@
             <p>{{ $row->issue_on }} through {{ $row->expires_on ?? 'no expiry set' }}</p>
             <p>Face value {{ $row->value_minor }} / Unused draft amount {{ $row->value_minor - $spent->get($row->id,0) }}</p>
             <a class="underline" href="{{ route('admin.vouchers',['voucher'=>$row->id]) }}">Redemption history</a>
+            @if($row->synthetic && $manage && auth()->user()->hasAdminPermission('roles.manage'))
+                @if(isset($previews[$row->id]))
+                    <p>In-memory voucher test - {{ $previews[$row->id] }}</p>
+                @elseif($template && $row->enabled && !$spent->has($row->id))
+                    <form method="post" action="{{ route('admin.vouchers.preview',$row->id) }}" class="grid gap-2">
+                        @csrf
+                        <input type="hidden" name="revision" value="{{ $row->revision }}">
+                        <input type="hidden" name="template_id" value="{{ $template }}">
+                        <label>Preview password<input type="password" name="current_password" autocomplete="current-password" required></label>
+                        <button>Test voucher email #{{ $template }} in memory</button>
+                    </form>
+                @endif
+            @endif
             @if($manage)
                 <form class="flex flex-wrap items-end gap-3" method="post" action="{{ route('admin.vouchers.save',$row->id) }}">
                     @csrf

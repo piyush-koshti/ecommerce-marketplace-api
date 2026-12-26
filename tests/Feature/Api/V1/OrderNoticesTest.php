@@ -5,16 +5,117 @@ namespace Tests\Feature\Api\V1;
 use App\Jobs\DeliverOrderNotice;
 use App\Models\User;
 use App\Services\OrderNotices;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
 
 class OrderNoticesTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_email_revision_survives_retry_and_unsafe_headers_fall_back(): void
+    {
+        Queue::fake();
+        config(['mail.default' => 'capture', 'mail.mailers.capture' => ['transport' => 'array']]);
+        $user = User::factory()->create();
+        DB::table('notification_preferences')->insert(['user_id' => $user->id, 'email' => true, 'updated_at' => now()]);
+        $fields = ['topic' => 'order_confirmation', 'channel' => 'email', 'active' => true, 'actor_id' => $user->id, 'created_at' => now(), 'body' => ':number :status'];
+        $revision = DB::table('notice_templates')->insertGetId($fields + ['template_name' => 'Receipt', 'subject' => 'Receipt :number', 'html_body' => '<p>:number :status</p>']);
+        $service = app(OrderNotices::class);
+        $service->queue($user->id, 'first', 'order', [':number' => '<A&>', ':status' => 'confirmed']);
+        $rows = DB::table('notice_deliveries')->where('channel', 'email');
+        $row = (clone $rows)->first();
+        $snapshot = json_decode($row->email_snapshot, true);
+        $this->assertSame($revision, $snapshot['revision']);
+        $this->assertSame('Receipt', $snapshot['name']);
+        $fail = true;
+        Event::listen(MessageSending::class, function () use (&$fail): bool {
+            return ! $fail;
+        });
+        try {
+            (new DeliverOrderNotice($row->id))->handle($service);
+            $this->fail('Rejected message must be retried.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Order notification dispatch failed.', $exception->getMessage());
+        }
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $row->id, 'status' => 'retry']);
+        DB::table('notice_templates')->insert($fields + ['subject' => 'Changed :number']);
+        $fail = false;
+        (new DeliverOrderNotice($row->id))->handle($service);
+        (new DeliverOrderNotice($row->id))->handle($service);
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $email = $messages->first()->getOriginalMessage();
+        $this->assertSame('Receipt <A&>', $email->getSubject());
+        $this->assertSame('<p>&lt;A&amp;&gt; confirmed</p>', $email->getHtmlBody());
+        $this->assertSame('<A&> confirmed', $email->getTextBody());
+        $this->assertSame($user->email, $email->getTo()[0]->getAddress());
+        $service->queue($user->id, 'second', 'order', [':number' => "A\r\nBcc: x", ':status' => 'confirmed']);
+        (new DeliverOrderNotice($rows->where('event_key', 'second')->value('id')))->handle($service);
+        $email = $messages->last()->getOriginalMessage();
+        $this->assertSame('Order update', $email->getSubject());
+        $this->assertNull($email->getHtmlBody());
+        $this->assertSame([], $email->getBcc());
+    }
+
+    public function test_uncertain_email_is_quarantined_after_acceptance_and_never_replayed(): void
+    {
+        Queue::fake();
+        config(['mail.default' => 'capture', 'mail.mailers.capture' => ['transport' => 'array']]);
+        $user = User::factory()->create();
+        DB::table('notification_preferences')->insert(['user_id' => $user->id, 'email' => true, 'in_app' => false, 'updated_at' => now()]);
+        $notices = app(OrderNotices::class);
+        $values = [':number' => 'QA', ':status' => 'confirmed'];
+        $notices->queue($user->id, 'receipt', 'order', $values);
+        $id = DB::table('notice_deliveries')->sole()->id;
+        Log::spy();
+        Event::listen(MessageSent::class, function (): void {
+            throw new \RuntimeException('private-fixture');
+        });
+        $job = new DeliverOrderNotice($id);
+        $job->handle($notices);
+        $job->failed(null);
+        $this->travel(16)->minutes();
+        $notices->recover();
+        $notices->queue($user->id, 'receipt', 'order', $values);
+        $job->handle($notices);
+        Queue::assertPushed(DeliverOrderNotice::class, 1);
+        $this->assertCount(1, Mail::mailer()->getSymfonyTransport()->messages());
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'status' => 'review', 'attempts' => 1]);
+        Log::shouldHaveReceived('warning')->once()->with('Transactional email requires review.', ['delivery_id' => $id, 'attempt' => 1]);
+    }
+
+    public function test_email_transport_exception_and_interrupted_submission_require_review(): void
+    {
+        Queue::fake();
+        config(['mail.default' => 'capture', 'mail.mailers.capture' => ['transport' => 'array']]);
+        $user = User::factory()->create();
+        DB::table('notification_preferences')->insert(['user_id' => $user->id, 'email' => true, 'in_app' => false, 'updated_at' => now()]);
+        $notices = app(OrderNotices::class);
+        Mail::shouldReceive('raw')->once()->andThrow(new TransportException('private-fixture'));
+        foreach (['transport', 'interrupted'] as $key) {
+            $notices->queue($user->id, $key, 'seller', [':number' => 'QA', ':status' => 'new order']);
+            $record = DB::table('notice_deliveries')->where('event_key', $key);
+            $job = new DeliverOrderNotice($record->sole()->id);
+            if ($key === 'interrupted') {
+                $record->update(['status' => 'sending', 'attempts' => 1]);
+                $job->failed(null);
+            } else {
+                $job->handle($notices);
+            }
+            $job->handle($notices);
+            $this->assertDatabaseHas('notice_deliveries', ['id' => $job->deliveryId, 'event_key' => $key, 'status' => 'review', 'attempts' => 1]);
+        }
+    }
 
     public function test_preferences_are_private_and_mandatory_notices_are_idempotent(): void
     {

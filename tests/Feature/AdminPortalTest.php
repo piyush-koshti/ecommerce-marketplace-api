@@ -16,7 +16,9 @@ use App\Services\OrderNotices;
 use App\Support\ProductMeasurements;
 use App\Support\ReturnReasons;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -27,6 +29,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
 
@@ -122,6 +125,54 @@ class AdminPortalTest extends TestCase
         $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.seller.group', 'transition' => $id.' to none']);
     }
 
+    public function test_scheduled_approval_waits_for_due_time_and_quarantines_uncertain_capture(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        Http::preventStrayRequests();
+        $admin = $this->account('super_admin');
+        $buyer = $this->account('customer');
+        $this->actingAs($admin);
+        $password = ['current_password' => 'password'];
+        $this->post('/admin/notices', $password + ['template_name' => 'Readers', 'subject' => 'Hi :name', 'topic' => 'marketing', 'active' => 0, 'channel' => 'email', 'revision' => 0, 'body' => 'Hello :name. Preferences :link'])->assertSessionHas('status');
+        $version = DB::table('notice_templates')->sole()->id;
+        $this->post('/admin/campaigns', $password + ['template_id' => $version, 'name' => 'Scheduled'])->assertSessionHas('status');
+        DB::table('notification_preferences')->insert(['user_id' => $buyer->id, 'email' => true, 'marketing' => true, 'updated_at' => now()]);
+        $path = '/admin/campaigns/'.DB::table('marketing_campaigns')->sole()->id;
+        $fields = $password + ['customer_id' => $buyer->id, 'mode' => 'queue'];
+        $this->post($path, $fields + ['available_at' => '2020-01-01T12:00'])->assertSessionHasErrors('available_at');
+        $this->post($path, $fields + ['available_at' => now()->addHour()->format('Y-m-d\TH:i')])->assertSessionHas('status');
+        $this->post($path, $fields)->assertConflict();
+        $this->get('/admin/campaigns')->assertSee('Earliest scheduled test');
+        $row = DB::table('notice_deliveries')->sole();
+        $this->assertSame($version, json_decode($row->email_snapshot, true)['revision']);
+        $job = new DeliverOrderNotice($row->id);
+        $service = app(OrderNotices::class);
+        $job->handle($service);
+        $this->travel(30)->minutes();
+        $service->recover();
+        Queue::assertNothingPushed();
+        $this->travel(31)->minutes();
+        $service->recover();
+        $service->recover();
+        Queue::assertPushed(DeliverOrderNotice::class, 1);
+        $preview = $this->partialMock(CampaignPreview::class);
+        $preview->shouldReceive('capture')->once()->withArgs(fn ($campaign) => $campaign->delivery_key === 'marketplace-campaign-'.$row->id)->andThrow(new TransportException('Ambiguous outcome'));
+        $job->handle($service);
+        $job->handle($service);
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $row->id, 'status' => 'review', 'attempts' => 1]);
+        $this->get('/admin/campaigns')->assertSee('Uncertain outcome')->assertDontSee('Ambiguous outcome');
+        $second = $this->account('customer');
+        DB::table('notification_preferences')->insert(['user_id' => $second->id, 'email' => true, 'marketing' => true, 'updated_at' => now()]);
+        $this->post($path, ['customer_id' => $second->id] + $fields)->assertSessionHas('status');
+        $admin->roles()->detach();
+        $secondId = DB::table('notice_deliveries')->where('user_id', $second->id)->value('id');
+        (new DeliverOrderNotice($secondId))->handle($service);
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $secondId, 'status' => 'suppressed']);
+        Mail::assertNothingSent();
+        Http::assertNothingSent();
+    }
+
     public function test_campaign_worker_rechecks_consent_retries_and_never_contacts_recipients(): void
     {
         Queue::fake();
@@ -173,8 +224,33 @@ class AdminPortalTest extends TestCase
             $this->assertSame($case === 'retry' ? 2 : 1, $record->sole()->attempts);
         }
         $this->get('/admin/campaigns')->assertSee('Captured in memory (1)')->assertSee('Simulation suppressed (3)');
+        $this->get('/admin/campaigns?from='.today()->toDateString())->assertSee('Worker attempts for simulated records: 2');
+        $this->get('/admin/campaigns?until='.today()->subDay()->toDateString())->assertSee('No simulations for these dates.')->assertDontSee('Captured in memory (1)');
+        $this->get('/admin/campaigns?from=2026-12-25&until=2026-12-24')->assertSessionHasErrors('until');
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
+    }
+
+    public function test_group_campaign_rechecks_membership_before_capture(): void
+    {
+        Queue::fake();
+        $buyer = $this->account('customer');
+        $this->actingAs($this->account('super_admin'));
+        $password = ['current_password' => 'password'];
+        $group = DB::table('customer_groups')->insertGetId(['name' => 'Readers', 'active' => true]);
+        $other = DB::table('customer_groups')->insertGetId(['name' => 'Trade', 'active' => true]);
+        DB::table('notification_preferences')->insert(['user_id' => $buyer->id, 'email' => true, 'marketing' => true, 'updated_at' => now()]);
+        $this->post('/admin/notices', $password + ['template_name' => 'Books', 'subject' => 'Hi :name', 'topic' => 'marketing', 'active' => 0, 'channel' => 'email', 'revision' => 0, 'body' => 'Hello :name. Preferences :link'])->assertSessionHas('status');
+        $this->post('/admin/campaigns', $password + ['template_id' => DB::table('notice_templates')->sole()->id, 'name' => 'Reader offers', 'group_id' => $group])->assertSessionHas('status');
+        $this->get('/admin/campaigns?group='.$other)->assertOk()->assertDontSee('Reader offers');
+        $path = '/admin/campaigns/'.DB::table('marketing_campaigns')->sole()->id;
+        $payload = $password + ['customer_id' => $buyer->id, 'mode' => 'queue'];
+        $this->post($path, $payload)->assertSessionHasErrors('customer_id');
+        DB::table('customer_memberships')->insert(['user_id' => $buyer->id, 'group_id' => $group]);
+        $this->post($path, $payload)->assertSessionHas('status');
+        DB::table('customer_memberships')->where('user_id', $buyer->id)->update(['group_id' => $other]);
+        (new DeliverOrderNotice(DB::table('notice_deliveries')->sole()->id))->handle(app(OrderNotices::class));
+        $this->get('/admin/campaigns?group='.$group)->assertSee('Reader offers')->assertSee('Simulation suppressed (1)');
     }
 
     public function test_campaign_pins_safe_email_content_and_tests_only_in_memory(): void
@@ -215,13 +291,90 @@ class AdminPortalTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    #[TestWith(['order_confirmation', 'order', 'confirmed'])]
+    #[TestWith(['order', 'order', 'packed'])]
+    #[TestWith(['shipment', 'order', 'shipped'])]
+    #[TestWith(['shipment', 'order', 'partially shipped'])]
+    #[TestWith(['delivery', 'order', 'delivered'])]
+    #[TestWith(['cancellation', 'order', 'cancelled'])]
+    #[TestWith(['return_request', 'adjustment', 'requested'])]
+    #[TestWith(['return_approval', 'adjustment', 'accepted'])]
+    #[TestWith(['refund', 'adjustment', 'refunded'])]
+    #[TestWith(['seller_approval', 'account', 'approved'])]
+    #[TestWith(['payout', 'payout', 'approved'])]
+    public function test_notice_event_override_uses_only_its_channel_and_falls_back_when_disabled(string $topic, string $family, string $status): void
+    {
+        Queue::fake();
+        $customer = $this->account('customer');
+        DB::table('notification_preferences')->insert(['user_id' => $customer->id, 'email' => true, 'in_app' => true, 'updated_at' => now()]);
+        $this->actingAs($this->account('super_admin'));
+        $default = config('marketplace.notices.templates.'.$family);
+        $values = [':number' => 'QA-3', ':status' => $status, ':kind' => 'return'];
+        $data = ['topic' => $topic, 'channel' => 'in_app', 'active' => 1, 'current_password' => 'password', 'revision' => 0, 'body' => 'Specific '.$default];
+        $this->post('/admin/notices', $data)->assertSessionHas('status');
+        $this->get('/admin/notices?topic='.$topic)->assertOk()->assertSee('Specific ');
+        $notices = app(OrderNotices::class);
+        $notices->queue($customer->id, 'first', $family, $values);
+        $message = strtr($default, $values);
+        $this->assertDatabaseHas('notice_deliveries', ['channel' => 'in_app', 'event_key' => 'first', 'message' => 'Specific '.$message]);
+        $this->assertDatabaseHas('notice_deliveries', ['channel' => 'email', 'event_key' => 'first', 'message' => $message]);
+        $this->post('/admin/notices', ['active' => 0, 'revision' => DB::table('notice_templates')->sole()->id] + $data)->assertSessionHas('status');
+        $notices->queue($customer->id, 'second', $family, $values);
+        $this->assertDatabaseHas('notice_deliveries', ['channel' => 'in_app', 'event_key' => 'second', 'message' => $message]);
+    }
+
+    public function test_saved_transactional_email_preview_is_privileged_and_never_delivered(): void
+    {
+        Mail::fake();
+        Queue::fake();
+        Http::preventStrayRequests();
+        $admin = $this->account('super_admin');
+        $password = ['current_password' => 'password'];
+        $data = $password + ['topic' => 'order', 'body' => 'Order :number is :status', 'revision' => 0, 'active' => 0];
+        $this->actingAs($admin)->post('/admin/notices', $data + ['channel' => 'email', 'template_name' => 'Orders',
+            'subject' => 'Update for :number', 'html_body' => '<p>Order <strong>:number</strong> is :status</p>'])->assertSessionHas('status');
+        $id = DB::table('notice_templates')->sole()->id;
+        $path = "/admin/notices/$id/preview";
+        $this->actingAs($this->account('support_agent'))->post($path, $password)->assertForbidden();
+        $this->actingAs($admin)->post($path)->assertSessionHasErrors('current_password');
+        $this->get('/admin/notices?topic=order&channel=email')->assertOk()->assertSee('Test saved email in memory')->assertSee('Update for Example order');
+        $this->post($path, $password)->assertSessionHas('status', "Email revision #$id captured in memory. No external message sent.");
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.notices.preview', 'actor_id' => $admin->id]);
+        $this->post('/admin/notices', $data + ['channel' => 'in_app'])->assertSessionHas('status');
+        $this->post('/admin/notices/'.DB::table('notice_templates')->max('id').'/preview', $password)->assertNotFound();
+        $this->assertDatabaseCount('notice_deliveries', 0);
+        Mail::assertNothingSent();
+        Queue::assertNothingPushed();
+    }
+
+    public function test_account_templates_protect_one_time_links(): void
+    {
+        $this->actingAs($this->account('super_admin'));
+        foreach (['verification' => ':link', 'reset' => ':link', 'registration' => ':name'] as $topic => $body) {
+            $this->get('/admin/notices?topic='.$topic)->assertOk()->assertSee('Yes, for future messages');
+            $fields = compact('topic', 'body') + ['active' => 1, 'channel' => 'email', 'current_password' => 'password', 'revision' => 0];
+            if ($body === ':link') {
+                $this->post('/admin/notices', ['subject' => ':link'] + $fields)->assertSessionHasErrors('subject');
+                $this->post('/admin/notices', ['body' => 'prefix:link'] + $fields)->assertSessionHasErrors('body');
+            }
+            $this->post('/admin/notices', $fields)->assertSessionHas('status');
+        }
+        $this->assertDatabaseCount('notice_deliveries', 0);
+    }
+
     public function test_email_drafts_are_versioned_without_delivery_or_activation(): void
     {
         Queue::fake();
         $url = '/admin/notices';
         $this->actingAs($this->account('super_admin'));
-        foreach (['registration', 'verification', 'reset', 'payment_confirmation', 'seller_registration', 'gift_voucher', 'abandoned_cart', 'marketing'] as $topic) {
+        foreach (['gift_voucher', 'abandoned_cart', 'marketing'] as $topic) {
             $this->get($url.'?topic='.$topic)->assertOk()->assertSee('Draft email preview only')->assertDontSee('Yes, for future messages');
+        }
+        foreach (['payment_confirmation' => ':number', 'seller_registration' => ':seller'] as $topic => $body) {
+            $this->get($url.'?topic='.$topic)->assertOk()->assertSee('Yes, for future messages');
+            $fields = compact('topic', 'body') + ['active' => 1, 'current_password' => 'password', 'revision' => 0];
+            $this->post($url, ['channel' => 'sms'] + $fields)->assertSessionHasErrors('channel');
+            $this->post($url, ['channel' => 'email'] + $fields)->assertSessionHas('status');
         }
         $data = ['topic' => 'marketing', 'active' => 0, 'channel' => 'email', 'current_password' => 'password', 'revision' => 0, 'body' => 'Hello :name. Preferences :link'];
         $this->post($url, ['active' => 1] + $data)->assertSessionHasErrors('active');
@@ -297,6 +450,26 @@ class AdminPortalTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_finance_local_dates_respect_dst_and_preserve_raw_exports_and_currency_codes(): void
+    {
+        $this->actingAs($this->account('super_admin'));
+        $data = ['brand_name' => 'Local', 'version' => 0, 'pause_checkout' => 0, 'pause_cod' => 0, 'pause_online' => 1, 'current_password' => 'password'];
+        $this->post('/admin/settings', ['finance_timezone' => 'Invalid/Place', 'currency_labels' => 'BAD!'] + $data)->assertSessionHasErrors('finance_timezone');
+        $this->post('/admin/settings', ['currency_labels' => "INR One\nINR Two"] + $data)->assertSessionHasErrors('currency_labels');
+        $this->post('/admin/settings', ['finance_timezone' => 'America/New_York', 'currency_labels' => "INR Indian rupee\nUSD US dollar"] + $data)->assertSessionHas('status');
+        $this->get('/admin/finance/payments')->assertOk()->assertSee('Indian rupee')->assertSee('US dollar');
+        foreach (['2026-03-08 04:59:59', '2026-03-08 05:00:00', '2026-03-09 03:59:59', '2026-03-09 04:00:00'] as $i => $date) {
+            DB::table('payment_webhook_events')->insert(['event_id' => 'zone-'.$i, 'provider' => 'sample', 'event_type' => 'sample', 'created_at' => $date]);
+        }
+        $url = '/admin/finance/webhooks?from=2026-03-08&until=2026-03-08';
+        $this->get($url)->assertOk()->assertSee('2026-03-08 00:00:00 -05:00')->assertSee('2026-03-08 23:59:59 -04:00')->assertDontSee('zone-0')->assertDontSee('zone-3');
+        $csv = $this->get($url.'&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('2026-03-09 03:59:59', $csv);
+        $this->assertStringNotContainsString('zone-3', $csv);
+        $this->post('/admin/settings', ['version' => 1, 'currency_labels' => ''] + $data)->assertSessionHas('status');
+        $this->get('/admin/finance/payments')->assertOk()->assertDontSee('Indian rupee')->assertSee('America/New_York');
+    }
+
     public function test_settings_revisions_preserve_omitted_fields_and_respond_to_explicit_clears(): void
     {
         Storage::fake('public');
@@ -315,6 +488,21 @@ class AdminPortalTest extends TestCase
         $this->assertSame('03:30', $last['backup_time']);
         $this->get('/admin/settings')->assertOk()->assertSee('Version '.$first->id.' by staff #'.$actor->id)->assertSee('Brand Name')->assertDontSee('store@example.test');
         $this->assertSame($first->settings, DB::table('marketplace_preferences')->where('id', $first->id)->value('settings'));
+    }
+
+    public function test_preflight_flags_unsafe_configuration_and_worker_completion_excludes_sync_jobs(): void
+    {
+        config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 60, 'app.debug' => true, 'marketplace.backup.archive_password' => 'hidden-fixture']);
+        $this->artisan('marketplace:ops-status --preflight')->expectsOutput('CHECK Debug disabled')
+            ->expectsOutput('CHECK Persistent queue with retry interval over 60 seconds')
+            ->expectsOutput('CHECK Application archive protection configured')->expectsOutput('OK Migration files applied')->assertFailed();
+        $this->freezeTime();
+        $actor = $this->account('super_admin');
+        $job = $this->createStub(Job::class);
+        event(new JobProcessed('sync', $job));
+        $this->actingAs($actor)->get('/admin/health')->assertSee('No recent worker completion recorded')->assertDontSee('hidden-fixture');
+        event(new JobProcessed('database', $job));
+        $this->get('/admin/health')->assertSee('0 seconds since last worker completion');
     }
 
     public function test_health_exposes_only_queue_counts_and_current_scheduler_evidence(): void
@@ -377,6 +565,52 @@ class AdminPortalTest extends TestCase
         $this->assertSame('Length 25.4 cm / Weight 1000 g', ProductMeasurements::describe($variant, ['weight_unit' => 'g']));
         $this->assertSame(254, $variant->length_mm);
         $this->assertSame(1000, $variant->weight_grams);
+    }
+
+    public function test_voucher_preview_is_synthetic_pinned_private_and_idempotent(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        Http::preventStrayRequests();
+        $actor = $this->account('super_admin');
+        $password = ['current_password' => 'password'];
+        $this->actingAs($actor)->post('/admin/notices', $password + ['topic' => 'gift_voucher', 'active' => 0, 'channel' => 'email', 'revision' => 0, 'template_name' => 'Gift', 'subject' => 'Gift', 'body' => 'Hello :name'])->assertSessionHas('status');
+        $version = DB::table('notice_templates')->sole()->id;
+        $input = $password + ['template_id' => $version, 'revision' => 2];
+        foreach ([false, true] as $revoke) {
+            $this->post('/admin/vouchers', $password + ['request_key' => (string) Str::uuid(), 'value_minor' => 1000, 'currency' => 'INR', 'recipient' => 'private@example.test', 'issue_on' => today()->toDateString()])->assertSessionHas('status');
+            $id = DB::table('gift_vouchers')->max('id');
+            $url = '/admin/vouchers/'.$id;
+            $this->post($url, $password + ['revision' => 1, 'enabled' => 1])->assertSessionHas('status');
+            $this->post($url.'/preview', $input)->assertConflict();
+            DB::table('gift_vouchers')->where('id', $id)->update(['synthetic' => true]);
+            $this->actingAs($this->account('finance_admin'))->post($url.'/preview', $input)->assertForbidden();
+            $this->actingAs($actor)->get('/admin/vouchers')->assertSee('Test voucher email')->assertDontSee('private@example.test');
+            $this->post($url.'/preview', $input)->assertSessionHas('status');
+            $this->post($url.'/preview', $input)->assertSessionHas('status');
+            $delivery = DB::table('notice_deliveries')->where('event_key', (string) $id)->sole();
+            $this->assertStringNotContainsString('private', $delivery->email_snapshot);
+            if ($revoke) {
+                $this->post($url, $password + ['revision' => 2, 'enabled' => 0])->assertSessionHas('status');
+            } else {
+                $mock = $this->partialMock(CampaignPreview::class);
+                $mock->shouldReceive('captureVersion')->once()->with($version)->andThrow(new \RuntimeException);
+                try {
+                    (new DeliverOrderNotice($delivery->id))->handle(app(OrderNotices::class));
+                    $this->fail('Expected retry');
+                } catch (\RuntimeException $error) {
+                    $this->assertDatabaseHas('notice_deliveries', ['id' => $delivery->id, 'status' => 'retry']);
+                }
+                $this->app->forgetInstance(CampaignPreview::class);
+            }
+            (new DeliverOrderNotice($delivery->id))->handle(app(OrderNotices::class));
+            (new DeliverOrderNotice($delivery->id))->handle(app(OrderNotices::class));
+            $this->assertDatabaseHas('notice_deliveries', ['id' => $delivery->id, 'status' => $revoke ? 'suppressed' : 'simulated', 'attempts' => $revoke ? 1 : 2]);
+        }
+        Queue::assertPushed(DeliverOrderNotice::class, 2);
+        $this->assertSame(2, DB::table('marketplace_audits')->where('action', 'admin.voucher.preview')->count());
+        $this->assertDatabaseCount('gift_voucher_redemptions', 0);
+        Mail::assertNothingSent();
     }
 
     public function test_voucher_drafts_are_private_and_simulation_rejects_duplicate_or_excess_spend(): void

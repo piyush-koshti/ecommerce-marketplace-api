@@ -75,6 +75,7 @@ class CheckoutPricing
         $details = [];
         $netBySeller = [];
         $pending = [];
+        $pricedAt = now();
         foreach ($lines as $index => $line) {
             $offer = $line['offer'];
             $seller = $offer->seller_account_id;
@@ -86,6 +87,11 @@ class CheckoutPricing
             $taxBase = ($coupon?->settings['reduces_taxable_value'] ?? true) ? $net : $line['gross'];
             $netBySeller[$seller] = ($netBySeller[$seller] ?? 0) + $net;
             $tax = $rules->get("tax/0/$offer->id")?->settings;
+            if ((isset($tax['destination_state']) && $tax['destination_state'] !== $shipping['state_code'])
+                || (isset($tax['effective_from']) && $pricedAt->lt($tax['effective_from']))
+                || (isset($tax['effective_until']) && $pricedAt->gte($tax['effective_until']))) {
+                $tax = null;
+            }
             $profile = $rules->get("seller_gst/$seller/profile")?->settings;
             $split = self::TAX_COMPONENTS;
             if ($tax === null) {

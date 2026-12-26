@@ -460,7 +460,7 @@ def run(directory, analytics=False):
         connection.execute("insert into checkout_sessions(public_id,user_id,cart_id,subtotal,grand_total,pricing_snapshot,expires_at) values('00000000-0000-4000-8000-000000000001',2,1,10,10,'{}',CURRENT_TIMESTAMP)")
         connection.execute("insert into orders(order_number,user_id,checkout_session_id,payment_method,subtotal,grand_total,shipping_address_snapshot,placed_at,created_at) values('QA-MESSAGE',2,1,'cod',10,10,'{}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
         connection.execute("insert into seller_orders(order_id,seller_account_id,seller_order_number,created_at) values(1,1,'QA-S1',CURRENT_TIMESTAMP)")
-        connection.execute("insert into seller_ledger(seller_account_id,seller_order_id,event_key,amount_minor,commission_minor,hold_days,lines,created_at) values(1,1,'qa-entry',1000,125,1,'[]',CURRENT_TIMESTAMP)")
+        connection.execute("insert into seller_ledger(seller_account_id,seller_order_id,event_key,amount_minor,commission_minor,hold_days,lines,created_at) values(1,1,'order-1',1000,125,1,'[]',CURRENT_TIMESTAMP)")
         for position, kind in enumerate(("text", "textarea", "number", "radio", "checkbox", "date")):
             connection.execute("insert into customer_fields(context,label,kind,choices,required,active,position) values(?,?,?,?,1,1,?)",
                                ("address", "Extra " + kind, kind, '["Alpha","Beta"]' if kind == "radio" else "[]", position))
@@ -483,7 +483,8 @@ def run(directory, analytics=False):
         router.write_text(router.read_text().replace("$app->handleRequest", """
         $_SERVER['HTTPS'] = 'on';
         $app->booted(function (): void {
-            config(['marketplace.measure_visits' => true, 'marketplace.synthetic_visits' => true]);
+            config(['marketplace.measure_visits' => true, 'marketplace.synthetic_visits' => true,
+                    'filesystems.disks.public.url' => '/storage']);
         });
         $app->handleRequest"""))
     if analytics and (os.getenv("QA_HEALTH_ONLY") == "1" or os.getenv("QA_JOURNEY")):

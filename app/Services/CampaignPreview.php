@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Cart;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mime\Email;
 
 class CampaignPreview
@@ -22,6 +24,21 @@ class CampaignPreview
             ->whereNull('prefs.marketing_suppressed_at')->where('prefs.email', true)->where('prefs.marketing', true);
     }
 
+    public static function inactiveCarts(string $cutoff): Builder
+    {
+        return Cart::active()
+            ->where('updated_at', '<', $cutoff)
+            ->whereHas('items')->whereDoesntHave('items', function (Builder $items) use ($cutoff): void {
+                $items->whereNull('updated_at')->orWhere('updated_at', '>=', $cutoff);
+            })
+            ->whereNotExists(function (\Illuminate\Database\Query\Builder $sessions) use ($cutoff): void {
+                $sessions->selectRaw('1')->from('checkout_sessions')->whereColumn('checkout_sessions.cart_id', 'carts.id')
+                    ->where(function (\Illuminate\Database\Query\Builder $dates) use ($cutoff): void {
+                        $dates->whereNull('updated_at')->orWhere('updated_at', '>=', $cutoff)->orWhere('expires_at', '>', now());
+                    });
+            });
+    }
+
     public function eligible(object $campaign, int $user): bool
     {
         $account = User::customerAccounts()->whereKey($user);
@@ -34,7 +51,18 @@ class CampaignPreview
             $query->whereRaw('COALESCE(m.group_id, ?) = ?', [$group->default_slot ? $group->id : 0, $group->id]);
         }
 
-        return (bool) $query->select('users.id')->lockForUpdate()->first();
+        if (! $query->select('users.id')->lockForUpdate()->first()) {
+            return false;
+        }
+
+        $template = DB::table('notice_templates')->where('id', $campaign->template_id)->firstOrFail();
+        if ($template->topic !== 'abandoned_cart') {
+            return $template->topic === 'marketing';
+        }
+
+        $cutoff = substr($campaign->created_at, 0, 10).' 00:00:00';
+
+        return self::inactiveCarts($cutoff)->where('user_id', $user)->lockForUpdate()->first() !== null;
     }
 
     public function process(object $delivery): void
@@ -46,9 +74,18 @@ class CampaignPreview
             }
             $campaign = DB::table('marketing_campaigns')->where('id', (int) $delivery->event_key)->lockForUpdate()->first();
             $status = 'suppressed';
-            if ($campaign && ! $campaign->archived_at && $this->eligible($campaign, $delivery->user_id)) {
-                $this->capture($campaign);
-                $status = 'simulated';
+            $approval = json_decode($delivery->email_snapshot ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+            $actor = isset($approval['approved_by']) ? User::find($approval['approved_by']) : null;
+            $authorized = ($actor?->canEnterAdministration() && $actor->hasRole('super_admin')
+                && $actor->hasAdminPermission('roles.manage') && $actor->hasAdminPermission('customers.view') && $actor->hasAdminPermission('reports.view'));
+            if ($authorized && $campaign && ! $campaign->archived_at && ($approval['revision'] ?? null) === $campaign->template_id && $this->eligible($campaign, $delivery->user_id)) {
+                $campaign->delivery_key = 'marketplace-campaign-'.$delivery->id;
+                try {
+                    $this->capture($campaign);
+                    $status = 'simulated';
+                } catch (TransportExceptionInterface) {
+                    $status = 'review';
+                }
             }
             $record->update(['status' => $status, 'updated_at' => now()]);
         });
@@ -56,10 +93,19 @@ class CampaignPreview
 
     public function capture(object $row): void
     {
-        $version = DB::table('notice_templates')->where('id', $row->template_id)->firstOrFail();
-        $email = (new Email)->from('sender@example.test')->to('preview@example.test')->subject(strtr($version->subject, self::SAMPLES))->text(strtr($version->body, self::SAMPLES));
-        if ($version->html_body) {
-            $email->html(strtr($version->html_body, array_map('e', self::SAMPLES)));
+        $this->captureVersion($row->template_id, $row->delivery_key ?? null);
+    }
+
+    public function captureVersion(int $id, ?string $key = null): void
+    {
+        $version = DB::table('notice_templates')->where('id', $id)->where('channel', 'email')->firstOrFail();
+        $content = NoticeEmail::render($version, self::SAMPLES);
+        $email = (new Email)->from('sender@example.test')->to('preview@example.test')->subject($content['subject'])->text(strtr($version->body, self::SAMPLES));
+        if ($content['html']) {
+            $email->html($content['html']);
+        }
+        if ($key !== null) {
+            $email->getHeaders()->addTextHeader('Idempotency-Key', $key);
         }
         $transport = new ArrayTransport;
         $transport->send($email);

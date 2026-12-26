@@ -8,6 +8,8 @@
         </div>
         <div class="rounded-xl bg-white p-5">
             <h2 class="font-semibold">Queues and alerts</h2>
+            <p>{{ $workerAge === null ? 'No recent worker completion recorded' : $workerAge.' seconds since last worker completion' }}</p>
+            <p>Idle queues can have no recent completions. Verify worker supervision on the host.</p>
             <p>Database jobs {{ $queue }} · Failed jobs {{ $failed }}</p>
             <p>Notification failures or uncertain outcomes {{ $notices }}</p>
             @if($failed || $notices)<strong>Review failed work before retrying.</strong>@endif

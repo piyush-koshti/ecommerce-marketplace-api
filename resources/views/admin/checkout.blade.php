@@ -1,18 +1,23 @@
 <x-admin-shell :title="['shipping'=>'Shipping rules','coupon'=>'Coupons','tax'=>'GST rules'][$type]">
     @if($type === 'shipping')
         <p class="mb-4">Use a six-digit PIN or * for all other destinations. Marketplace delivery restrictions apply to every seller. Within each scope an exact PIN takes priority. A seller rule sets the charge for that seller only. Free shipping starts at the threshold after discounts.</p>
+    @elseif($type === 'tax')
+        <p class="mb-4">Each offer has one GST rule. Saving replaces its current terms. The class identifies the rate in the pricing snapshot. Leave the destination state blank for all supported states. The start is inclusive and the end is exclusive. Outside these limits checkout stays blocked until a matching rule is available. Existing orders keep their recorded terms.</p>
     @endif
     <form class="mb-5 grid gap-4 sm:grid-cols-3">
         <label>Exact code<input name="code" value="{{ request('code') }}"></label>
+        @if($type === 'tax')
+            <label>Filter by tax class<input name="tax_class" maxlength="80" value="{{ request('tax_class') }}"></label>
+        @endif
         <label>Seller ID (0 for marketplace)<input type="number" name="seller" min="0" value="{{ request('seller') }}"></label>
         <button>Filter rules</button>
     </form>
-    <details class="rounded-xl bg-white p-5" @if($editing || $errors->any()) open @endif>
+    <details class="rounded-xl bg-white p-5" @if($editing || $source || $errors->any()) open @endif>
         <summary class="cursor-pointer font-semibold">{{ $editing ? 'Edit marketplace rule' : 'New marketplace rule' }}</summary>
         @php
-            $settings = $editing?->settings ?? [];
+            $settings = $editing?->settings ?? $source?->settings ?? [];
             $fields = match ($type) {
-                'tax'=>['hsn'=>'HSN','rate'=>'GST rate (%)'],
+                'tax'=>['hsn'=>'HSN','rate'=>'GST rate (%)','tax_class'=>'Tax class (optional)','destination_state'=>'Destination state code (optional)','effective_from'=>'Effective from (optional)','effective_until'=>'Effective until (optional)'],
                 'shipping'=>['charge'=>'Shipping charge','free_above'=>'Free from INR (optional)','state_code'=>'State code (optional)','gst_rate'=>'GST rate (%)'],
                 'coupon'=>['value'=>'Discount value','maximum_discount'=>'Maximum discount','minimum'=>'Minimum subtotal','usage_limit'=>'Total usage limit','customer_limit'=>'Per-customer limit','starts_at'=>'Start with UTC offset','ends_at'=>'End with UTC offset','product_ids'=>'Product IDs, comma separated','customer_ids'=>'Customer IDs, comma separated','customer_group_ids'=>'Active customer group IDs, comma separated','category_ids'=>'Category IDs, comma separated','offer_ids'=>'Seller offer IDs, comma separated'],
             };
@@ -24,6 +29,9 @@
                 'coupon'=>['active'=>$boolean,'kind'=>['fixed'=>'Fixed','percentage'=>'Percentage'],'registered_only'=>$boolean,'reduces_taxable_value'=>$boolean],
             };
         @endphp
+        @if($source)
+            <p>Copied from offer #{{ $source->code }}. Review all terms and enter a new offer ID. Changes to this copy will not affect the source.</p>
+        @endif
         <form method="post" action="{{ route('admin.checkout.save',$type) }}" class="mt-5 grid gap-4 sm:grid-cols-2">
             @csrf
             <input type="hidden" name="revision" value="{{ $revision }}">
@@ -48,7 +56,7 @@
                 @php($value = old($field, $settings[$field] ?? null))
                 <label>{{ $label }}
                     <input name="{{ $field }}" value="{{ is_array($value)?implode(',',array_filter($value,'is_scalar')):$value }}" @required(in_array($field,['hsn','rate','charge','value','starts_at','ends_at'],true))>
-                    @if(in_array($field,['starts_at','ends_at'],true))
+                    @if(in_array($field,['starts_at','ends_at','effective_from','effective_until'],true))
                         <span class="text-sm">YYYY-MM-DDTHH:MM:SS+HH:MM</span>
                     @endif
                 </label>
@@ -69,6 +77,9 @@
             </dl>
             @if(!$rule->scope)
                 <a class="underline" href="{{ route('admin.checkout',['type'=>$type,'edit'=>$rule->id]) }}">Edit {{ $rule->code }}</a>
+                @if($type === 'tax' && !empty($rule->settings['tax_class']))
+                    <a class="ml-3 underline" href="{{ route('admin.checkout',['type'=>$type,'copy'=>$rule->id]) }}">Reuse class from offer #{{ $rule->code }}</a>
+                @endif
             @endif
         </article>
     @empty

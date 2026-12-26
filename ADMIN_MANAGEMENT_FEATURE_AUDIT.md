@@ -1,6 +1,6 @@
 ﻿# Admin management feature audit
 
-24 December 2026 Phase 15.4 checkpoint. 266 verified, 99 partial, zero pending, zero absent and one external (6.34). All 366 scores agree. See PHASE_15_FINAL_QA_REPORT.md for evidence.
+26 December 2026 Notification corrections and Carbon security update checkpoint. 358 verified, 7 partial, zero pending, zero absent and one external (6.34). All 366 scores agree. See PHASE_15_FINAL_QA_REPORT.md for evidence.
 
 1 Implemented and verified. 2 Implemented but verification pending. 3 Partially implemented. 4 Not implemented. 5 Blocked by external requirements. Scores reflect the admin scope. A partial module score does not establish individual test coverage. A dash means no separate layer required. Browser 4 means no dedicated journey identified.
 
@@ -22,17 +22,17 @@
 |3.14|Navigation|Profile dropdown|Admin shell and admin.js|1|-|1|-|-|1|1|Repeat in regression|Retain Chromium coverage|
 |4.1|Dashboard|Seven-day order comparison|AdminPortalController populated period comparisons and Chromium chart values|1|1|1|1|1|1|1|Retain historic commission fixture|Regression|
 |4.2|Dashboard|Revenue comparison|AdminPortalController populated period comparisons and Chromium chart values|1|1|1|1|1|1|1|Retain historic commission fixture|Regression|
-|4.3|Dashboard|Date ranges|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Date ranges and close gaps|
-|4.4|Dashboard|Gross and net sales|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Gross and net sales and close gaps|
-|4.5|Dashboard|Marketplace commission|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Marketplace commission and close gaps|
-|4.6|Dashboard|Seller earnings|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Seller earnings and close gaps|
-|4.7|Dashboard|Refund treatment|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Refund treatment and close gaps|
-|4.8|Dashboard|Sales chart|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Sales chart and close gaps|
+|4.3|Dashboard|Date ranges|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|4.4|Dashboard|Gross and net sales|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|4.5|Dashboard|Marketplace commission|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|4.6|Dashboard|Seller earnings|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|4.7|Dashboard|Refund treatment|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|4.8|Dashboard|Sales chart|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |4.9|Dashboard|Order chart|AdminPortalController populated period comparisons and Chromium chart values|1|1|1|1|1|1|1|Retain historic commission fixture|Regression|
-|4.10|Dashboard|Recent orders table|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Recent orders table and close gaps|
-|4.11|Dashboard|Seller performance|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Seller performance and close gaps|
-|4.12|Dashboard|Operational alerts|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Operational alerts and close gaps|
-|4.13|Dashboard|Activity feed|AdminPortalController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Activity feed and close gaps|
+|4.10|Dashboard|Recent orders table|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|4.11|Dashboard|Seller performance|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|4.12|Dashboard|Operational alerts|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|4.13|Dashboard|Activity feed|AdminPortalController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |4.14|Dashboard|Total orders|AdminPortalController metrics, dashboard_separates and Chromium 390/768/1440|1|1|1|1|1|1|1|Retain coverage|Regression|
 |4.15|Dashboard|Customers|AdminPortalController metrics, dashboard_separates and Chromium 390/768/1440|1|1|1|1|1|1|1|Retain coverage|Regression|
 |4.16|Dashboard|Sellers|AdminPortalController metrics, dashboard_separates and Chromium 390/768/1440|1|1|1|1|1|1|1|Retain coverage|Regression|
@@ -54,10 +54,10 @@
 |5.5|Catalogue|Attributes|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.6|Catalogue|Groups|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.7|Catalogue|Reviews and ratings|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
-|5.8|Catalogue|Product media|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Product media and close gaps|
+|5.8|Catalogue|Product media|AdminReviewController, inventory, media and scheduled content|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.9|Catalogue|Featured products|AdminReviewController, admin-placement and HomeController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |5.10|Catalogue|Stock visibility|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
-|5.11|Catalogue|Bulk import|AdminReviewController and MarketplaceExport|3|2|2|1|2|2|2|Approved product SEO only|Extend catalogue file coverage Verify Bulk import and close gaps|
+|5.11|Catalogue|Bulk import|AdminReviewController, inventory, media and scheduled content|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.12|Catalogue|Bulk export|AdminReviewController, MarketplaceExport, filtered CSV and XLSX Chromium downloads|1|1|1|1|1|1|1|Retain permission and filtering tests|Regression|
 |5.13|Catalogue|Search|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.14|Catalogue|Filters|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
@@ -67,10 +67,10 @@
 |5.18|Catalogue|Duplicate prevention|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.19|Catalogue|Metadata|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.20|Catalogue|Slugs|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
-|5.21|Catalogue|Product links|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Product links and close gaps|
-|5.22|Catalogue|Variant links|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Variant links and close gaps|
+|5.21|Catalogue|Product links|AdminReviewController, inventory, media and scheduled content|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|5.22|Catalogue|Variant links|AdminReviewController, inventory, media and scheduled content|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.23|Catalogue|Offer links|AdminTaxonomyController and AdminReviewController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
-|5.24|Catalogue|History|AdminTaxonomyController and AdminReviewController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify History and close gaps|
+|5.24|Catalogue|History|AdminReviewController, inventory, media and scheduled content|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |5.25|Catalogue|Product approval|ProductModerationController|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |6.1|Orders|Listing|Admin order list and detail panels|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
 |6.2|Orders|Detail|Order totals, items and parcel details|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain shipping and tracking regression|
@@ -127,8 +127,8 @@
 |7.19|Sellers|Payout history|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |7.20|Sellers|Suspension propagation|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |7.21|Sellers|Seller grouping|AdminReviewController groups, locked revisions, audited assignment and filters|1|1|1|1|1|1|1|No financial effects|Retain regression coverage|
-|8.1|Finance|Transactions|AdminFinanceController transaction filters, mock capture and HTTPS Chromium|3|3|3|1|1|1|3|Browser verification uses empty reference result|Check populated transaction drilldown|
-|8.2|Finance|Commission|AdminFinanceController and SettlementReview|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Commission and close gaps|
+|8.1|Finance|Transactions|AdminFinanceController transaction filters, mock capture and HTTPS Chromium|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|8.2|Finance|Commission|AdminFinanceController and SettlementReview|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |8.3|Finance|Payables|SellerFinance, AdminFinanceController, AdminReviewController and MarketplaceExport|1|1|1|1|1|1|1|Retain payment and statement safeguards|Repeat LedgerReportTest and ledger browser checks|
 |8.4|Finance|Ledger|SellerFinance, AdminFinanceController, AdminReviewController and MarketplaceExport|1|1|1|1|1|1|1|Retain payment and statement safeguards|Repeat LedgerReportTest and ledger browser checks|
 |8.5|Finance|Settlements|SettlementReview, AdminFinanceController, admin settlements Blade|1|1|1|1|1|1|1|No transfer implied|Retain split_packing, isolated contention and settlement browser tests|
@@ -172,55 +172,55 @@
 |9.29|Custom fields|Historical preservation|AdminCustomerFieldController and profile retirement/re-activation browser test|1|1|1|1|1|1|1|Retain historical answer checks|Regression|
 |10.1|Marketing|Marketplace coupons|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.2|Marketing|Seller coupons|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
-|10.3|Marketing|Banners|AdminCheckoutController and StorefrontContent|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Banners and close gaps|
+|10.3|Marketing|Banners|AdminReviewController, inventory, media and scheduled content|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |10.4|Marketing|Restrictions|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.5|Marketing|Validity|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.6|Marketing|Limits|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.7|Marketing|Audit|CheckoutConfigurationController, CheckoutPricing and checkout forms|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
-|10.8|Marketing|Consent|Customer notification preferences and consent history|3|3|3|1|1|1|2|No retrospective consent evidence|Verify consent history in Activity|
-|10.9|Marketing|Overview|Marketing report, existing notice deliveries|3|3|3|1|1|2|2|Current audience and historical status counts only|Verify campaign-level reporting and permissions Add suppression and consent history Implement Overview|
-|10.10|Marketing|Campaigns|AdminNoticeController version-pinned campaign drafts and archive|3|3|3|1|1|1|1|Draft lifecycle only|Add consent-aware simulated queue|
-|10.11|Marketing|Subscribers|Marketing report, existing notice deliveries|3|3|3|1|1|2|2|Current audience and historical status counts only|Verify campaign-level reporting and permissions Add suppression and consent history Implement Subscribers|
-|10.12|Marketing|Abandoned carts|AdminPortalController inactivity cutoff and eligible audience|3|3|3|1|1|1|1|Report only, no follow-up queue|Verify consent before simulated follow-up|
-|10.13|Marketing|Marketing email|Campaign drafts and isolated MIME test|3|3|3|1|1|1|1|No campaign delivery queue|Implement isolated queued simulation|
-|10.14|Marketing|Performance|Marketing report, existing notice deliveries|3|3|3|1|1|2|2|Current audience and historical status counts only|Verify campaign-level reporting and permissions Add suppression and consent history Implement Performance|
-|10.15|Marketing|Segmentation|Marketing report, existing notice deliveries|3|3|3|1|1|2|2|Current audience and historical status counts only|Verify campaign-level reporting and permissions Add suppression and consent history Implement Segmentation|
+|10.8|Marketing|Consent|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|10.9|Marketing|Overview|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|10.10|Marketing|Campaigns|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|10.11|Marketing|Subscribers|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|10.12|Marketing|Abandoned carts|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|10.13|Marketing|Marketing email|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|10.14|Marketing|Performance|Campaign reporting and membership rechecks, simulated outcomes separate from provider records|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|10.15|Marketing|Segmentation|Campaign reporting and membership rechecks, simulated outcomes separate from provider records|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |10.16|Marketing|Unsubscribe|NotificationController, OrderNotices, marketing suppression and Chromium|1|1|1|1|1|1|1|Verified for account-based marketing|Retain queued suppression and opt-out tests Implement Unsubscribe|
 |10.17|Marketing|Suppression|NotificationController, OrderNotices, marketing suppression and Chromium|1|1|1|1|1|1|1|Verified for account-based marketing|Retain queued suppression and opt-out tests Implement Suppression|
 |10.18|Marketing|Preview|AdminNoticeController, OrderNotices, CampaignPreview and DeliverOrderNotice|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.19|Marketing|Test send|Campaign preview using ArrayTransport and synthetic recipients|1|1|1|1|1|1|1|No external delivery by design|Keep isolated transport|
-|10.20|Marketing|Queue|CampaignPreview and DeliverOrderNotice via database queue|3|3|3|1|1|1|1|Consent-aware simulation only|Production campaign workflow requires separate authorization|
-|10.21|Marketing|Duplicate prevention|Unique key, conditional claim, retry tests and MySQL contention e87e79213ea8|3|3|3|1|1|1|1|Proof covers simulated delivery only|Verify provider idempotency before external activation|
-|10.22|Marketing|Outcomes|Campaign preview status counts and delivery reporting|3|3|3|1|1|1|1|Simulation outcomes only at campaign level|Preserve separation from provider outcomes|
-|10.23|Marketing|Permissions|Marketing report, existing notice deliveries|3|3|3|1|1|2|2|Current audience and historical status counts only|Verify campaign-level reporting and permissions Implement Permissions|
-|11.1|Templates|Order confirmation|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Order confirmation and close gaps|
-|11.2|Templates|Order status|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Order status and close gaps|
-|11.3|Templates|Shipment|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Shipment and close gaps|
-|11.4|Templates|Delivery|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Delivery and close gaps|
-|11.5|Templates|Cancellation|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Cancellation and close gaps|
-|11.6|Templates|Return request|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Return request and close gaps|
-|11.7|Templates|Return approval|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Return approval and close gaps|
-|11.8|Templates|Refund|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Refund and close gaps|
-|11.9|Templates|Seller approval|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Seller approval and close gaps|
-|11.10|Templates|Payout|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Payout and close gaps|
-|11.11|Templates|Variables|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Variables and close gaps|
-|11.12|Templates|Preview|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Preview and close gaps|
-|11.13|Templates|Activation|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Activation and close gaps|
-|11.14|Templates|Versions|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Versions and close gaps|
-|11.15|Templates|Fallback|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Fallback and close gaps|
-|11.16|Templates|Plain text|AdminNoticeController and OrderNotices|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Plain text and close gaps|
-|11.17|Templates|Mock delivery|ArrayTransport for marketing and cart templates|3|3|3|1|1|1|1|Other topics lack test delivery|Extend isolated preview to other topics|
-|11.18|Templates|Registration|AdminNoticeController versioned email drafts|3|3|3|1|1|2|2|Inactive preview only|Verify fallback and event integration|
-|11.19|Templates|Verification|AdminNoticeController versioned email drafts|3|3|3|1|1|2|2|Inactive preview only|Verify fallback and event integration|
-|11.20|Templates|Reset|AdminNoticeController versioned email drafts|3|3|3|1|1|2|2|Inactive preview only|Verify fallback and event integration|
-|11.21|Templates|Payment confirmation|AdminNoticeController versioned email drafts|3|3|3|1|1|2|2|Inactive preview only|Verify fallback and event integration|
-|11.22|Templates|Seller registration|AdminNoticeController versioned email drafts|3|3|3|1|1|2|2|Inactive preview only|Verify fallback and event integration|
-|11.23|Templates|Gift voucher|AdminNoticeController versioned email drafts|3|3|3|1|1|2|2|Inactive preview only|Verify fallback and event integration|
-|11.24|Templates|Abandoned cart|AdminNoticeController versioned email drafts|3|3|3|1|1|2|2|Inactive preview only|Verify fallback and event integration|
-|11.25|Templates|Marketing|AdminNoticeController versioned email drafts|3|3|3|1|1|2|2|Inactive preview only|Verify fallback and event integration|
-|11.26|Templates|Name|Template name stored per email revision|3|3|3|1|1|1|1|Draft metadata only|Verify integration with approved transactional templates|
-|11.27|Templates|Subject|Header-safe subject stored per email revision|3|3|3|1|1|1|1|Draft metadata only|Verify integration with approved transactional templates|
-|11.28|Templates|Sanitized HTML|Restricted HTML stored per email revision|3|3|3|1|1|1|1|Draft metadata only|Verify integration with approved transactional templates|
+|10.20|Marketing|Queue|CampaignPreview and DeliverOrderNotice via database queue|3|3|3|1|1|1|1|Scheduled password-approved simulations recheck eligibility. External delivery remains disabled|Production campaign workflow requires separate authorization|
+|10.21|Marketing|Duplicate prevention|Unique key, conditional claim, retry tests and MySQL contention e87e79213ea8|3|3|3|1|1|1|1|Stable delivery key and review quarantine verified locally only|Verify provider idempotency before external activation|
+|10.22|Marketing|Outcomes|Campaign reporting and membership rechecks, simulated outcomes separate from provider records|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|10.23|Marketing|Permissions|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.1|Templates|Order confirmation|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.2|Templates|Order status|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.3|Templates|Shipment|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.4|Templates|Delivery|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.5|Templates|Cancellation|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.6|Templates|Return request|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.7|Templates|Return approval|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.8|Templates|Refund|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.9|Templates|Seller approval|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.10|Templates|Payout|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.11|Templates|Variables|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.12|Templates|Preview|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.13|Templates|Activation|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.14|Templates|Versions|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.15|Templates|Fallback|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.16|Templates|Plain text|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.17|Templates|Mock delivery|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|11.18|Templates|Registration|Account templates and verification|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
+|11.19|Templates|Verification|Override and default submission failure, signed links and accessible recovery response|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
+|11.20|Templates|Reset|Broker support and private failure responses for overrides and default notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
+|11.21|Templates|Payment confirmation|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
+|11.22|Templates|Seller registration|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
+|11.23|Templates|Gift voucher|GiftVouchers and DeliverOrderNotice synthetic preview|3|3|3|1|1|1|1|Unissued drafts lack authorized issuance and delivery|Confirm release authority, funding, liability and secure recipient delivery|
+|11.24|Templates|Abandoned cart|Pinned campaign revision, consent and worker eligibility|3|3|3|1|1|2|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
+|11.25|Templates|Marketing|Pinned campaign revision, consent and worker eligibility|3|3|3|1|1|2|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
+|11.26|Templates|Name|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
+|11.27|Templates|Subject|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
+|11.28|Templates|Sanitized HTML|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |12.1|Localisation|Location name|AdminSettingsController and StorefrontContentController|1|1|1|1|1|1|1|Retain coverage|Regression|
 |12.2|Localisation|Address|AdminSettingsController and StorefrontContentController|1|1|1|1|1|1|1|Retain coverage|Regression|
 |12.3|Localisation|Contact|AdminSettingsController and StorefrontContentController|1|1|1|1|1|1|1|Retain coverage|Regression|
@@ -236,9 +236,9 @@
 |12.13|Localisation|Awaiting products|MarketplaceLabels and return settings|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.14|Localisation|Complete|MarketplaceLabels and return settings|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.15|Localisation|Pending|MarketplaceLabels and return settings|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
-|12.16|Localisation|Credit issued|MarketplaceLabels and return settings|3|2|2|1|1|2|2|No corresponding financial or replacement event|Verify event mapping without deriving events from labels Implement Credit issued|
+|12.16|Localisation|Credit issued|CreditNoteReview matched issued versions and MarketplaceLabels|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |12.17|Localisation|Refunded|MarketplaceLabels and return settings|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
-|12.18|Localisation|Replacement sent|MarketplaceLabels and return settings|3|2|2|1|1|2|2|No corresponding financial or replacement event|Verify event mapping without deriving events from labels Implement Replacement sent|
+|12.18|Localisation|Replacement sent|MarketplaceLabels and tested rejection of unsupported dispatch|3|2|2|1|1|2|2|No approved replacement request, inventory authorization or shipment record|Connect to verified replacement dispatch without inferring it from a return|
 |12.19|Localisation|Dead on arrival|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.20|Localisation|Faulty|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.21|Localisation|Order error|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
@@ -256,15 +256,15 @@
 |12.33|Localisation|Countries|Versioned settings and location directory|1|1|1|1|1|1|1|Directory labels only|Retain seller suspension tests Implement Countries|
 |12.34|Localisation|Zones|Versioned settings and location directory|1|1|1|1|1|1|1|Directory labels only|Retain seller suspension tests Implement Zones|
 |12.35|Localisation|Languages|Versioned settings and location directory|1|1|1|1|1|1|1|Directory labels only|Retain seller suspension tests Implement Languages|
-|12.36|Localisation|Tax rates|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Tax rates and close gaps|
-|12.37|Localisation|Classes|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Classes and close gaps|
-|12.38|Localisation|Regions|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Regions and close gaps|
-|12.39|Localisation|Effective dates|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Effective dates and close gaps|
-|12.40|Localisation|Assignments|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Assignments and close gaps|
-|12.41|Localisation|Historical reference|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Historical reference and close gaps|
+|12.36|Localisation|Tax rates|CheckoutConfigurationController, CheckoutPricing and saved pricing snapshots|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|12.37|Localisation|Classes|Finance class filter, copied rule and independent offer assignment|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|12.38|Localisation|Regions|CheckoutConfigurationController, CheckoutPricing and saved pricing snapshots|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|12.39|Localisation|Effective dates|CheckoutConfigurationController, CheckoutPricing and saved pricing snapshots|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|12.40|Localisation|Assignments|CheckoutConfigurationController, CheckoutPricing and saved pricing snapshots|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|12.41|Localisation|Historical reference|CheckoutConfigurationController, CheckoutPricing and saved pricing snapshots|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |12.42|Localisation|States|Versioned settings and location directory|1|1|1|1|1|1|1|Directory labels only|Retain seller suspension tests Verify States and close gaps|
-|12.43|Localisation|Currencies|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Currencies and close gaps|
-|12.44|Localisation|Timezone|CheckoutConfigurationController|3|3|3|3|3|3|4|End-to-end coverage incomplete|Verify Timezone and close gaps|
+|12.43|Localisation|Currencies|Finance currency directory and reporting timezone|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
+|12.44|Localisation|Timezone|Finance currency directory and reporting timezone|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |13.1|Reports|Sales|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
 |13.2|Reports|Orders|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
 |13.3|Reports|Products|AdminReportController and MarketplaceExport|1|1|1|1|1|1|1|Verified locally with synthetic fixtures|Retain focused regression and Chromium checks|
@@ -314,19 +314,19 @@
 |14.15|System|Scheduler|AdminSettingsController, scheduler, backup commands and admin navigation|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |14.16|System|Backup|AdminSettingsController, scheduler, backup commands and admin navigation|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |14.17|System|Maintenance|AdminSettingsController, StorefrontContent and CheckoutController|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
-|15.1|Standards|Authorization|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Authorization and close gaps|
-|15.2|Standards|CSRF|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify CSRF and close gaps|
-|15.3|Standards|IDOR|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify IDOR and close gaps|
-|15.4|Standards|SQL safety|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify SQL safety and close gaps|
-|15.5|Standards|Escaping|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Escaping and close gaps|
-|15.6|Standards|Mass assignment|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Mass assignment and close gaps|
-|15.7|Standards|Privacy|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Privacy and close gaps|
-|15.8|Standards|Transactions|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Transactions and close gaps|
-|15.9|Standards|API compatibility|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify API compatibility and close gaps|
-|15.10|Standards|Migration preservation|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Migration preservation and close gaps|
-|15.11|Standards|Indexes|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Indexes and close gaps|
-|15.12|Standards|Query growth|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Query growth and close gaps|
-|15.13|Standards|Responsive UI|Laravel middleware and domain services|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Responsive UI and close gaps|
+|15.1|Standards|Authorization|AdminPortalTest staff matrix|1|1|1|-|1|1|1|Repeat in regression|Retain test|
+|15.2|Standards|CSRF|Admin review session|1|1|1|-|-|1|1|Repeat in regression|Retain test|
+|15.3|Standards|IDOR|Seller order and product scope|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|15.4|Standards|SQL safety|Catalogue sort validation and query bindings|1|1|-|1|-|1|-|Repeat in regression|Retain test|
+|15.5|Standards|Escaping|Blade product page|1|-|1|-|-|1|-|Repeat in regression|Retain test|
+|15.6|Standards|Mass assignment|SellerProductController validated fields|1|1|-|1|1|1|-|Repeat in regression|Retain test|
+|15.7|Standards|Privacy|Product customer columns|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|15.8|Standards|Transactions|MySQL rollback and competing claims|1|1|-|1|-|1|-|Repeat in regression|Retain test|
+|15.9|Standards|API compatibility|V1 checkout, catalogue pagination, privacy and seller journeys|1|1|1|-|1|1|1|Repeat in regression|Retain test|
+|15.10|Standards|Migration preservation|Populated upgrade, replay and restore|1|1|-|1|-|1|-|Repeat in regression|Retain test|
+|15.11|Standards|Indexes|MySQL range plans and restored indexes|1|1|-|1|-|1|-|Repeat in regression|Retain test|
+|15.12|Standards|Query growth|HomeController and seller dashboard query tests|1|1|1|1|-|1|1|Repeat in regression|Retain test|
+|15.13|Standards|Responsive UI|Chromium keyboard and viewport checks|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |16.1|Verification|Authentication|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |16.2|Verification|Role matrix|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |16.3|Verification|Denied routes|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
@@ -353,22 +353,22 @@
 |16.24|Verification|Pint|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |16.25|Verification|JS|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |16.26|Verification|Build|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
-|16.27|Verification|Composer checks|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Composer checks and close gaps|
-|16.28|Verification|Dependency audits|PHPUnit and Chromium|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Dependency audits and close gaps|
+|16.27|Verification|Composer checks|Composer strict validation and platform checks|1|-|-|-|-|1|-|Repeat in regression|Retain test|
+|16.28|Verification|Dependency audits|Composer installed and locked audits after CommonMark 2.11.5 and Carbon 3.17.0 updates, npm audit clean|1|-|-|-|-|1|-|Repeat in regression|Retain test|
 |16.29|Verification|Whitespace|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
-|17.1|Integration|Phase 13 additions|Original register|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Phase 13 additions and close gaps|
-|17.2|Integration|Phase 14 additions|Original register|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Phase 14 additions and close gaps|
-|17.3|Integration|Phase 15 integration|Original register|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Phase 15 integration and close gaps|
-|18.1|Documentation|Audit|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Audit and close gaps|
-|18.2|Documentation|Supplementary acceptance|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Supplementary acceptance and close gaps|
-|18.3|Documentation|Implementation report|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Implementation report and close gaps|
-|18.4|Documentation|User guide|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify User guide and close gaps|
-|18.5|Documentation|Progress|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Progress and close gaps|
-|18.6|Documentation|Master report|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Master report and close gaps|
-|18.7|Documentation|Phase reports|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Phase reports and close gaps|
-|19.1|Safeguards|Data preservation|Git and QA isolation|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Data preservation and close gaps|
-|19.2|Safeguards|External side effects|Git and QA isolation|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify External side effects and close gaps|
-|19.3|Safeguards|Dependencies|Git and QA isolation|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Dependencies and close gaps|
-|19.4|Safeguards|Release controls|Git and QA isolation|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Release controls and close gaps|
-|20.1|Acceptance|Totals and evidence|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Totals and evidence and close gaps|
-|20.2|Acceptance|Release assessment|Phase reports|3|-|3|-|-|3|4|End-to-end coverage incomplete|Verify Release assessment and close gaps|
+|17.1|Integration|Phase 13 additions|Phase 13 and 14 integration, AdminPortalTest and multi-seller journeys|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|17.2|Integration|Phase 14 additions|Phase 13 and 14 integration, AdminPortalTest and multi-seller journeys|1|1|1|1|1|1|1|Repeat in regression|Retain test|
+|17.3|Integration|Phase 15 integration|Original register|3|-|3|-|-|3|4|Preflight, worker telemetry and isolated 65 migration recovery checked. Original 15.12 host evidence incomplete|Reconcile Phase 15 after host and recovery approval|
+|18.1|Documentation|Audit|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
+|18.2|Documentation|Supplementary acceptance|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
+|18.3|Documentation|Implementation report|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
+|18.4|Documentation|User guide|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
+|18.5|Documentation|Progress|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
+|18.6|Documentation|Master report|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
+|18.7|Documentation|Phase reports|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
+|19.1|Safeguards|Data preservation|QA isolation, approved lockfile change and Git review|1|-|-|-|-|1|-|Repeat in regression|Retain test|
+|19.2|Safeguards|External side effects|QA isolation, approved lockfile change and Git review|1|-|-|-|-|1|-|Repeat in regression|Retain test|
+|19.3|Safeguards|Dependencies|QA isolation, approved lockfile change and Git review|1|-|-|-|-|1|-|Repeat in regression|Retain test|
+|19.4|Safeguards|Release controls|QA isolation, approved lockfile change and Git review|1|-|-|-|-|1|-|Repeat in regression|Retain test|
+|20.1|Acceptance|Totals and evidence|Item-level reconciliation and local release assessment|1|-|-|-|-|1|-|Repeat in regression|Retain test|
+|20.2|Acceptance|Release assessment|Item-level reconciliation and local release assessment|1|-|-|-|-|1|-|Repeat in regression|Retain test|

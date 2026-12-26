@@ -96,16 +96,17 @@ class DiscoveryController extends Controller
             $query->where('brand_id', $filters['brand_id']);
         }
         if (isset($filters['min_price']) || isset($filters['max_price'])) {
-            $query->whereHas('variants.offers', function ($o) use ($filters) {
-                $o->where('status', 'active')->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
-                    ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'));
-                if (isset($filters['min_price'])) {
-                    $o->where('price', '>=', $filters['min_price']);
-                }
-                if (isset($filters['max_price'])) {
-                    $o->where('price', '<=', $filters['max_price']);
-                }
-            });
+            $query->whereHas('variants', fn ($variant) => $variant->where('is_active', true)
+                ->whereHas('offers', function ($o) use ($filters) {
+                    $o->where('status', 'active')->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
+                        ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'));
+                    if (isset($filters['min_price'])) {
+                        $o->where('price', '>=', $filters['min_price']);
+                    }
+                    if (isset($filters['max_price'])) {
+                        $o->where('price', '<=', $filters['max_price']);
+                    }
+                }));
         }
         $sort = $filters['sort'] ?? 'latest';
         if (str_starts_with($sort, 'name_')) {
@@ -127,7 +128,7 @@ class DiscoveryController extends Controller
         return view('storefront.catalog.index', [
             'category' => $category,
             'listingBrand' => $listingBrand,
-            'products' => $query->paginate(12)->withQueryString(),
+            'products' => $query->latest('id')->paginate(12)->withQueryString(),
             'categories' => Category::where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug']),
             'brands' => Brand::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'filters' => $filters, 'viewMode' => $filters['view'] ?? 'grid',

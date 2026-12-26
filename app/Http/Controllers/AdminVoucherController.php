@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\DeliverOrderNotice;
+use App\Services\GiftVouchers;
 use App\Services\MarketplaceExport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,7 +44,32 @@ class AdminVoucherController extends Controller
         $spent = DB::table('gift_voucher_redemptions')->whereIn('voucher_id', $vouchers->pluck('id'))->groupBy('voucher_id')->selectRaw('voucher_id,sum(amount_minor) as spent')->pluck('spent', 'voucher_id');
         $history = isset($filters['voucher']) && $vouchers->isNotEmpty() ? DB::table('gift_voucher_redemptions')->where('voucher_id', $filters['voucher'])->latest('id')->paginate(20, ['created_at', 'amount_minor', 'remaining_minor'], 'journal')->withQueryString() : null;
 
-        return view('admin.vouchers', compact('totals', 'vouchers', 'spent', 'history'));
+        $template = DB::table('notice_templates')->where('topic', 'gift_voucher')->where('channel', 'email')->whereNotNull('subject')->whereNotNull('template_name')->latest('id')->value('id');
+        $previews = DB::table('notice_deliveries')->where('channel', GiftVouchers::PREVIEW)->whereIn('event_key', $vouchers->pluck('id')->map(fn ($id) => (string) $id))->pluck('status', 'event_key');
+
+        return view('admin.vouchers', compact('template', 'previews', 'totals', 'vouchers', 'spent', 'history'));
+    }
+
+    public function preview(Request $request, int $voucher, GiftVouchers $service): RedirectResponse
+    {
+        $fields = $request->validate(['current_password' => 'required|current_password:web', 'revision' => 'required|integer|min:1', 'template_id' => 'required|integer|min:1']);
+        DB::transaction(function () use ($fields, $request, $voucher, $service): void {
+            abort_unless($service->eligibleForPreview($voucher, (int) $fields['revision']), 409);
+            $version = DB::table('notice_templates')->where('topic', 'gift_voucher')->where('channel', 'email')->whereNotNull('subject')->whereNotNull('template_name')->where('id', $fields['template_id'])->lockForUpdate()->firstOrFail();
+            $key = ['channel' => $service::PREVIEW, 'event_key' => (string) $voucher];
+            $prior = DB::table('notice_deliveries')->where($key)->lockForUpdate()->first();
+            $snapshot = ['revision' => $version->id, 'voucher_revision' => (int) $fields['revision']];
+            if ($prior) {
+                abort_unless($prior->user_id === $request->user()->id && json_decode($prior->email_snapshot, true) == $snapshot, 409);
+
+                return;
+            }
+            $id = DB::table('notice_deliveries')->insertGetId($key + ['user_id' => $request->user()->id, 'message' => 'Synthetic voucher preview', 'email_snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR), 'mandatory' => false, 'marketing' => false, 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => 'admin.voucher.preview', 'method' => 'POST', 'entities' => json_encode(['voucher_id' => $voucher, 'template_id' => $version->id, 'delivery_id' => $id], JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
+            DeliverOrderNotice::dispatch($id)->afterCommit();
+        });
+
+        return back()->with('status', 'Synthetic preview recorded. No voucher issued.');
     }
 
     public function save(Request $request, ?int $voucher = null): RedirectResponse

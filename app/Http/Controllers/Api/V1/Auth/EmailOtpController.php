@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -56,7 +57,11 @@ class EmailOtpController extends Controller
             ]);
         });
 
-        $user->notify(new EmailOtpNotification($otp));
+        try {
+            $user->notify(new EmailOtpNotification($otp));
+        } catch (\Throwable) {
+            Log::warning('OTP email submission failed.');
+        }
 
         return ApiResponse::success([
             'message' => 'If the account is eligible, an OTP will be sent.',

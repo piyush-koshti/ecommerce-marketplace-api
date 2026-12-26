@@ -24,6 +24,19 @@
     @else
         <p>Save a marketing or abandoned cart template with a name and subject first.</p>
     @endif
+    <form class="my-4 grid gap-3 sm:grid-cols-2">
+        <h2 class="col-span-full font-semibold">Simulation results by draft</h2>
+        <p class="col-span-full">Dates filter simulation creation in {{ config('app.timezone') }}. Counts show current outcomes, including suppressed tests. They do not measure provider delivery.</p>
+        <label>Draft target group<select class="block w-full" name="group">
+            <option value="">All drafts</option>
+            @foreach($groups as $group)
+                <option value="{{ $group->id }}" @selected(request('group') == $group->id)>{{ $group->name }}</option>
+            @endforeach
+        </select></label>
+        <label>Simulations from<input type="date" name="from" value="{{ request('from') }}"></label>
+        <label>Simulations through<input type="date" name="until" value="{{ request('until') }}"></label>
+        <button>Filter simulations</button>
+    </form>
     @forelse($campaigns as $row)
         <article class="my-4 rounded bg-white p-4 wrap-anywhere">
             <h2>{{ $row->name }} / {{ $row->audience ?? 'All eligible subscribers' }} / Version #{{ $row->template_id }}</h2>
@@ -31,17 +44,25 @@
                 @if($row->group_id && !$groups->contains('id', $row->group_id))
                     <p>Target group inactive. No audience available.</p>
                 @else
-                    <a class="underline" href="{{ route('admin.marketing', ['group' => $row->group_id]) }}">Review current eligible subscribers</a>
+                    <a class="underline" href="{{ route('admin.marketing', ['group' => $row->group_id, 'inactive_before' => $row->topic === 'abandoned_cart' ? substr($row->created_at, 0, 10) : null]) }}">Review current eligible subscribers</a>
                     @if($row->topic === 'abandoned_cart')
-                        <p>Select a cart inactivity cutoff in the report to narrow the audience.</p>
+                        <p>Simulation requires an active cart with items last updated before {{ substr($row->created_at, 0, 10) }} and no recent or open checkout. Eligibility is checked again before processing.</p>
                     @endif
                 @endif
             @endunless
             <p>{{ strtr($row->subject,$samples) }}</p>
             <p>{{ strtr($row->body,$samples) }}</p>
-            @foreach($results->get($row->id, []) as $result)
+            @forelse($results->get($row->id, []) as $result)
                 <p>{{ $result->status === 'simulated' ? 'Captured in memory' : 'Simulation '.$result->status }} ({{ $result->total }})</p>
-            @endforeach
+                @if($result->status === 'scheduled')
+                    <p>Earliest scheduled test {{ $result->earliest }} {{ config('app.timezone') }}</p>
+                @elseif($result->status === 'review')
+                    <p>Uncertain outcome. Review before any further action.</p>
+                @endif
+                <p>Worker attempts for {{ $result->status }} records: {{ $result->attempts }}</p>
+            @empty
+                <p>No simulations for these dates.</p>
+            @endforelse
             @if($row->archived_at)
                 <p>Archived {{ $row->archived_at }}</p>
             @else
@@ -51,6 +72,8 @@
                     <button name="mode" value="preview">Test in memory</button>
                     <label>Eligible customer ID for queue test<input type="number" min="1" name="customer_id"></label>
                     <p>One simulation per customer and draft. Consent is checked again by the worker. Only synthetic content and addresses are used.</p>
+                    <label>Optional simulation time ({{ config('app.timezone') }})<input type="datetime-local" name="available_at"></label>
+                    <p>Confirm to approve this recipient and saved revision for an in-memory test. Scheduled tests run on the next five-minute recovery cycle after the selected time.</p>
                     <button name="mode" value="queue">Queue simulation</button>
                     <button name="mode" value="archive">Archive draft</button>
                 </form>

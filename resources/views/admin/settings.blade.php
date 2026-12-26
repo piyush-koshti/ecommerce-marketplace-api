@@ -19,6 +19,16 @@
             <label>{{ $label }}<input name="{{ $field }}" @required($field==='brand_name') value="{{ old($field,$settings[$field]??($field==='brand_name'?config('storefront.brand_name'):'')) }}"></label>
         @endforeach
         <fieldset class="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+            <legend>Financial reports</legend>
+            <label>Finance timezone<select class="w-full" name="finance_timezone">
+                @foreach(\DateTimeZone::listIdentifiers() as $zone)
+                    <option @selected(old('finance_timezone',$settings['finance_timezone']??config('app.timezone'))===$zone)>{{ $zone }}</option>
+                @endforeach
+            </select></label>
+            <label>Currency display names<textarea class="block w-full rounded border p-2" name="currency_labels" rows="3" placeholder="INR Indian rupee">{{ old('currency_labels',collect($settings['currency_labels']??[])->map(fn($name,$code)=>$code.' '.$name)->implode("\n")) }}</textarea></label>
+            <p class="sm:col-span-2">Enter one uppercase code and name per line. Removing a line restores the code alone. Labels and date filters affect finance reports only. Checkout stays in INR. No amounts are converted.</p>
+        </fieldset>
+        <fieldset class="grid gap-3 sm:col-span-2 sm:grid-cols-2">
             <legend>Location directory choices</legend>
             <p class="sm:col-span-2">One name per line. Removing a choice preserves existing locations. These labels do not change taxes, shipping or checkout.</p>
             @foreach(\App\Http\Controllers\AdminSettingsController::DIRECTORY as $key=>$label)

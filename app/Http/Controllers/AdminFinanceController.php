@@ -15,6 +15,7 @@ use App\Services\ReportFilters;
 use App\Services\SellerFinance;
 use App\Services\SellerStatement;
 use App\Services\SettlementReview;
+use App\Services\StorefrontContent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -159,6 +160,15 @@ class AdminFinanceController extends Controller
                 }
             }
         }
+        if ($section === 'transactions') {
+            $query->selectSub(DB::table('payment_intents')->select('currency')->whereColumn('payment_intents.id', 'payment_transactions.payment_intent_id'), 'currency')
+                ->selectRaw('CAST(ROUND(amount * 100) AS SIGNED) AS amount_minor');
+            array_push($columns, 'currency', 'amount_minor');
+            $filters[] = 'currency';
+            if (isset($options['currency'])) {
+                $query->whereIn('payment_intent_id', DB::table('payment_intents')->select('id')->where('currency', strtoupper($options['currency'])));
+            }
+        }
         if ($section === 'earned-commissions') {
             $query->selectRaw('amount_minor-commission_minor AS net_minor');
             $columns[] = 'net_minor';
@@ -182,7 +192,10 @@ class AdminFinanceController extends Controller
         if ($section === 'webhooks') {
             $request->validate(['seller_account_id' => 'prohibited']);
         }
-        ReportFilters::period($query, $request);
+        $settings = app(StorefrontContent::class)->settings();
+        $financeTimezone = $settings['finance_timezone'] ?? config('app.timezone');
+        $currencyLabels = $settings['currency_labels'] ?? [];
+        ReportFilters::period($query, $request, timezone: $financeTimezone);
         if ($section === 'commissions') {
             $query->selectRaw('COALESCE((SELECT active FROM commission_rule_events WHERE commission_rule_id = commission_rules.id ORDER BY id DESC LIMIT 1), 1) as enabled');
             $columns[] = 'enabled';
@@ -301,7 +314,7 @@ class AdminFinanceController extends Controller
         $sections = array_keys(self::REPORTS);
         $canReview = $request->user()->hasAdminPermission('finance.reconcile');
 
-        return view('admin.finance', compact('section', 'totals', 'columns', 'records', 'filters', 'sections', 'events', 'accounts', 'canReview'));
+        return view('admin.finance', compact('financeTimezone', 'currencyLabels', 'section', 'totals', 'columns', 'records', 'filters', 'sections', 'events', 'accounts', 'canReview'));
     }
 
     private function gstRow(Order|SellerOrder $record, HistoricalPricing $pricing): object

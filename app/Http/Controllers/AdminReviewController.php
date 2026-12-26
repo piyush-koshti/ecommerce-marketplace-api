@@ -192,6 +192,7 @@ class AdminReviewController extends Controller
     {
         $query = Product::with(['category', 'brand', 'variants.offers', 'media']);
         $filters = $request->validate([
+            'product_id' => 'nullable|integer|min:1', 'variant_id' => 'nullable|integer|min:1',
             'category' => 'nullable|integer|min:1', 'brand' => 'nullable|integer|min:1',
             'seller' => 'nullable|integer|min:1', 'sku' => 'nullable|string|max:180',
             'barcode' => 'nullable|string|max:100', 'sort' => 'nullable|in:newest,oldest,name,reverse',
@@ -201,8 +202,14 @@ class AdminReviewController extends Controller
                 $query->where($field.'_id', $filters[$field]);
             }
         }
-        if ($request->anyFilled(['seller', 'sku', 'barcode'])) {
+        if (isset($filters['product_id'])) {
+            $query->whereKey($filters['product_id']);
+        }
+        if ($request->anyFilled(['seller', 'sku', 'barcode', 'variant_id'])) {
             $query->whereHas('variants', function (Builder $variants) use ($filters): void {
+                if (isset($filters['variant_id'])) {
+                    $variants->whereKey($filters['variant_id']);
+                }
                 if (isset($filters['barcode'])) {
                     $variants->where('barcode', $filters['barcode']);
                 }
@@ -411,25 +418,29 @@ class AdminReviewController extends Controller
         $file = $request->file('sheet')->openFile();
         $rows = [];
         $header = $file->fgetcsv(',', '"', '');
-        if ($header !== ['id', 'meta_title', 'meta_description']) {
-            return back()->withErrors(['sheet' => 'Expected id,meta_title,meta_description as the first row.']);
+        $columns = ['id', 'meta_title', 'meta_description'];
+        if ($header !== $columns && $header !== [...$columns, 'description']) {
+            return back()->withErrors(['sheet' => 'Expected id,meta_title,meta_description with an optional final description column.']);
         }
         while (! $file->eof()) {
             $row = $file->fgetcsv(',', '"', '');
             if ($row === false || $row === [null]) {
                 continue;
             }
-            if (count($row) !== 3 || count($rows) >= 100 || ! preg_match('/^[1-9][0-9]{0,17}$/D', $row[0]) || isset($rows[$row[0]]) || ! mb_check_encoding($row, 'UTF-8') || str_contains(implode('', $row), "\0")) {
-                return back()->withErrors(['sheet' => 'Use up to 100 UTF-8 rows with three columns and unique positive product IDs.']);
+            if (count($row) !== count($header) || count($rows) >= 100 || ! preg_match('/^[1-9][0-9]{0,17}$/D', $row[0]) || isset($rows[$row[0]]) || ! mb_check_encoding($row, 'UTF-8') || str_contains(implode('', $row), "\0")) {
+                return back()->withErrors(['sheet' => 'Use up to 100 UTF-8 rows matching the header with unique positive product IDs.']);
             }
             $rows[$row[0]] = ['meta_title' => trim($row[1]) === '' ? null : trim($row[1]), 'meta_description' => trim($row[2]) === '' ? null : trim($row[2])];
+            if (isset($row[3])) {
+                $rows[$row[0]]['description'] = trim($row[3]) === '' ? null : trim($row[3]);
+            }
         }
-        validator(['rows' => $rows], ['rows' => 'required|array|min:1', 'rows.*.meta_title' => self::METADATA_RULES['meta_title'], 'rows.*.meta_description' => self::METADATA_RULES['meta_description']])->validate();
+        validator(['rows' => $rows], ['rows' => 'required|array|min:1', 'rows.*.meta_title' => self::METADATA_RULES['meta_title'], 'rows.*.meta_description' => self::METADATA_RULES['meta_description'], 'rows.*.description' => 'sometimes|nullable|string|max:50000'])->validate();
 
         return $this->saveMetadata($request, $rows);
     }
 
-    /** @param array<int,array{meta_title:?string,meta_description:?string}> $rows */
+    /** @param array<int,array{meta_title:?string,meta_description:?string,description?:?string}> $rows */
     private function saveMetadata(Request $request, array $rows): RedirectResponse
     {
         DB::transaction(function () use ($request, $rows): void {

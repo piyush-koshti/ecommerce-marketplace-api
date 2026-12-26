@@ -446,3 +446,161 @@ Workbook mappings 3.10 Notification navigation, 14.13 Health, 14.14 Queue, 14.15
 Supplementary 173/366 verified, 192 partial, 0 pending, 0 absent, 1 external (6.34). Original 30/44 verified, 14 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 0/14.
 
 Consolidated in-memory SQLite regression passed 187 tests with 3,157 assertions. Focused checks overlap. Pint, Vite and Git whitespace passed. Vite warned about optional fontaine. All temporary QA processes stopped. Next 15.1 Customer journey in a separate execution. Usage unavailable, stop before Phase 15.
+
+## 26 December 2026 - GST configuration and checkout recovery
+
+Original completed none. Supplementary completed 12.36, 12.38, 12.39, 12.40, 12.41.
+
+Recovered 25 December results after interruption. SQLite 5 tests and 128 assertions passed for offer rules, invalid state and date rejection, inclusive start and exclusive end, destination mismatch, no payment options on missing tax, audit events, historical snapshot, rounding and invoices. HTTPS Chromium multi passed GST editing, persistence, 390/768/1440 layout, INR 272 multi-seller checkout and class in the order snapshot. No schema changes. Class is a per-offer label, not a reusable rate directory. No statutory or production sign-off.
+
+Confirmed installed league/commonmark 2.11.5 and clean Composer audit on 26 December. Previous performance baseline and Phase 15.7 MySQL checks remain relevant.
+
+Supplementary 328/366 verified, 37 partial, 0 pending, 0 absent, 1 external (6.34). Original 40/44 verified, 4 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 10/14.
+
+Complete campaign segmentation verification and consolidated regression, then reconcile release gates and outstanding supplementary items.
+
+## 26 December 2026 - 15.11 Regression and audits
+
+Original completed 15.11. Supplementary completed 10.14, 10.15, 10.22, 12.16, 17.1, 17.2.
+
+Campaign results now filter by draft group and creation dates and show attempts per outcome. Tests cover changed membership between queue and processing, invalid periods, retries, consent and suppressed counts. QA_NOTICES_ONLY confirmed filtered results, preview and consent history. This does not establish provider performance. Credit issued uses the configured display label only when CreditNoteReview matches the issued version. No change to financial data or calculations.
+
+Consolidated isolated SQLite 206 tests, 3,443 assertions passed. The subsequent credit display assertion was separately verified by the overlapping COD and document test (1 test, 296 assertions). QA_FIELDS_ONLY passed after matching the exact pipe separators in the invoice summary. Chromium verified custom labels, unreadable credit warnings, INR seller GST (120 minus 12 equals 108 paise), CSV, PDFs, audit and preserved versions at 390/768/1440. Both QA processes exited. Reused the 15.7 MySQL upgrade and restore evidence and the 15.6 admin security journey. No new schema changes. Pint, four JavaScript syntax checks, Vite production build, Composer validation and platform checks, Composer and npm audits and Git whitespace passed. Optional fontaine warning only.
+
+Supplementary 334/366 verified, 31 partial, 0 pending, 0 absent, 1 external (6.34). Original 41/44 verified, 3 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 11/14.
+
+Original 15.12 deployment and recovery remains open for host evidence, protected off-site storage and approvals. Complete documentation and Git review. Continue remaining local partial rows.
+
+## 26 December 2026 - Reusable GST class assignments
+
+Original completed none. Supplementary completed 12.37.
+
+GST rules now support class filtering and copying terms from a saved offer assignment onto a new offer. Each copy needs explicit review and a new offer ID. The existing revision guard rejects overwriting an assigned offer. Class reuse is copy-based and never propagates edits across offers. No migration or financial history changes.
+
+Pint and SQLite 6 tests with 140 assertions passed. HTTPS QA_JOURNEY=multi created a class, copied its date, region and price terms to a second seller offer, filtered two assignments and completed INR 272 synthetic multi-seller checkout. The order retained its pricing snapshot. Stock isolation, admin catalogue and banner checks passed. Guide updated.
+
+Supplementary 335/366 verified, 30 partial, 0 pending, 0 absent, 1 external (6.34). Original 41/44 verified, 3 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 11/14.
+
+Final in-memory regression started after class reuse. Confirm result before closing documentation and Git preparation. 15.12 remains gated by host and recovery approvals.
+
+## 26 December 2026 - 15.13 Documentation and 15.14 Git preparation
+
+Original completed 15.13, 15.14. Supplementary completed 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4.
+
+The existing admin guide covers class reuse and date boundaries, event overrides and mock delivery, segmentation and suppression, inventory links, CSV safety, credit review and recovery. Phase 13 and 14 integration reports and the consolidated registers are synchronized. Prior dated entries are historical. Original 15.12 is still incomplete. New QA_HEALTH_ONLY Chromium checks passed at 390/768/1440 for queue state, heartbeat absence, empty backups and redaction. Reused 15.7 isolated MySQL restoration and transaction checks. Local testing is not deployment evidence.
+
+Manual Git review: development at 1e2ec88, 45 modified tracked files, no staged or untracked files. Review the approved league/commonmark lockfile patch separately, then review controller, view, service, route, test and report changes together with the preserved 15.5 finance work. No migration, environment, workbook, dependency manifest or generated build file in the diff. Git whitespace clean. No automatic commit, push or deployment. No real provider activity.
+
+Supplementary 346/366 verified, 19 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Confirm final suite after GST class reuse and reconcile 20.1 and 20.2. Local remaining template integration starts with approved revision pinning for transactional email. 15.12 needs operational approvals.
+
+## 26 December 2026 - Consolidated acceptance and release assessment
+
+Original completed none. Supplementary completed 20.1, 20.2.
+
+Final consolidated SQLite after GST class reuse and credit display changes passed 207 tests and 3,456 assertions in 232.335 seconds. Counts include overlapping targeted checks. Previously measured 23 homepage queries at both 1 and 128 products versus 34 and 49 before. Reused isolated MySQL 8.4.13 evidence from 15.7 for 63 migrations, 91 restored tables, rollback, contention and zero settlement difference. No subsequent migration changes. No active QA processes or pending test sessions.
+
+Local checkpoint only. Deployment is not approved. Original 15.12 and supplementary 17.3 require host scheduler and worker confirmation, protected off-site backup, recovery authorization and release sign-off. Live payments, courier operations, production campaign queue and provider idempotency (10.20 and 10.21) remain unverified. 6.34 real voucher redemption remains external. No workbook changes.
+
+Partial 11.18-11.28 covers event email integration beyond draft previews. Current saved email tests use an in-memory mailbox. Production transactional email still uses a fixed subject and plain body. 12.18 lacks a replacement dispatch event. 12.43 and 12.44 lack configurable currency and timezone management. Preserve INR financial history and stored instants. Do not grant acceptance for unavailable workflows.
+
+Supplementary 348/366 verified, 17 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Next local work: 11.26-11.28. Pin the approved email template revision to queued transactional notices, verify safe subject, HTML, plain fallback and retry behavior with isolated mail, then continue 11.18-11.25. Original 15.12 remains open.
+
+## 26 December 2026 - Transactional email revisions and payment and seller notices
+
+Supplementary completed 11.21, 11.22, 11.26, 11.27, 11.28. Original 15.12 and supplementary 17.3 remain open for operational evidence and approvals.
+
+OrderNotices saves immutable revision, name, safe subject and escaped HTML alongside plain text. DeliverOrderNotice retries the same content and checks recipient eligibility. Opt-in payment capture and seller registration overrides default to inactive. SQLite 17 tests and 291 assertions passed including simulated payment capture and an array transport retry. Chromium saved and reloaded both overrides and checked campaign simulation at 390, 768 and 1440. Isolated MySQL 8.4.13 qa-mysql-8142c6a9f38d upgraded 43 to 64 migrations, restored 91 tables including nullable JSON snapshots, verified indexes, keys, contention and 1024-row rollback. Net 12000, difference zero. No provider delivery. Consolidated regression still due.
+
+Supplementary 353/366 verified, 12 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Next local work is 11.18-11.20 account email templates. Keep security links out of storage and subjects. Continue 11.23 and localisation.
+
+## 26 December 2026 - Account templates and verification
+
+Supplementary completed 11.18, 11.19, 11.20. Original 15.12 and supplementary 17.3 remain open for operational evidence and approvals.
+
+Registration welcomes are queued once for opted-in customers on first email verification. Verification uses a signed URL and reset uses a broker token with the storefront URL. Security messages render directly with required link placement, protected subjects, expiry text and default fallback. No link is saved in notice history. SQLite 22 tests and 150 assertions passed. Chromium saved and reloaded five overrides including all three account topics and checked responsive layouts at 390, 768 and 1440. Marketing remains simulation only.
+
+Supplementary 356/366 verified, 9 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Finance localisation 12.43 and 12.44 implementation present. Confirm focused SQLite and Chromium results before credit. Inspect voucher issuance and replacement records.
+
+## 26 December 2026 - Finance currency directory and reporting timezone
+
+Supplementary completed 12.43, 12.44. Original 15.12 and supplementary 17.3 remain open for operational evidence and approvals.
+
+Versioned settings provide editable currency display names and a finance timezone. Names supplement recorded codes and filter suggestions without conversion. Finance reports filter on local days and display creation times with offsets. Exports use the same boundaries and retain raw timestamps. No checkout, tax, seller API calendar or ledger currency change. Focused SQLite 4 tests and 262 assertions passed including New York spring-forward boundaries, duplicate codes, invalid timezone and CSV. Chromium settings save, reload, finance options and storefront passed at 390, 768 and 1440.
+
+Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Reconcile 11.23 with approved voucher issuance and 12.18 with a verified replacement dispatch source. Production campaign rows 10.20, 10.21, 11.24 and 11.25 require provider authorization. Run consolidated regression and reconcile 17.3.
+
+## 26 December 2026 - Consolidated email and finance verification
+
+Supplementary completed none. Original 15.12 and supplementary 17.3 remain open for operational evidence and approvals.
+
+Newly verified in this execution, counted once across the preceding checkpoints, are 11.18-11.22, 11.26-11.28 and 12.43-12.44. The previous 348 verified and 17 partial are now 358 verified and 7 partial. Compared both supplementary registers by unique ID and status, and reconciled all 44 original rows. 15.12 remains incomplete. Phase 13 and 14 are at 100 percent each and Phase 15 is at 92.86 percent.
+
+Final isolated SQLite regression after Pint and shared mail rendering passed 211 tests and 3,517 assertions in 446.813 seconds. Focused suites overlap. Query growth checks passed for homepage and seller dashboard. Reused homepage measurements of 23 queries for 1 and 128 products, previously 34 and 49. New Chromium notices and settings journeys passed at 390, 768 and 1440. Reused prior keyboard and multi-seller checkout evidence. Isolated MySQL 8.4.13 passed 43 to 64 migration upgrade and 91-table restore with email snapshots, concurrency, rollback, net 12000 and zero difference. No development migration. Composer audit of the lock including CommonMark 2.11.5 and npm audit found zero advisories. Four JavaScript syntax checks, Pint, Vite and Git whitespace passed. Vite reported optional fontaine unavailable. No dependency changes this execution. QA sessions finished.
+
+Remaining partial IDs are 10.20 and 10.21 for authorized production queue and provider idempotency, 11.23 for the missing approved voucher issuance trigger, 11.24 and 11.25 for provider-backed cart and marketing campaigns, 12.18 for approved replacement dispatch evidence and 17.3 for 15.12 host workers, scheduler, protected off-site backup and recovery approval. 6.34 stays externally blocked. No live payments, courier or provider verification. Local review only. Production requires release authorization. Review all 58 modifications and include both new files together in a manual checkpoint. Apply the additive migration before workers consume new notices in any approved environment. No commit, push, deployment or workbook edit.
+
+Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Next unfinished task is 11.23. Confirm an approved voucher issuance event before connecting gift voucher email. Existing vouchers are unissued drafts only. For 12.18 obtain the dispatch source and authorization before displaying Replacement sent. Do not infer a dispatch from a return or send live campaigns.
+
+## 26 December 2026 - Synthetic voucher and campaign queue safeguards
+
+Supplementary completed none. Original 15.12 and supplementary 17.3 remain open for operational evidence and approvals.
+
+11.23 remains partial. Finance and template authority, password, synthetic flag, enabled date range, unused balance and revision checks guard one audited preview per voucher. No recipient data is decrypted. 10.20, 10.21, 11.24 and 11.25 remain partial. Approved schedules use a nullable indexed available_at, a pinned template, eligibility checks and a stable test key. Uncertain transport results stop in review. Six focused SQLite tests and 163 assertions passed. Chromium captured a synthetic voucher and campaign with isolated queue workers, checked unsubscribe and responsive layouts at 390, 768 and 1440. MySQL 8.4.13 qa-mysql-7f873086936a passed 43 to 65 migration upgrade, 91 table restoration, rollback, contention and zero difference. No live delivery or issuance.
+
+Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Verify remaining operations checks, return safeguards and consolidated regression. Authorization still needed for voucher issuance and replacement dispatch.
+
+## 26 December 2026 - Operations and return authorization checks
+
+Supplementary completed none. Original 15.12 and supplementary 17.3 remain open for operational evidence and approvals.
+
+The deployment guide now specifies the scheduler, worker retry interval, secure backup handling and reconciliation. marketplace:ops-status --preflight reports configuration gaps without printing secrets. Health shows a cached completion age for the configured database or Redis worker. Five SQLite tests and 246 assertions passed including a redacted preflight, worker versus synchronous dispatch, encrypted restore, return transitions and rejected replacement status. Health Chromium passed 390, 768 and 1440. MySQL qa-mysql-47fdfaf23c0c passed application backup and restored all 91 tables after the populated 43 to 65 migration upgrade. Reconciliation difference zero. Composer strict validation, platform, audit, npm audit, JavaScript checks and Vite passed with optional fontaine warning.
+
+Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Confirm full SQLite regression and scheduled Chromium rerun. Replacement remains blocked. Approved in ReturnController means approved for refund only. Do not repurpose it for inventory dispatch.
+
+## 26 December 2026 - Final local verification and unresolved authorizations
+
+Supplementary completed none. Original 15.12 and supplementary 17.3 remain open for operational evidence and approvals.
+
+All 44 original and 366 supplementary IDs were reconciled. Both supplementary registers agree item by item. No new acceptance credit. Phase 13 and 14 remain at 100 percent and Phase 15 at 92.86 percent. Original 43/44 and supplementary 358/366 unchanged.
+
+New final isolated SQLite suite passed 214 tests and 3575 assertions in 403.148 seconds after formatting. Focused runs overlap. Scheduled simulation, revoked approver, transport review, duplicate claim, voucher preview, consent, event history, access control, encrypted upload recovery, preflight and invalid replacement status covered. New HTTPS Chromium QA_NOTICES_ONLY passed including scheduled test creation, in-memory worker processing, synthetic voucher and unsubscribe at 390, 768 and 1440. QA_HEALTH_ONLY also passed. Reused prior seller, customer, multi-seller checkout and keyboard browser journeys for unchanged functionality. Prior homepage baseline 23 queries at 1 and 128 products. The bounded query regression passed. Two isolated MySQL 8.4.13 restore runs verified 43 to 65 migrations, 91 tables, metadata, historical digest, contention, 1024 row rollback and zero settlement difference on 12000 net. One used the application backup command. Pint, four JS syntax checks, Vite, strict Composer validation, platform checks, Composer and npm audits and Git whitespace passed. Optional Vite fontaine warning only. No pending QA processes or interrupted tests.
+
+Outstanding 11.23 and external 6.34 require authorized issuance and separate redemption policy. Current voucher creation stores a hash and suffix only. Approve the issuing authority, funded event, liability, revocation, secure code delivery and recipient verification before live work. For 12.18 provide an approved replacement request source, who may approve and fulfil it, allowed quantities, stock reservation, return disposition, shipment tracking and refund exclusion rules. No such source exists in the return state machine. For 10.20, 10.21, 11.24 and 11.25 provide authorized production campaign execution, provider idempotency and delivery reconciliation evidence. Current tests only capture in memory. Missing campaign approval metadata suppresses old pending simulations. For 15.12 and 17.3 verify host supervision, scheduler, alerts, protected off-site restoration, recovery and release authorization. Live payment and courier verification remain separate. No development database writes, real sends, workbook edits or release actions. Include the NoticeEmail service and both additive migrations in a manual Git review before any separately approved deployment.
+
+Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Next unfinished task is 11.23. Obtain an approved issuance event and recipient delivery requirements. Keep issuance disabled until authorized. The local synthetic voucher preview, campaign scheduler and preflight checks are complete. No further local acceptance credit without the listed evidence.
+
+## 26 December 2026 - Notification corrections and verified Git checkpoint
+
+Both review findings are resolved. Queued email cancellations retain bounded retry with the original revision. An interrupted send, a transport exception or an exception after handoff leaves an uncertain submission in review. The worker checks the attempt before recording the outcome. Security email rejects a missing sent message. Authenticated verification responds with a generic 503 on failure. Reset and OTP responses preserve account privacy. Warnings omit recipients, tokens, OTPs and provider exception details. Customer, seller and administrator workflows retain existing authorization and review controls.
+
+The owner approved only nesbot/carbon 3.15.2 to 3.17.0 in this batch after PKSA-b3p7-s4gx-q5h5 and PKSA-nd2j-dhbc-377c. No other package changed this round. The earlier approved CommonMark patch remains. Composer strict validation, platform, installed and locked audits passed. npm audit found zero vulnerabilities. Pint, four JS syntax checks, Vite and Git whitespace passed. Vite skipped optional fontaine fallback optimization.
+
+Final patched SQLite regression passed 220 tests and 3659 assertions in 172.551 seconds. Focused 28 tests and 242 assertions and the pre-update regression overlap and are excluded from this count. Patched HTTPS Chromium passed 390, 768 and 1440 including keyboard submission, simulated verification 503 and re-enabled control, queued campaign, synthetic voucher, history and unsubscribe. The API error itself was verified separately in SQLite. Earlier unchanged seller and multi-seller browser evidence remains applicable. No live email or financial operation ran.
+
+Before the Carbon patch, isolated MySQL 8.4.13 qa-mysql-e3e19383eb07 verified the actual worker failure callback, recovery without replay, accepted and failed states, populated 43 to 65 migration upgrade, 91 restored tables from the application backup, historical digest, 1024 row rollback, duplicate and competing claims. Settlement net 12000, difference zero. No schema changes this batch. No development migration or database writes.
+
+Reverified existing supplementary 11.19, 11.20, 11.26-11.28 and 16.28 and original 15.11 without duplicate credit. Partial 10.20, 10.21, 11.23, 11.24, 11.25, 12.18 and 17.3 remain open. External 6.34 and original 15.12 remain outstanding. Operational approval requires live provider evidence, protected recovery, worker and scheduler confirmation and release sign-off.
+
+Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34). Original 43/44 verified, 1 incomplete. Phase 13 10/10, Phase 14 20/20, Phase 15 13/14.
+
+Git development at 1e2ec88. 67 modified, 3 untracked, zero staged. Include NoticeEmail and both additive notice migrations. QA sessions finished. No commit, push, deployment or workbook edits.
+
+Ready for owner review, manual commit and push on development. Next unfinished task is 11.23. Obtain an approved funded issuance event, authority and secure delivery rules. See the consolidated decision and approval register in PHASE_13_TO_15_FINAL_REPORT.md. No deployment approval.

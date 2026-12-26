@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Jobs\DeliverOrderNotice;
 use App\Services\CampaignPreview;
+use App\Services\NoticeEmail;
+use App\Services\OrderNotices;
+use App\Services\ReportFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,28 +25,39 @@ class AdminNoticeController extends Controller
         'adjustment' => ['adjustment-'],
         'account' => ['profile-'],
         'invitation' => ['invitation-'],
+        'registration' => ['welcome-'],
+        'payment_confirmation' => ['paid-'],
+        'seller_registration' => ['seller-registration-'],
         'payout' => ['payout-'],
     ];
 
     private const DRAFTS = [
-        'registration' => 'Welcome, :name.',
-        'verification' => 'Verify your email using :link.',
-        'reset' => 'Reset your password using :link.',
-        'payment_confirmation' => 'Payment confirmed for :number.',
-        'seller_registration' => 'Registration received for :seller.',
         'gift_voucher' => 'A gift voucher is available for :name.',
         'abandoned_cart' => 'Your cart is available at :link.',
         'marketing' => 'Hello :name. Manage marketing preferences at :link.',
     ];
 
+    /** @return array<string, string> */
+    private function topics(): array
+    {
+        $topics = config('marketplace.notices.templates') + OrderNotices::EMAIL_EVENTS + NoticeEmail::SECURITY + self::DRAFTS;
+        foreach (OrderNotices::EVENT_FAMILIES as $event => $family) {
+            $topics[$event] = $topics[$family];
+        }
+
+        return $topics;
+    }
+
     public function index(Request $request): View
     {
-        $topics = config('marketplace.notices.templates') + self::DRAFTS;
+        $topics = $this->topics();
         $channels = self::CHANNELS;
         $filters = $request->validate(['topic' => ['sometimes', Rule::in(array_keys($topics))], 'channel' => ['sometimes', Rule::in($channels)], 'status' => 'nullable|string|max:24']);
         $topic = $filters['topic'] ?? 'order';
+        $family = OrderNotices::EVENT_FAMILIES[$topic] ?? $topic;
         $draft = isset(self::DRAFTS[$topic]);
-        $channel = $draft ? 'email' : $filters['channel'] ?? 'in_app';
+        $emailOnly = isset((OrderNotices::EMAIL_EVENTS + NoticeEmail::SECURITY)[$topic]);
+        $channel = $draft || $emailOnly ? 'email' : $filters['channel'] ?? 'in_app';
         $history = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->paginate(10, ['*'], 'history')->withQueryString();
         $current = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->first();
         $body = $current->body ?? $topics[$topic];
@@ -53,9 +67,9 @@ class AdminNoticeController extends Controller
         $eventOnly = $request->boolean('event_only');
         $query = DB::table('notice_deliveries')->where('channel', $eventOnly && $topic === 'marketing' ? CampaignPreview::CHANNEL : $channel);
         if ($eventOnly && $topic !== 'marketing') {
-            if (isset(self::EVENTS[$topic])) {
-                $query->where(function ($events) use ($topic): void {
-                    foreach (self::EVENTS[$topic] as $prefix) {
+            if (isset(self::EVENTS[$family])) {
+                $query->where(function ($events) use ($family): void {
+                    foreach (self::EVENTS[$family] as $prefix) {
                         $events->orWhere('event_key', 'like', $prefix.'%');
                     }
                 });
@@ -66,13 +80,16 @@ class AdminNoticeController extends Controller
         $outcomes = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
         $deliveries = $query->when($request->filled('status'), fn ($query) => $query->where('status', $filters['status']))->latest('id')->paginate(20, ['id', 'status', 'attempts', 'created_at', 'updated_at'])->withQueryString();
 
-        return view('admin.notices', compact('draft', 'topics', 'topic', 'channel', 'channels', 'current', 'body', 'preview', 'history', 'deliveries', 'samples', 'outcomes', 'eventOnly'));
+        return view('admin.notices', compact('emailOnly', 'draft', 'topics', 'topic', 'family', 'channel', 'channels', 'current', 'body', 'preview', 'history', 'deliveries', 'samples', 'outcomes', 'eventOnly'));
     }
 
     public function save(Request $request): RedirectResponse
     {
-        $topics = config('marketplace.notices.templates') + self::DRAFTS;
+        $topics = $this->topics();
         $data = $request->validate(['current_password' => 'required|current_password:web', 'topic' => ['required', Rule::in(array_keys($topics))], 'channel' => ['required', Rule::in(self::CHANNELS)], 'body' => 'required|string|max:500', 'active' => 'required|boolean', 'revision' => 'required|integer|min:0']);
+        if (isset((OrderNotices::EMAIL_EVENTS + NoticeEmail::SECURITY)[$data['topic']]) && $data['channel'] !== 'email') {
+            throw ValidationException::withMessages(['channel' => 'This event supports email only.']);
+        }
         if (isset(self::DRAFTS[$data['topic']]) && ($data['active'] || $data['channel'] !== 'email')) {
             throw ValidationException::withMessages(['active' => 'These drafts are email previews only.']);
         }
@@ -88,6 +105,16 @@ class AdminNoticeController extends Controller
         $plain = preg_replace('~</?(?:p|strong|em)>|<br>~', '', $html);
         preg_match_all('/:[a-zA-Z_][a-zA-Z0-9_]*/', $plain, $htmlTokens);
         preg_match_all('/:[a-zA-Z_][a-zA-Z0-9_]*/', $data['subject'] ?? '', $subjectTokens);
+        if (isset(NoticeEmail::SECURITY[$data['topic']])) {
+            if ($subjectTokens[0]) {
+                throw ValidationException::withMessages(['subject' => 'Keep security links out of subjects.']);
+            }
+            foreach (['body' => $data['body'], 'html_body' => $html] as $field => $value) {
+                if ($value !== '' && (substr_count($value, ':link') !== 1 || ! preg_match('/(?:^|\s):link(?:\s|$)/', strip_tags($value)))) {
+                    throw ValidationException::withMessages([$field => 'Include :link once, separated by spaces or line breaks.']);
+                }
+            }
+        }
         if (array_diff($subjectTokens[0], $allowed[0])) {
             throw ValidationException::withMessages(['subject' => 'Unsupported subject variable.']);
         }
@@ -105,15 +132,28 @@ class AdminNoticeController extends Controller
         return back()->with('status', 'Template version saved. No message sent.');
     }
 
-    public function campaigns(): View
+    public function preview(Request $request, int $version, CampaignPreview $preview): RedirectResponse
     {
+        $request->validate(['current_password' => 'required|current_password:web']);
+        $preview->captureVersion($version);
+        $this->audit($request, 'template_preview_id', $version);
+
+        return back()->with('status', "Email revision #{$version} captured in memory. No external message sent.");
+    }
+
+    public function campaigns(Request $request): View
+    {
+        $filters = $request->validate([...ReportFilters::dates($request), 'group' => 'nullable|integer|min:1|exists:customer_groups,id']);
         $templates = DB::table('notice_templates')->where('channel', 'email')->whereIn('topic', ['marketing', 'abandoned_cart'])->whereNotNull('subject')->whereNotNull('template_name')->latest('id')->limit(100)->get();
         $groups = DB::table('customer_groups')->where('active', true)->orderBy('name')->get();
-        $campaigns = DB::table('marketing_campaigns as c')->join('notice_templates as t', 'c.template_id', '=', 't.id')->leftJoin('customer_groups as g', 'g.id', '=', 'c.group_id')->latest('c.id')->paginate(20, ['c.*', 't.subject', 't.body', 't.topic', 'g.name as audience']);
+        $campaigns = DB::table('marketing_campaigns as c')->join('notice_templates as t', 'c.template_id', '=', 't.id')->leftJoin('customer_groups as g', 'g.id', '=', 'c.group_id')
+            ->when(isset($filters['group']), fn ($query) => $query->where('c.group_id', $filters['group']))
+            ->latest('c.id')->paginate(20, ['c.*', 't.subject', 't.body', 't.topic', 'g.name as audience'])->withQueryString();
         $samples = CampaignPreview::SAMPLES;
 
-        $results = DB::table('notice_deliveries')->where('channel', CampaignPreview::CHANNEL)->whereIn('event_key', $campaigns->pluck('id')->map(fn ($id) => (string) $id))
-            ->selectRaw('event_key, status, COUNT(*) as total')->groupBy('event_key', 'status')->get()->groupBy('event_key');
+        $attempts = DB::table('notice_deliveries')->where('channel', CampaignPreview::CHANNEL)->whereIn('event_key', $campaigns->pluck('id')->map(fn ($id) => (string) $id));
+        ReportFilters::period($attempts, $request);
+        $results = $attempts->selectRaw('event_key, status, COUNT(*) as total, SUM(attempts) as attempts, MIN(available_at) as earliest')->groupBy('event_key', 'status')->get()->groupBy('event_key');
 
         return view('admin.campaigns', compact('results', 'templates', 'groups', 'campaigns', 'samples'));
     }
@@ -142,14 +182,19 @@ class AdminNoticeController extends Controller
             if ($mode === 'archive') {
                 DB::table('marketing_campaigns')->where('id', $campaign)->update(['archived_at' => now(), 'updated_at' => now()]);
             } elseif ($mode === 'queue') {
-                $customer = (int) $request->validate(['customer_id' => 'required|integer|min:1'])['customer_id'];
+                $validated = $request->validate(['customer_id' => 'required|integer|min:1', 'available_at' => 'nullable|date_format:Y-m-d\TH:i|after:now']);
+                $customer = (int) $validated['customer_id'];
+                $due = $request->date('available_at', '!Y-m-d\TH:i');
                 if (! $preview->eligible($row, $customer)) {
-                    throw ValidationException::withMessages(['customer_id' => 'Choose an eligible subscriber in this audience.']);
+                    throw ValidationException::withMessages(['customer_id' => 'Choose an eligible subscriber in this audience. For cart reminders, check the inactivity cutoff and checkout status.']);
                 }
                 $key = ['user_id' => $customer, 'event_key' => (string) $campaign, 'channel' => CampaignPreview::CHANNEL];
                 abort_if(DB::table('notice_deliveries')->where($key)->exists(), 409);
-                $id = DB::table('notice_deliveries')->insertGetId($key + ['marketing' => true, 'mandatory' => false, 'message' => 'Internal campaign simulation', 'status' => 'queued', 'created_at' => now(), 'updated_at' => now()]);
-                DeliverOrderNotice::dispatch($id)->afterCommit();
+                $id = DB::table('notice_deliveries')->insertGetId($key + ['marketing' => true, 'mandatory' => false, 'message' => 'Internal campaign simulation', 'email_snapshot' => json_encode(['revision' => $row->template_id, 'approved_by' => $request->user()->id], JSON_THROW_ON_ERROR), 'available_at' => $due, 'status' => $due ? 'scheduled' : 'queued', 'created_at' => now(), 'updated_at' => now()]);
+                if (! $due) {
+                    DeliverOrderNotice::dispatch($id)->afterCommit();
+                }
+                $this->audit($request, 'campaign_delivery_id', $id);
             } else {
                 $preview->capture($row);
             }
@@ -157,7 +202,7 @@ class AdminNoticeController extends Controller
         });
 
         if ($mode === 'queue') {
-            return back()->with('status', 'Simulation queued. External delivery disabled.');
+            return back()->with('status', $request->filled('available_at') ? 'Simulation scheduled. External delivery disabled.' : 'Simulation queued. External delivery disabled.');
         }
 
         return back()->with('status', $mode === 'archive' ? 'Campaign archived.' : 'Test captured in memory. No external message sent.');

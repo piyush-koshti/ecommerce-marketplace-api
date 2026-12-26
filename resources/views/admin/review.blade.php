@@ -14,7 +14,7 @@
         @if(auth()->user()->hasAdminPermission('reports.view'))
             <p>Matching products, newest first
             @foreach(['csv','xlsx'] as $format)
-                <a class="mx-2 underline" href="{{ route('admin.products',request()->only(['search','status','category','brand','seller','sku','barcode'])+['format'=>$format]) }}">Catalogue {{ strtoupper($format) }}</a>
+                <a class="mx-2 underline" href="{{ route('admin.products',request()->only(['search','status','category','brand','seller','sku','barcode','product_id','variant_id'])+['format'=>$format]) }}">Catalogue {{ strtoupper($format) }}</a>
             @endforeach
             </p>
         @endif
@@ -23,7 +23,7 @@
     @if($section === 'products' && $canReview)
         <details class="mb-3 rounded border p-3">
             <summary>Import approved product metadata</summary>
-            <p>Upload up to 100 rows. Blank cells clear the field. All rows must pass validation.</p>
+            <p>Upload up to 100 rows. Add an optional fourth column named description to replace product descriptions. Omit that column to preserve them. Blank cells clear the field. All rows must pass validation.</p>
             <form method="post" enctype="multipart/form-data" action="{{ route('admin.product.import') }}" class="grid gap-3">
                 @csrf
                 <label>CSV with header id,meta_title,meta_description<input class="block max-w-full" name="sheet" type="file" accept=".csv" required></label>
@@ -45,6 +45,8 @@
         <label>Status<input name="status" value="{{ request('status') }}"></label>
         @if($section==='products')
             <label>Category ID<input type="number" min="1" name="category" value="{{ request('category') }}"></label>
+            <label>Product ID<input type="number" min="1" name="product_id" value="{{ request('product_id') }}"></label>
+            <label>Variant ID<input type="number" min="1" name="variant_id" value="{{ request('variant_id') }}"></label>
             <label>Brand ID<input type="number" min="1" name="brand" value="{{ request('brand') }}"></label>
             <label>Variant barcode<input name="barcode" maxlength="100" value="{{ request('barcode') }}"></label>
             <label>Seller SKU<input name="sku" maxlength="180" value="{{ request('sku') }}"></label>
@@ -87,7 +89,7 @@
         @if($section==='products' && $canReview && $record->status==='pending_review')
             <label class="mb-2 flex items-center gap-2"><input class="max-w-5" type="checkbox" name="products[]" form="bulk-review" value="{{ $record->id }}">Select #{{ $record->id }} for bulk review</label>
         @endif
-        <details class="mb-4 rounded-xl border border-line bg-white p-5 [overflow-wrap:anywhere]">
+        <details @if($section === 'products' && request()->filled('product_id')) open @endif class="mb-4 rounded-xl border border-line bg-white p-5 [overflow-wrap:anywhere]">
             <summary class="cursor-pointer font-semibold">
                 #{{ $record->id }} · {{ $record->order_number ?? $record->name ?? $record->legal_business_name }}
                 <span class="ml-2 rounded-full bg-teal-50 px-3 py-1 text-sm text-teal-900">{{ str($record->status)->headline() }}</span>
@@ -152,7 +154,7 @@
                     <a class="underline" href="{{ route('admin.product.image',[$record,$image->id]) }}">Inspect image {{ $loop->iteration }} · {{ $image->alt_text }}</a>
                 @endforeach
                 @forelse($record->variants as $variant)
-                    <h2 class="font-semibold">{{ $variant->name }} (#{{ $variant->id }})</h2>
+                    <h2 id="variant-{{ $variant->id }}" class="font-semibold">{{ $variant->name }} (#{{ $variant->id }})</h2>
                     @if($measurements = \App\Support\ProductMeasurements::describe($variant,$displayUnits))
                         <p>{{ $measurements }}</p>
                     @endif

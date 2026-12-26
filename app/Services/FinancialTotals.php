@@ -18,6 +18,7 @@ final class FinancialTotals
             'earned-commissions','sales','commissions-earned','ledger' => new self(['amount_minor', 'commission_minor', 'net_minor'], null),
             'settlements','settlement-batches' => new self(['net_minor'], 'status'),
             'payouts','adjustments','refunds' => new self(['amount_minor'], 'status'),
+            'transactions' => new self(['amount_minor'], 'transaction_type'),
             'payments','discrepancies' => new self(['amount_minor', 'refunded_minor'], 'reconciliation'),
             'invoice-gst' => new self(InvoiceTaxReport::columns(), null),
             default => null
@@ -28,6 +29,9 @@ final class FinancialTotals
     {
         $currency = $row->currency ?? 'INR';
         $label = $this->group ? $row->{$this->group} : 'All';
+        if ($this->group === 'transaction_type') {
+            $label .= ' / '.$row->status;
+        }
         $key = $currency.' / '.$label;
         $this->groups[$key] ??= ['currency' => $currency, 'group' => $label, 'included' => 0, 'excluded' => 0] + array_fill_keys($this->fields, 0);
         $total = &$this->groups[$key];

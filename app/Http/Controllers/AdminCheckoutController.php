@@ -23,6 +23,16 @@ class AdminCheckoutController extends Controller
         $this->authorizeRule($request, $type);
         $request->validate(['code' => 'nullable|string|max:64', 'seller' => 'nullable|integer|min:0', 'edit' => 'nullable|integer|min:1']);
         $query = CheckoutRule::where('type', $type);
+        $source = null;
+        if ($type === 'tax') {
+            $request->validate(['copy' => 'nullable|integer|min:1|prohibits:edit', 'tax_class' => 'nullable|string|max:80']);
+            if ($request->filled('copy')) {
+                $source = (clone $query)->where('scope', 0)->whereNotNull('settings->tax_class')->findOrFail($request->integer('copy'));
+            }
+            if ($request->filled('tax_class')) {
+                $query->where('settings->tax_class', $request->input('tax_class'));
+            }
+        }
         $editing = $request->filled('edit') ? (clone $query)->where('scope', 0)->findOrFail($request->integer('edit')) : null;
         if ($request->filled('seller')) {
             $query->where('scope', $request->integer('seller'));
@@ -38,7 +48,7 @@ class AdminCheckoutController extends Controller
                 ->whereIn('c.id', $rules->pluck('id'))->orderByDesc('r.id')->paginate(20, ['c.code', 'r.order_id', 'r.created_at'], 'usage')->withQueryString();
         }
 
-        return view('admin.checkout', compact('rules', 'editing', 'type', 'revision', 'redemptions'));
+        return view('admin.checkout', compact('rules', 'editing', 'type', 'revision', 'redemptions', 'source'));
     }
 
     private function revision(CheckoutRule $rule): string

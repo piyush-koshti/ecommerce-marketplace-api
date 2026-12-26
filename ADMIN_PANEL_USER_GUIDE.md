@@ -82,9 +82,15 @@ Review current eligible subscribers shows current consent, not past membership. 
 
 Staff with seller view and approval permissions can create a named group in Sellers. Open a seller, select Change seller group, choose the group or Unassigned and confirm with the current password. Refresh after a stale edit. Use the Seller group filter to narrow the list. Grouping is administrative only and changes neither commissions nor access rights. Staff cannot group a seller they belong to.
 
+## Test a saved email
+
+Under Notifications select an event and Email, then load settings. After saving, check the revision number and enter your password under Test saved email in memory. This action renders the stored subject, plain text and optional formatted body using sample values. Unsaved edits are excluded. The mailbox exists only for the request. Testing creates an audit entry and does not activate the revision.
+
 ## Queue a campaign simulation
 
 Under Marketing, open Campaign drafts. Review the current eligible subscribers and enter a customer ID in an unarchived draft. Confirm Queue simulation with your password. The ID checks eligibility only. A worker uses the pinned content with sample values and an in-memory mailbox. No customer address is used for delivery. One simulation is allowed per draft and customer. Use a separate draft for a new test.
+
+For an abandoned cart simulation, the cutoff is midnight on the draft creation date in application time. Review current eligible subscribers opens that date in the report. Changing the report filter does not change the draft. The cart must be active, nonempty and older than that cutoff, including item and checkout updates. An open checkout excludes it. The worker checks again and suppresses a converted cart.
 
 Refresh the draft to check totals. Queued means waiting for the configured worker. Captured in memory means the simulated transport accepted the test. Suppressed means the audience, consent or draft no longer qualified. A transient failure can retry. These results are separate from actual delivery statistics. No automatic cart reminder is enabled.
 
@@ -119,6 +125,8 @@ In Settings change the stock label positions to control the order of availabilit
 Select Seller GST under Finance. Filter by seller account, order ID, seller order status and creation date. The row includes historical item and shipping tax before credits. Export the current selection as CSV or Excel. Compare component sums with GST Review for the same order. Never combine the two reports into a single tax total. The seller details warning checks all lines in the order.
 
 ## Reviewing credit notes
+
+The configured Credit issued label appears only when the issued credit note matches the adjustment and document evidence. Unreadable or inconsistent snapshots retain the review warning. This label never initiates a credit or marks a transfer as complete.
 
 Open Finance and select Credit Notes. Credit and tax amounts appear as positive INR minor units. The register checks the issued document against the seller order and recorded adjustment. A review warning leaves credit amounts blank. Check the original document and adjustment before using those records. Count only the applicable version and verify payment separately.
 
@@ -230,9 +238,17 @@ The buyer can apply one code per checkout. Review the discount before placing th
 Open an active top-level category or approved product to set its homepage position. Lower numbers take priority during the scheduled interval. Clearing the position removes the schedule. The first four root categories supply collections, each with up to four available products from that category and its immediate children. Empty sections stay hidden. Product priority also applies inside collections. Check inventory, seller approval and the schedule if an item is missing.
 
 
+## Inventory and catalogue navigation
+
+From Inventory choose Movement history for the offer and use the CSV or Excel links for the complete history. Users with catalogue access can open the exact product or variant. Product ID and Variant ID filters also apply to catalogue exports.
+
+Under Products, Import approved product metadata accepts a UTF-8 CSV up to 256 KB and 100 rows. Use id,meta_title,meta_description or append a fourth column called description. Quote commas inside fields. Blank fields clear values. Omit the fourth column to preserve existing product descriptions. Use each approved product ID once. A missing, unapproved or self-owned product prevents the entire import.
+
 ## Notifications and delivery review
 
-Select an event and channel, then load settings. Preview the subject and body with sample values. Formatted previews support p, strong, em and br without attributes. Blank HTML uses plain text. Draft email fields are for review and memory tests only. Use Only this event to narrow deliveries. Totals precede the status filter. Marketing simulations never establish provider delivery. Retry only failed in-app messages after checking the cause. Resolve uncertain external submissions with the provider before any manual action. Customers and sellers can manage their own preferences in Notifications.
+Select an event and channel, then load settings. Order confirmation, shipment (including partial shipment), delivery and cancellation can override the general order template. Return request, return acceptance and completed refund can override the adjustment template. Seller approval can override the account template. A disabled event uses the active family override or the configured default. Return acceptance does not establish a refund. Approval of a payout does not establish a transfer.
+
+Preview the subject and body with sample values. Formatted previews support p, strong, em and br without attributes. Blank HTML uses plain text. Draft email fields are for review and memory tests only. Use Only this event family to narrow deliveries. Totals precede the status filter. Marketing simulations never establish provider delivery. Retry only failed in-app messages after checking the cause. Resolve uncertain external submissions with the provider before any manual action. Customers and sellers can manage their own preferences in Notifications.
 
 
 ## Marketplace settings
@@ -242,6 +258,14 @@ Super administrators can review the ten most recent versions under Recent settin
 Checkout pauses affect quote options and new placements. They do not change existing orders or enable a payment method disabled by deployment. The maintenance notice is public. Keep internal operations details out of it. Display units and directory labels leave stored measurements and tax rules unchanged.
 
 
+## GST rule dates and offer assignments
+
+In GST rules, use the offer ID and enter the approved HSN, mode and rate. Filter by tax class to find an existing assignment, then choose Reuse class from offer to copy the terms to a new offer. Confirm the destination, dates, HSN and rate before saving. Each offer remains independent. To replace a rule use Edit instead. A destination state restricts the offer rule to that state. Blank dates leave the corresponding boundary open. Use an explicit UTC offset, for example 2027-01-01T00:00:00+05:30. The start is inclusive and the end is exclusive. Replacing a rule takes effect immediately. A future start does not retain the previous rate until that date. An unmatched offer blocks placement, even if its intended rate is zero. Verify the saved offer and re-quote after changes. Historical orders retain their original pricing. Checkout is INR only. Do not infer a currency conversion from a separate reporting currency.
+
+## Campaign review
+
+Filter simulation results by the draft's target group and the date the worker request was created. Compare the number of records with worker attempts to identify retries. Group membership and consent can change after queuing. Suppression is a valid outcome. These totals exclude provider email delivery and are not proof of customer contact. Under Marketing, use the separate dated email export for recorded provider outcomes.
+
 ## Operating checks and recovery
 
 Super administrators can open System health to inspect queue counts and the oldest ready job. Delayed jobs have a future availability time. Reserved jobs may still be running. Check the worker service and investigate failures before retrying. Use log severity counts for triage and keep raw logs private. The scheduler writes a heartbeat each minute. After three minutes without a tick, check the host schedule and shared cache. A tick does not establish that individual tasks succeeded.
@@ -249,3 +273,37 @@ Super administrators can open System health to inspect queue counts and the olde
 Backup time applies only when deployment scheduling is enabled. The application archive requires a dedicated key and ZIP encryption support. Creation checks the encrypted manifest and file hashes. Database dumps require MySQL and a compatible client. Protect private SQL files with encrypted storage and keep keys separate. Do not rely on file size or a successful command alone.
 
 For an authorized recovery drill, use only synthetic fixtures in a new isolated instance with no production access. Restore the SQL dump into an empty QA database. Compare migration count, table counts, keys, indexes, settings, notification states and financial snapshots. Extract the application archive into an empty private QA directory, compare every file to the encrypted manifest and reject missing or changed entries. Keep external integrations disabled. Record the results and stop the temporary server. Escalate discrepancies before any release decision.
+
+## Transactional email revisions and payment and seller notices
+
+In Notifications select payment_confirmation or seller_registration. Save inactive to disable future messages. Enable only after reviewing the subject, formatted preview and required variables. Delivery requires verified email and recipient preference. Changes apply to new notices only. Queued emails retain their name, subject, plain text and optional HTML on retry. A missing or unsafe subject uses Order update. Earlier queued messages retain plain text.
+
+## Account templates and verification
+
+Registration welcomes go to opted-in customers on first email verification. Verification and password reset are security messages. Use :link once in the plain body and once in any formatted body, separated from other words by spaces. Leave it out of the subject. The system supplies the signed or reset link and expiry warning. Disable the override to restore the usual security message.
+
+## Finance currency directory and reporting timezone
+
+Under Settings, choose the financial reporting timezone and enter currency display names one per line, for example INR Indian rupee. Omit a line to remove its label. Finance creation dates and filters use the selected zone. CSV and Excel exports keep original timestamps. Codes and amounts remain unchanged. Checkout uses INR.
+
+## Consolidated email and finance verification
+
+Keep voucher drafts unissued. Campaign captures use a local mailbox and do not establish delivery. Confirm replacement dispatch separately before relying on a status label. Production campaign delivery, real voucher redemption and release are still blocked.
+
+## Synthetic voucher and campaign queue safeguards
+
+For an enabled synthetic voucher within its validity dates, select Test voucher email after saving a named gift voucher email with a subject. The test uses sample data and is recorded once. It does not issue funds or decrypt a recipient. In Campaigns, confirm the eligible customer and optionally set the simulation time in application time. Check the next five-minute recovery run, worker status and simulation outcome. Never replay an uncertain submission without reconciliation.
+
+## Operations and return authorization checks
+
+Health shows the most recent completion on the configured database or Redis queue when shared cache is available. An idle worker may have no recent completion. Confirm the supervisor separately. A refund approval cannot authorize a replacement shipment. Escalate replacement requests for a documented decision.
+
+## Final local verification and unresolved authorizations
+
+Review scheduled simulations in Campaigns. Missing approval data or revoked permissions suppress pending tests. An outcome marked review requires reconciliation. Voucher previews remain synthetic. The preflight command checks configuration only. Require separate host and restore evidence before release.
+
+## Notification failures and recovery, 26 December 2026
+
+In Notifications select Email and filter by review. An exception during submission or an interrupted email worker can leave delivery uncertain. Automatic recovery leaves these rows untouched. Record the delivery ID, attempt count and time. Ask the authorized operator to reconcile the provider outcome before considering a new message. The manual retry control is limited to failed in-app notices.
+
+A cancelled queued submission can retry with its original revision while the recipient remains eligible. After the retry limit inspect the failure before taking action. A signed-in customer may see a temporary verification error if submission cannot be confirmed. Reset and OTP screens keep the same response for eligible and unknown accounts. Neither response confirms delivery. Never ask for a verification link, reset token or OTP.

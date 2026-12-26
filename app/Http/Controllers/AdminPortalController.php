@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\RecordStorefrontVisit;
-use App\Models\Cart;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\CampaignPreview;
 use App\Services\MarketplaceExport;
 use App\Services\ReportFilters;
 use App\Services\SellerFinance;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -36,17 +37,9 @@ class AdminPortalController extends Controller
         $carts = null;
         if (isset($filters['inactive_before'])) {
             $cutoff = $filters['inactive_before'].' 00:00:00';
-            $carts = Cart::active()->whereIn('user_id', (clone $eligible)->select('users.id'))
-                ->where('updated_at', '<', $cutoff)
-                ->whereHas('items')->whereDoesntHave('items', function (Builder $items) use ($cutoff): void {
-                    $items->whereNull('updated_at')->orWhere('updated_at', '>=', $cutoff);
-                })
-                ->whereNotExists(function (\Illuminate\Database\Query\Builder $sessions) use ($cutoff): void {
-                    $sessions->selectRaw('1')->from('checkout_sessions')->whereColumn('checkout_sessions.cart_id', 'carts.id')
-                        ->where(function (\Illuminate\Database\Query\Builder $dates) use ($cutoff): void {
-                            $dates->whereNull('updated_at')->orWhere('updated_at', '>=', $cutoff)->orWhere('expires_at', '>', now());
-                        });
-                })->select(['id', 'user_id'])->withSum('items', 'quantity')->withMax('items', 'updated_at')->orderByDesc('id')->paginate(20, ['*'], 'carts')->withQueryString();
+            $carts = CampaignPreview::inactiveCarts($cutoff)
+                ->whereIn('user_id', (clone $eligible)->select('users.id'))
+                ->select(['id', 'user_id'])->withSum('items', 'quantity')->withMax('items', 'updated_at')->orderByDesc('id')->paginate(20, ['*'], 'carts')->withQueryString();
         }
         $subscribers = $eligible->orderByDesc('users.id')->paginate(25, ['users.id', 'prefs.updated_at as preference_updated_at'])->withQueryString();
         $suppressed = User::customerAccounts()->join('notification_preferences as prefs', 'prefs.user_id', '=', 'users.id')->whereNotNull('prefs.marketing_suppressed_at')->orderByDesc('users.id')->paginate(25, ['users.id', 'prefs.marketing_suppressed_at'], 'blocked')->withQueryString();
@@ -270,7 +263,34 @@ class AdminPortalController extends Controller
         return view('admin.portal', compact('metrics', 'recent', 'registrations', 'activity', 'finance'));
     }
 
-    private function overviewOrders(Request $request, bool $applyDates = true): \Illuminate\Database\Query\Builder
+    private function ledgerSummary(Builder $orders): Collection
+    {
+        $groups = DB::table('seller_orders as so')
+            ->joinSub($orders->select('id', 'currency'), 'o', 'o.id', '=', 'so.order_id')
+            ->whereNotIn('so.status', ['pending_payment', 'expired'])
+            ->select('so.id', 'so.seller_account_id', 'o.currency')
+            ->selectRaw("case when exists (
+                select 1 from order_adjustments a
+                where a.seller_order_id = so.id
+                and (a.status = 'refunded' or (a.kind = 'cancel' and a.status in ('adjusted','refund_pending','approved','refund_denied')))
+                and not exists (
+                    select 1 from seller_ledger r where r.order_adjustment_id = a.id
+                    and r.seller_order_id = so.id and r.seller_account_id = so.seller_account_id
+                    and r.amount_minor = -CAST(a.amount_minor AS SIGNED)
+                )
+            ) then 1 else 0 end as missing_reversal");
+
+        return DB::query()->fromSub($groups, 'g')
+            ->leftJoin('seller_ledger as l', fn (JoinClause $join) => $join->on('l.seller_order_id', '=', 'g.id')->on('l.seller_account_id', '=', 'g.seller_account_id'))
+            ->selectRaw("g.currency, count(distinct g.id) - count(distinct case when l.event_key like 'order-%' then g.id end)
+                + count(l.id) - count(l.commission_minor)
+                + count(distinct case when g.missing_reversal = 1 then g.id end) as missing,
+                sum(case when l.event_key like 'order-%' or l.order_adjustment_id is not null then l.amount_minor else 0 end) as net_sales,
+                sum(l.commission_minor) as fees, sum(l.commission_minor) as commission, sum(l.amount_minor - l.commission_minor) as earnings")
+            ->groupBy('g.currency')->get();
+    }
+
+    private function overviewOrders(Request $request, bool $applyDates = true): Builder
     {
         $orders = DB::table('orders');
         if ($request->filled('seller_account_id')) {
@@ -301,18 +321,14 @@ class AdminPortalController extends Controller
         $online = $coverage ? DB::table('storefront_visits')->where('seen_at', '>', now()->subMinutes(5))->count() : null;
         foreach ([[$start, $end], [$previous, $start]] as [$first,$after]) {
             $period = $this->overviewOrders($request, false)->where('created_at', '>=', $first)->where('created_at', '<', $after);
-            $cohort = DB::table('seller_orders as so')->joinSub(clone $period, 'o', 'o.id', '=', 'so.order_id')
-                ->leftJoin('seller_ledger as l', 'l.seller_order_id', '=', 'so.id')
-                ->selectRaw('o.currency, sum(l.commission_minor) as fees, count(*) - count(l.commission_minor) as missing')
-                ->groupBy('o.currency')->get();
+            $cohort = $this->ledgerSummary(clone $period);
             $visits = $coverage ? DB::table('storefront_visits')->where('started_at', '>=', $first)->where('started_at', '<', $after) : null;
             $sessions = $visits?->count();
             $converted = $sessions ? $visits->join('visit_quotes', 'visit_id', '=', 'storefront_visits.id')->join('orders', 'orders.checkout_session_id', '=', 'visit_quotes.checkout_session_id')->distinct()->count('visit_id') : null;
             $comparison[] = ['sessions' => $sessions, 'converted' => $converted, 'from' => $first->toDateString(), 'through' => $after->copy()->subDay()->toDateString(), 'orders' => $period->count(), 'revenue' => $cohort];
         }
-        $groups = DB::table('seller_orders')->joinSub($orders->select('id', 'currency'), 'sales', 'sales.id', '=', 'seller_orders.order_id')->select('seller_orders.id', 'sales.currency');
-        $ledger = DB::table('seller_ledger')->joinSub(clone $groups, 'groups_for_orders', 'groups_for_orders.id', '=', 'seller_ledger.seller_order_id')
-            ->selectRaw('currency, count(*) - count(commission_minor) as missing, sum(commission_minor) as commission, sum(amount_minor - commission_minor) as earnings')->groupBy('currency')->get();
+        $groups = DB::table('seller_orders')->joinSub($orders->select('id', 'currency'), 'sales', 'sales.id', '=', 'seller_orders.order_id')->select('seller_orders.id', 'seller_orders.seller_account_id', 'sales.currency');
+        $ledger = $this->ledgerSummary(clone $orders);
         $refunds = DB::table('order_adjustments')->joinSub($groups, 'groups_for_orders', 'groups_for_orders.id', '=', 'order_adjustments.seller_order_id')
             ->where('status', 'refunded')->selectRaw('currency, sum(amount_minor) as refunded')->groupBy('currency')->get();
 
