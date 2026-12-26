@@ -1,5 +1,7 @@
 # Development progress
 
+26 December 2026 · Post-Carbon verification at development c47eebd. The synthetic voucher replay test now checks that a second administrator cannot replace the delivery or change preview history. No new acceptance credit. 11.23 remains partial and 6.34 externally blocked. See PHASE_15_FINAL_QA_REPORT.md for separate test results and PHASE_13_TO_15_FINAL_REPORT.md for approvals.
+
 ## 20 December recovery
 
 The 44-group register records 16 locally verified groups and 28 incomplete. The earlier full SQLite run passed 155 tests with 1,839 assertions. The later finance and workbook check passed 160 assertions. These counts overlap. No production approval. See the consolidated report for remaining work and the latest MySQL evidence.

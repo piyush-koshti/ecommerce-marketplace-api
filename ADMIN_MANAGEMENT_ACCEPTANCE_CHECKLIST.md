@@ -1,5 +1,7 @@
 ﻿# Supplementary acceptance
 
+26 December 2026 · Post-Carbon verification at development c47eebd. The synthetic voucher replay test now checks that a second administrator cannot replace the delivery or change preview history. No new acceptance credit. 11.23 remains partial and 6.34 externally blocked. See PHASE_15_FINAL_QA_REPORT.md for separate test results and PHASE_13_TO_15_FINAL_REPORT.md for approvals.
+
 26 December 2026 Notification corrections and Carbon security update checkpoint. 358 verified, 7 partial, zero pending, zero absent and one external (6.34). All 366 scores agree. See PHASE_15_FINAL_QA_REPORT.md for evidence.
 
 Use the audit status key. Each item requires a working integration and applicable permission, failure and browser checks.

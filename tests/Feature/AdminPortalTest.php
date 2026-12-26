@@ -590,6 +590,12 @@ class AdminPortalTest extends TestCase
             $this->post($url.'/preview', $input)->assertSessionHas('status');
             $delivery = DB::table('notice_deliveries')->where('event_key', (string) $id)->sole();
             $this->assertStringNotContainsString('private', $delivery->email_snapshot);
+            $previewAudits = DB::table('marketplace_audits')->where('action', 'admin.voucher.preview')->orderBy('id');
+            $history = $previewAudits->get()->all();
+            $this->actingAs($this->account('super_admin'))->post($url.'/preview', $input)->assertConflict();
+            $this->assertEquals($delivery, DB::table('notice_deliveries')->where('event_key', (string) $id)->sole());
+            $this->assertEquals($history, $previewAudits->get()->all());
+            $this->actingAs($actor);
             if ($revoke) {
                 $this->post($url, $password + ['revision' => 2, 'enabled' => 0])->assertSessionHas('status');
             } else {

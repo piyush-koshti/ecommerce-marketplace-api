@@ -1,5 +1,7 @@
 ﻿# Admin management feature audit
 
+26 December 2026 · Post-Carbon verification at development c47eebd. The synthetic voucher replay test now checks that a second administrator cannot replace the delivery or change preview history. No new acceptance credit. 11.23 remains partial and 6.34 externally blocked. See PHASE_15_FINAL_QA_REPORT.md for separate test results and PHASE_13_TO_15_FINAL_REPORT.md for approvals.
+
 26 December 2026 Notification corrections and Carbon security update checkpoint. 358 verified, 7 partial, zero pending, zero absent and one external (6.34). All 366 scores agree. See PHASE_15_FINAL_QA_REPORT.md for evidence.
 
 1 Implemented and verified. 2 Implemented but verification pending. 3 Partially implemented. 4 Not implemented. 5 Blocked by external requirements. Scores reflect the admin scope. A partial module score does not establish individual test coverage. A dash means no separate layer required. Browser 4 means no dedicated journey identified.

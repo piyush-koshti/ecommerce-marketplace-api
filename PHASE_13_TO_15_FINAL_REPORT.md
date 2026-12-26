@@ -836,6 +836,14 @@ Next unfinished task is 11.23. Obtain an approved issuance event and recipient d
 
 ## Consolidated decision and approval register, 26 December 2026
 
+### Owner authorization update · 26 December 2026
+
+Piyush Koshti approved the previously agreed local synthetic work for 11.23 and 6.34 only within the existing voucher safeguards. The replay regression is verified. Next, record the issuing role and approver, funded event and unique transaction reference, funding source and liability owner, verified recipient and secure handoff, expiry, cancellation and revocation rules. Redemption, reversal and reconciliation require separate policy and authorization. Keep funded issuance, external delivery and financial redemption disabled.
+
+Business policy decisions in the table remain open except the completed Carbon decision. Local approval does not extend to replacement dispatch or new marketing rules. Neither refund approval nor an action label authorizes a replacement. External testing requires explicit authorization and controlled evidence. Production release requires a separate owner decision.
+
+For 17.3 and 15.12 attach dated, redacted host compatibility and HTTPS checks, environment and secret protection review, supervisor restart and scheduler heartbeat records, monitoring alert receipt, protected off-site backup and isolated restore results with reconciliation, rollback rehearsal and operations sign-off. Record the responsible owner for each. No production evidence supplied in this batch.
+
 The owner may record decisions together. Approval to design a workflow does not authorize a payment, delivery or deployment.
 
 | Acceptance ID | Decision or evidence required | Current safeguard |

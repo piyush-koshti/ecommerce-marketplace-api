@@ -1,5 +1,5 @@
 ﻿ECOMMERCE MARKETPLACE | DEVELOPMENT HANDOVER
-Updated 26 December 2026 | Notification corrections and verified Git checkpoint
+Updated 26 December 2026 | Post-Carbon recovery and synthetic voucher replay
 
 RESUME HERE
 Ready for owner review, manual commit and push on development. Next unfinished task is 11.23. Obtain an approved funded issuance event, authority and secure delivery rules. See the consolidated decision and approval register in PHASE_13_TO_15_FINAL_REPORT.md. No deployment approval.
@@ -7,11 +7,12 @@ Preserve uncommitted changes. Use isolated fixtures only. Read AGENTS.md.
 
 PROJECT STATE
 C:\laragon\www\ecommerce-marketplace\api
-Branch development | HEAD 1e2ec88
-feat: complete advanced marketplace operations and verify end-to-end customer, seller and admin journeys
-Working tree after this batch has 67 modified and 3 untracked files (two migrations and NoticeEmail service). No staging.
-Keep this handover, LedgerReportTest, FinancialTotals, ReportFilters, SellerStatement and the finance review
-migration. No commit or push.
+Branch development | HEAD c47eebdda65f721b7912233cb7ab6bcad3dc66ab
+Initial tree clean. AdminPortalTest and nine checkpoint documents modified, unstaged. No commit or push.
+Owner approved isolated synthetic voucher work only for 11.23 and 6.34. No funded issuance, external delivery or financial redemption.
+SQLite 220 tests / 3659 assertions before test edit. Overlapping voucher tests after edit 2 / 75. Chromium admin passed all three widths.
+Post-Carbon MySQL qa-mysql-cdd16b7d2279 passed 65 migrations, 91 restored tables and settlement difference zero. See PHASE_15_FINAL_QA_REPORT.md.
+No new acceptance credit. Earlier Git and pre-Carbon evidence below is historical.
 Laravel 13, PHP 8.5, MySQL 8.4, Blade, Tailwind, JavaScript, Vite and Sanctum.
 Keep Phases 0-12 intact. Read AGENTS.md and applicable rules before editing.
 

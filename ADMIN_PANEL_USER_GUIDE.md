@@ -1,5 +1,7 @@
 ﻿# Admin panel guide
 
+A synthetic voucher preview belongs to the administrator who requested it. If another administrator receives a conflict, check the original delivery and audit record. A preview neither issues a voucher nor sends a redeemable code.
+
 Use Menu to collapse or expand navigation. Tab to a section and press Enter to toggle it. Account opens My profile and Sign out. A missing section can reflect your role. Access checks also run on the server.
 
 Finance users can filter Overview by order creation dates. The comparison defaults to seven calendar days ending today, including the partial current day. A custom range compares with an equally long immediately preceding range in the displayed application timezone. Other cards retain their own labels and filters.

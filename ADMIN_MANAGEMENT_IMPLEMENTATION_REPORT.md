@@ -1,5 +1,7 @@
 ﻿# Supplementary admin implementation
 
+26 December 2026 · Post-Carbon verification at development c47eebd. The synthetic voucher replay test now checks that a second administrator cannot replace the delivery or change preview history. No new acceptance credit. 11.23 remains partial and 6.34 externally blocked. See PHASE_15_FINAL_QA_REPORT.md for separate test results and PHASE_13_TO_15_FINAL_REPORT.md for approvals.
+
 The supplementary inventory counts 366 work items including engineering and verification criteria. Initial classifications were 8 verified, 9 pending, 235 partial, 113 absent and one external. This is a conservative working inventory. Several rows still use module-level evidence and need individual traceability. Do not use the totals as release approval.
 
 Existing Blade shell, permission checks and finance dashboard were reused. Four new navigation controls passed tests/admin_browser.py on isolated Laravel SQLite with Chromium at 390, 768 and 1440 pixels. Three analytics additions need populated browser checks. Three focused tests passed 320 assertions including calendar boundaries, role denial and multi-seller checkout. JS syntax, Vite build and Pint completed. No dependency, schema, API or privilege changes in this increment. Retain the previous 155-test full run as historical evidence only.

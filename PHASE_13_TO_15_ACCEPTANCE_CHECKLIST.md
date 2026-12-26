@@ -1,5 +1,7 @@
 # Phase 13–15 acceptance
 
+26 December 2026 · Post-Carbon isolated recovery passed. 15.12 remains incomplete pending operational evidence and release approval. No score changes.
+
 ## 20 December recovery
 
 The 44-group register records 16 locally verified groups and 28 incomplete. The earlier full SQLite run passed 155 tests with 1,839 assertions. The later finance and workbook check passed 160 assertions. These counts overlap. No production approval. See the consolidated report for remaining work and the latest MySQL evidence.

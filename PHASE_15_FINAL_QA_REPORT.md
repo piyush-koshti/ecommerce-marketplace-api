@@ -1,5 +1,14 @@
 # Interim verification
 
+## 26 December 2026 · Isolated post-Carbon checkpoint
+
+Carbon 3.17.0, development c47eebd. The initial tree was clean. Only tests and documentation changed. No frontend, backend, dependency or schema changes.
+
+- SQLite in memory with array mail passed 220 tests and 3,659 assertions before the test edit. After the edit the overlapping voucher subset passed 2 tests and 75 assertions. A different super admin received 409 on synthetic preview replay. The original delivery and preview audit history remained unchanged. No extra job or redemption was recorded.
+- Fresh loopback MySQL 8.4.13 qa-mysql-cdd16b7d2279 on port 13319 verified its data path before migration. Upgrade and replay passed 65 migrations. Recovery verified 91 tables and matching digest. Settlement net 12000 minor units, difference zero. Synthetic voucher SQL contention and duplicate rejection left 400 minor units. Campaign claims and interrupted mail quarantine passed without replay. This does not demonstrate funded issuance or external provider behavior.
+- Chromium admin navigation and voucher draft form passed at 390, 768 and 1440 px using temporary SQLite and array mail. Draft CSV checked at 390. Pint dirty, four JS syntax checks, Vite, Composer installed and locked audits and npm audit passed. QA processes exited.
+- No IDs advanced. Supplementary 358/366 verified, seven partial, one external, zero pending or absent. Original 43/44 with 13, 14 and 15 at 10/10, 20/20 and 13/14. Next is the 11.23 issuance policy decision.
+
 ## 20 December recovery
 
 The 44-group register records 16 locally verified groups and 28 incomplete. The earlier full SQLite run passed 155 tests with 1,839 assertions. The later finance and workbook check passed 160 assertions. These counts overlap. No production approval. See the consolidated report for remaining work and the latest MySQL evidence.
