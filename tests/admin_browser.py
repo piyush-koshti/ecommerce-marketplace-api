@@ -59,6 +59,21 @@ def check_campaign(page, origin, password, env):
                     "--no-interaction", "--quiet"], env=env, check=True, timeout=120)
     page.reload()
     expect(page.get_by_text("Captured in memory (1)", exact=True)).to_be_visible()
+    with closing(sqlite3.connect(env["DB_DATABASE"])) as qa, qa:
+        assert qa.execute("select count(*) from campaign_simulation_receipts").fetchone()[0] == 1
+        assert qa.execute("update notice_deliveries set status='review' where channel='campaign_test' and status='simulated'").rowcount == 1
+    page.reload()
+    for width in (768, 1440, 390):
+        page.set_viewport_size({"width": width, "height": 850})
+        expect(page.get_by_role("button", name="Check capture receipt")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.get_by_label("Current password for simulation").fill(password)
+    page.get_by_role("button", name="Check capture receipt").click()
+    page.get_by_role("button", name="Confirm", exact=True).click()
+    expect(page.get_by_text("Captured in memory (1)", exact=True)).to_be_visible()
+    with closing(sqlite3.connect(env["DB_DATABASE"])) as qa:
+        assert qa.execute("select status,attempts from notice_deliveries").fetchall() == [("simulated",1)]
+        assert qa.execute("select count(*) from jobs").fetchone()[0] == 0
 
 
 def check(page, origin, password, width, env):
@@ -426,7 +441,7 @@ def run(directory, analytics=False):
         sock.bind(("127.0.0.1", 0))
         address = "127.0.0.1:" + str(sock.getsockname()[1])
     origin = "http://" + address
-    env = dict(os.environ, DB_CONNECTION="sqlite", DB_DATABASE=str(db), DB_URL="(null)",
+    env = dict(os.environ, DB_CONNECTION="sqlite", DB_DATABASE=str(db), QA_BROWSER_DATABASE=str(db.resolve()), DB_URL="(null)",
                APP_ENV="testing", APP_DEBUG="false", APP_URL=origin, SESSION_DRIVER="database",
                SESSION_DOMAIN="(null)", SESSION_SECURE_COOKIE="false", MAIL_MAILER="array",
                CACHE_STORE="array", QUEUE_CONNECTION="database", DB_QUEUE_CONNECTION="sqlite",

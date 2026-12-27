@@ -1,4 +1,12 @@
-﻿## Isolated implementation checkpoint
+﻿## 27 December 2026 | Piyush Koshti | development 022e98b
+
+Original 43/44 (97.73%) unchanged. Phases 13 and 14 are 10/10 and 20/20. Phase 15 is 13/14 with 15.12 incomplete. Supplementary increased from 358/366 (97.81%) to 359/366 (98.09%). Both registers agree on every ID. Six partial (10.20, 10.21, 11.23, 11.24, 11.25, 17.3), one external (6.34), zero pending or absent.
+
+12.18 locally verified through authorized replacement shipment records, custom labels and three-role browser evidence. See PHASE_15_FINAL_QA_REPORT.md.
+
+## Historical entries through 26 December 2026
+
+## Isolated implementation checkpoint
 
 26 December 2026 | Development 62f63ef, initially clean. Piyush Koshti approved A-D for isolated local implementation. Earlier requests for local approval are superseded. No external or financial operations authorized.
 11.23 remains partial. A super administrator creates a dated draft. In tests only, separate finance approval binds a synthetic marketplace reference and liability to a verified recipient. Claim exposes the code once. Finance can cancel unused vouchers. No live issue, delivery or redemption. 6.34 remains external. Supplementary 358/366, original 43/44.
@@ -253,7 +261,7 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 12.15 Localisation / Pending â€” 1
 - 12.16 Localisation / Credit issued â€” 1
 - 12.17 Localisation / Refunded â€” 1
-- 12.18 Localisation / Replacement sent â€” 3
+- 12.18 Localisation / Replacement sent â€” 1
 - 12.19 Localisation / Dead on arrival â€” 1
 - 12.20 Localisation / Faulty â€” 1
 - 12.21 Localisation / Order error â€” 1

@@ -184,7 +184,7 @@ class AdminPortalTest extends TestCase
         $this->post('/admin/notices', $password + ['template_name' => 'Readers', 'subject' => 'Hi :name', 'topic' => 'marketing', 'active' => 0, 'channel' => 'email', 'revision' => 0, 'body' => 'Hello :name. Preferences :link'])->assertSessionHas('status');
         $this->post('/admin/campaigns', $password + ['template_id' => DB::table('notice_templates')->sole()->id, 'name' => 'Test'])->assertSessionHas('status');
         $path = '/admin/campaigns/'.DB::table('marketing_campaigns')->sole()->id;
-        foreach (['retry', 'unsubscribe', 'suppression', 'archive'] as $case) {
+        foreach (['retry', 'uncertain', 'unsubscribe', 'suppression', 'archive'] as $case) {
             $buyer = $this->account('customer');
             $prefs = DB::table('notification_preferences')->where('user_id', $buyer->id);
             $data = $password + ['customer_id' => $buyer->id, 'mode' => 'queue'];
@@ -209,6 +209,15 @@ class AdminPortalTest extends TestCase
                     $this->assertSame('retry', $record->sole()->status);
                 }
                 $this->app->forgetInstance(CampaignPreview::class);
+            } elseif ($case === 'uncertain') {
+                $mock = $this->partialMock(CampaignPreview::class);
+                $mock->shouldReceive('capture')->once()->andThrow(new TransportException('Unconfirmed fixture'));
+                $job->handle($notices);
+                $job->handle($notices);
+                $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'status' => 'review', 'attempts' => 1]);
+                $this->app->forgetInstance(CampaignPreview::class);
+
+                continue;
             } elseif ($case === 'unsubscribe') {
                 $this->actingAs($buyer)->patchJson('/api/v1/notifications/unsubscribe')->assertOk();
                 $this->getJson('/api/v1/notifications')->assertJsonCount(0, 'data.deliveries');
@@ -222,6 +231,17 @@ class AdminPortalTest extends TestCase
             $job->handle($notices);
             $this->assertSame($case === 'retry' ? 'simulated' : 'suppressed', $record->sole()->status);
             $this->assertSame($case === 'retry' ? 2 : 1, $record->sole()->attempts);
+            if ($case === 'retry') {
+                $receipt = DB::table('campaign_simulation_receipts')->sole();
+                $this->assertSame('marketplace-campaign-'.$id, $receipt->delivery_key);
+                $record->update(['status' => 'review']);
+                $url = '/admin/campaigns/deliveries/'.$id.'/reconcile';
+                $this->get('/admin/campaigns')->assertSee('Check capture receipt');
+                $this->post($url, $password)->assertSessionHas('status');
+                $this->post($url, $password)->assertNotFound();
+                $this->assertDatabaseCount('campaign_simulation_receipts', 1);
+                $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'status' => 'simulated', 'attempts' => 2]);
+            }
         }
         $this->get('/admin/campaigns')->assertSee('Captured in memory (1)')->assertSee('Simulation suppressed (3)');
         $this->get('/admin/campaigns?from='.today()->toDateString())->assertSee('Worker attempts for simulated records: 2');
@@ -229,6 +249,24 @@ class AdminPortalTest extends TestCase
         $this->get('/admin/campaigns?from=2026-12-25&until=2026-12-24')->assertSessionHasErrors('until');
         Mail::assertNothingSent();
         Mail::assertNothingQueued();
+    }
+
+    public function test_uncertain_campaign_without_receipt_stays_quarantined(): void
+    {
+        Queue::fake();
+        $admin = $this->account('super_admin');
+        $buyer = $this->account('customer');
+        $id = DB::table('notice_deliveries')->insertGetId([
+            'user_id' => $buyer->id, 'event_key' => '1', 'channel' => CampaignPreview::CHANNEL,
+            'status' => 'review', 'message' => 'Simulation', 'email_snapshot' => '{"revision":1}',
+            'marketing' => true, 'mandatory' => false, 'attempts' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $url = '/admin/campaigns/deliveries/'.$id.'/reconcile';
+        $this->actingAs($buyer, 'web')->post($url, ['current_password' => 'password'])->assertForbidden();
+        $this->actingAs($admin, 'web')->post($url, ['current_password' => 'password'])->assertSessionHasErrors('delivery');
+        (new DeliverOrderNotice($id))->handle(app(OrderNotices::class));
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'status' => 'review', 'attempts' => 1]);
+        Queue::assertNothingPushed();
     }
 
     public function test_group_campaign_rechecks_membership_before_capture(): void
@@ -493,7 +531,7 @@ class AdminPortalTest extends TestCase
     public function test_preflight_flags_unsafe_configuration_and_worker_completion_excludes_sync_jobs(): void
     {
         config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 60, 'app.debug' => true, 'marketplace.backup.archive_password' => 'hidden-fixture']);
-        $this->artisan('marketplace:ops-status --preflight')->expectsOutput('CHECK Scheduler heartbeat within two minutes')->expectsOutput('OK No deliveries awaiting reconciliation')->expectsOutput('CHECK Debug disabled')
+        $this->artisan('marketplace:ops-status --preflight')->expectsOutput('CHECK Asynchronous worker completion recorded in shared cache')->expectsOutput('OK No failed queue jobs')->expectsOutput('OK Application key configured')->expectsOutput('CHECK Scheduler heartbeat within two minutes')->expectsOutput('OK No deliveries awaiting reconciliation')->expectsOutput('CHECK Debug disabled')
             ->expectsOutput('CHECK Persistent queue with retry interval over 60 seconds')
             ->expectsOutput('CHECK Application archive protection configured')->expectsOutput('OK Migration files applied')->assertFailed();
         $this->freezeTime();

@@ -1,10 +1,12 @@
-﻿26 December 2026 | Local administration
+﻿# Admin panel guide
 
-Campaigns remain simulations. Use an explicitly opted-in, verified subscriber and approve the queued simulation with your current password. The subscriber report is a candidate list. Queueing and processing check the original cart, checkout activity, consent and suppression. A cart must be inactive for 24 hours. Each cart gets at most one reminder and a subscriber can receive one cart reminder per rolling seven days. Leave uncertain deliveries in review until provider reconciliation.
+## 27 December 2026 | Isolated simulations
 
-Voucher approval, verified claim, cancellation and replacement shipment are automated test workflows only. The admin draft controls cannot issue funded vouchers. Approving a refund never authorizes a replacement. Preflight flags a missing or stale scheduler heartbeat and unresolved delivery reviews.
+**Replacement.** A verified buyer can request a quantity from an eligible delivered item in My orders. This holds the entire line against another remedy. In Orders, operations staff review the request and confirm approval with their current password. The original seller enters a unique shipment reference such as QA-123 under Orders. The shipment label appears after the stock commitment. Stop on a review state and reconcile inventory. A refund does not authorize dispatch.
 
-# Admin panel guide
+**Voucher.** A super administrator saves a dated INR draft with an explicit expiry. A separate finance administrator uses the approved synthetic funding UUID and their current password. Check the liability in paise. Only the verified recipient can reveal the test code in My orders. The code appears once. Never copy it into support notes. Finance can cancel an unused simulation. These controls require the isolated QA environment.
+
+**Campaigns.** Obtain explicit opt-in. Only an active cart with 24 hours of inactivity and no open checkout qualifies. The limit is one reminder per cart and one per customer per rolling seven days. Unsubscribe immediately suppresses further marketing. For an uncertain simulation choose Check capture receipt and confirm your password. Missing proof leaves the delivery in review. Do not requeue an uncertain request.
 
 A synthetic voucher preview belongs to the administrator who requested it. If another administrator receives a conflict, check the original delivery and audit record. A preview neither issues a voucher nor sends a redeemable code.
 

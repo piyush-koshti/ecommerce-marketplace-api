@@ -59,12 +59,17 @@ class MarketplaceOperationsStatus extends Command
             $driver = config("queue.connections.$connection.driver");
             $password = config('marketplace.backup.archive_password');
             $tick = rescue(fn () => cache()->get('marketplace.scheduler.last_tick'), null, false);
+            $worker = rescue(fn () => cache()->get('marketplace.worker.last_processed'), null, false);
             $checks = [
+                'Asynchronous worker completion recorded in shared cache' => is_int($worker) && $worker > 0 && $worker <= now()->timestamp && in_array(config('cache.stores.'.config('cache.default').'.driver'), ['database', 'redis', 'memcached'], true),
+                'No failed queue jobs' => Schema::hasTable('failed_jobs') && ! DB::table('failed_jobs')->exists(),
+                'Application key configured' => filled(config('app.key')),
+                'Session SameSite configured' => in_array(config('session.same_site'), ['strict', 'lax', 'none'], true),
                 'Scheduler heartbeat within two minutes' => is_int($tick) && $tick <= now()->timestamp && $tick >= now()->subMinutes(2)->timestamp,
                 'No deliveries awaiting reconciliation' => Schema::hasTable('notice_deliveries') && ! DB::table('notice_deliveries')->where('status', 'review')->exists(),
                 'Production environment' => app()->environment('production'),
                 'Debug disabled' => ! config('app.debug'),
-                'HTTPS application URL' => parse_url((string) config('app.url'), PHP_URL_SCHEME) === 'https',
+                'HTTPS application URL' => parse_url((string) config('app.url'), PHP_URL_SCHEME) === 'https' && filled(parse_url((string) config('app.url'), PHP_URL_HOST)) && parse_url((string) config('app.url'), PHP_URL_USER) === null,
                 'Secure session cookies' => config('session.secure') && config('session.http_only'),
                 'MySQL database' => DB::connection()->getDriverName() === 'mysql',
                 'Persistent queue with retry interval over 60 seconds' => in_array($driver, ['database', 'redis'], true) && config("queue.connections.$connection.retry_after") > 60,

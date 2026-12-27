@@ -6,11 +6,32 @@ use Illuminate\Support\Facades\DB;
 
 final class IsolatedSimulation
 {
+    public static function available(): bool
+    {
+        if (! app()->runningUnitTests()) {
+            return false;
+        }
+        $connection = DB::connection();
+        if ($connection->getDriverName() === 'sqlite') {
+            $database = $connection->getDatabaseName();
+            if ($database === ':memory:') {
+                return true;
+            }
+            $path = realpath($database);
+
+            return $path && $path === getenv('QA_BROWSER_DATABASE') && basename($path) === 'browser.sqlite'
+                && realpath(dirname($path, 2)) === realpath(sys_get_temp_dir())
+                && preg_match('/^(marketplace-admin-|visit-qa-)[a-z0-9_]+$/i', basename(dirname($path)));
+        }
+
+        return $connection->getDriverName() === 'mysql' && (bool) getenv('QA_VOUCHER_DATA');
+    }
+
     public static function ensure(): void
     {
-        abort_unless(app()->runningUnitTests(), 403);
+        abort_unless(self::available(), 403);
         $connection = DB::connection();
-        if ($connection->getDriverName() === 'sqlite' && $connection->getDatabaseName() === ':memory:') {
+        if ($connection->getDriverName() === 'sqlite') {
             return;
         }
         $directory = getenv('QA_VOUCHER_DATA');

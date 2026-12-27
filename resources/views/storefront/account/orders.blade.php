@@ -6,6 +6,13 @@
     <h1>My orders</h1>
     <a href="{{ route('storefront.notifications') }}">Notifications and preferences</a>
     <a href="{{ route('tracking.form') }}">Track a guest order</a>
+    @if(\App\Support\IsolatedSimulation::available() && !request()->route('order'))
+        <section class="my-4 rounded-lg border p-4" aria-labelledby="voucher-title">
+            <h2 id="voucher-title">Synthetic gift vouchers</h2>
+            <p>Test codes are shown once. They have no monetary value.</p>
+            <div data-voucher-list aria-live="polite">Loading vouchers...</div>
+        </section>
+    @endif
     @unless(request()->route('order'))
         <form data-order-search class="flex flex-wrap items-end gap-3 mb-4" hidden role="search">
             <label>Order number or product

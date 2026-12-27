@@ -153,9 +153,21 @@ class AdminNoticeController extends Controller
 
         $attempts = DB::table('notice_deliveries')->where('channel', CampaignPreview::CHANNEL)->whereIn('event_key', $campaigns->pluck('id')->map(fn ($id) => (string) $id));
         ReportFilters::period($attempts, $request);
+        $reviews = (clone $attempts)->where('status', 'review')->orderBy('id')->get(['event_key', 'id'])->groupBy('event_key');
         $results = $attempts->selectRaw('event_key, status, COUNT(*) as total, SUM(attempts) as attempts, MIN(available_at) as earliest')->groupBy('event_key', 'status')->get()->groupBy('event_key');
 
-        return view('admin.campaigns', compact('results', 'templates', 'groups', 'campaigns', 'samples'));
+        return view('admin.campaigns', compact('reviews', 'results', 'templates', 'groups', 'campaigns', 'samples'));
+    }
+
+    public function reconcileCampaign(Request $request, int $delivery, CampaignPreview $preview): RedirectResponse
+    {
+        $request->validate(['current_password' => 'required|current_password:web']);
+        DB::transaction(function () use ($request, $delivery, $preview): void {
+            $preview->reconcile($delivery);
+            $this->audit($request, 'campaign_delivery_id', $delivery);
+        });
+
+        return back()->with('status', 'Simulation confirmed from the capture receipt. No message was resubmitted.');
     }
 
     public function campaign(Request $request, ?int $campaign = null): RedirectResponse

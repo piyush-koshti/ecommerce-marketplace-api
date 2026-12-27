@@ -11,8 +11,10 @@ use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
 use App\Services\Checkout\OrderAdjustments;
 use App\Services\Checkout\ParcelTracking;
+use App\Services\Checkout\Replacements;
 use App\Services\OrderNotices;
 use App\Support\Api\ApiResponse;
+use App\Support\IsolatedSimulation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +48,7 @@ class OrderController extends Controller
 
         $order->load(['sellerOrders.items', 'sellerOrders.shipments.items', 'histories']);
         $this->adjustments->describe($order);
+        app(Replacements::class)->describe($order->sellerOrders, true);
         foreach ($order->sellerOrders as $group) {
             $group->setAttribute('can_cancel', ! $order->pricing_review_required && $this->canCancel($order, $group));
         }
@@ -64,6 +67,9 @@ class OrderController extends Controller
         $cancelled = DB::table('order_adjustments')->whereIn('seller_order_id', $ids)->where('kind', 'cancel')->whereNotIn('status', ['requested', 'declined'])->get()->groupBy('seller_order_id');
         $collected = DB::table('cod_collections')->whereIn('seller_order_id', $ids)->get()->keyBy('seller_order_id');
         $manage = $request->user()->canForSeller($sellerAccount, 'orders.manage');
+        if ($manage) {
+            app(Replacements::class)->describe($orders->getCollection());
+        }
         $orders->through(function (SellerOrder $sellerOrder) use ($cancelled, $collected, $manage): SellerOrder {
             $rows = $cancelled->get($sellerOrder->id, collect());
             $used = $this->adjustments->quantities($rows);
@@ -91,6 +97,27 @@ class OrderController extends Controller
         });
 
         return ApiResponse::success($orders);
+    }
+
+    public function requestReplacement(Request $request, int $item, Replacements $service): JsonResponse
+    {
+        $data = $request->validate(['quantity' => 'required|integer|min:1']);
+        $id = $service->request($request->user(), $item, (int) $data['quantity']);
+
+        return ApiResponse::success(['id' => $id, 'status' => 'requested'], 201);
+    }
+
+    public function shipReplacement(Request $request, int $sellerAccount, int $replacement, Replacements $service): JsonResponse
+    {
+        IsolatedSimulation::ensure();
+        abort_unless(in_array($sellerAccount, $request->user()->managedOrderAccounts(), true), 403);
+        DB::table('replacements as r')->join('order_items as i', 'i.id', '=', 'r.order_item_id')
+            ->join('seller_orders as g', 'g.id', '=', 'i.seller_order_id')->where('g.seller_account_id', $sellerAccount)
+            ->where('r.id', $replacement)->firstOrFail(['r.id']);
+        $data = $request->validate(['reference' => ['required', 'string', 'regex:/^QA-[A-Z0-9-]{1,77}$/D']]);
+        $service->ship($request->user(), $replacement, $data['reference']);
+
+        return ApiResponse::success(['id' => $replacement, 'status' => 'replacement_sent']);
     }
 
     public function cancellations(Request $request): JsonResponse

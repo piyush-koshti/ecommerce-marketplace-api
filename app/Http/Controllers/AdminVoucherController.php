@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\DeliverOrderNotice;
 use App\Services\GiftVouchers;
 use App\Services\MarketplaceExport;
+use App\Support\IsolatedSimulation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -47,7 +48,28 @@ class AdminVoucherController extends Controller
         $template = DB::table('notice_templates')->where('topic', 'gift_voucher')->where('channel', 'email')->whereNotNull('subject')->whereNotNull('template_name')->latest('id')->value('id');
         $previews = DB::table('notice_deliveries')->where('channel', GiftVouchers::PREVIEW)->whereIn('event_key', $vouchers->pluck('id')->map(fn ($id) => (string) $id))->pluck('status', 'event_key');
 
-        return view('admin.vouchers', compact('template', 'previews', 'totals', 'vouchers', 'spent', 'history'));
+        $simulation = IsolatedSimulation::available();
+        $funding = collect();
+        if ($simulation) {
+            IsolatedSimulation::ensure();
+            $funding = DB::table('voucher_funding_references')->where('synthetic', true)->whereIn('voucher_id', $vouchers->pluck('id'))
+                ->get(['voucher_id', 'amount_minor', 'liability_owner', 'claimed_at', 'cancelled_at'])->keyBy('voucher_id');
+        }
+
+        return view('admin.vouchers', compact('simulation', 'funding', 'template', 'previews', 'totals', 'vouchers', 'spent', 'history'));
+    }
+
+    public function decide(Request $request, int $voucher, string $decision, GiftVouchers $service): RedirectResponse
+    {
+        IsolatedSimulation::ensure();
+        $data = $request->validate(['current_password' => 'required|current_password:web', 'reference' => $decision === 'approve' ? 'required|uuid' : 'prohibited']);
+        if ($decision === 'approve') {
+            $service->approveSynthetic($request->user(), $voucher, $data['reference']);
+        } else {
+            $service->cancelSynthetic($request->user(), $voucher);
+        }
+
+        return back()->with('status', $decision === 'approve' ? 'Synthetic voucher approved.' : 'Unused synthetic voucher cancelled.');
     }
 
     public function preview(Request $request, int $voucher, GiftVouchers $service): RedirectResponse

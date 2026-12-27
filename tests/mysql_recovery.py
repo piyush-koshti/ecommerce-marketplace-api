@@ -252,13 +252,18 @@ try:
     print(folder.name, process.pid, port, version)
     sql("CREATE DATABASE qa_source; CREATE DATABASE qa_restored", None)
     assert sql("SELECT DATABASE()") == "qa_source"
-    if os.getenv("QA_VOUCHER_ONLY") == "1":
+    replacement = os.getenv("QA_REPLACEMENT_ONLY") == "1"
+    if replacement or os.getenv("QA_VOUCHER_ONLY") == "1":
         migrate()
         env.update(QA_VOUCHER_DATA=str(data.resolve()), VIEW_COMPILED_PATH=str(folder))
         command = ["php", "vendor/bin/phpunit", "--do-not-cache-result", "tests/Feature/VoucherClaimTest.php"]
+        if replacement:
+            command = command[:-1] + ["--filter", "replacement_requires", "tests/Feature/Api/V1/ShoppingCheckoutOrdersTest.php"]
         setup = sp.run(command, env=env, stdout=sp.PIPE, stderr=sp.STDOUT)
         print(setup.stdout.decode(errors="replace").replace(password, "[private]").replace(env["APP_KEY"], "[private]")[:800])
         assert setup.returncode == 0
+        if replacement:
+            stock_before = int(sql("SELECT quantity_on_hand FROM inventory_items WHERE seller_offer_id=1"))
         racers = [sp.Popen(command, env=dict(env, QA_VOUCHER_RACER=str(i)), stdout=sp.PIPE, stderr=sp.STDOUT) for i in (1, 2)]
         try:
             for _ in range(300):
@@ -272,8 +277,14 @@ try:
                 print(output.decode(errors="replace").replace(password, "[private]").replace(env["APP_KEY"], "[private]")[:600])
                 assert racer.returncode == 0
             assert len(list(folder.glob("won-*"))) == 1
-            assert sql("SELECT COUNT(*) FROM marketplace_audits WHERE action='synthetic.voucher.claimed'") == "1"
-            print("One winner and one claim audit")
+            if replacement:
+                assert sql("SELECT COUNT(*) FROM marketplace_audits WHERE action='synthetic.replacement.shipped'") == "1"
+                assert sql("SELECT COUNT(*) FROM stock_reservations WHERE reference_type='replacement' AND status='committed'") == "1"
+                assert sql("SELECT quantity_on_hand,quantity_reserved FROM inventory_items WHERE seller_offer_id=1") == f"{stock_before-1}\t0"
+                print("One dispatch, one stock commitment, no outstanding hold")
+            else:
+                assert sql("SELECT COUNT(*) FROM marketplace_audits WHERE action='synthetic.voucher.claimed'") == "1"
+                print("One winner and one claim audit")
         finally:
             for racer in racers:
                 if racer.poll() is None:

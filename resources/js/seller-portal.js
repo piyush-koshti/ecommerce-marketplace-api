@@ -46,6 +46,11 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
         const next = {confirmed:'accepted',accepted:'processing',processing:'packed',packed:'shipped',shipped:'delivered'};
         return list.data.slice(0,manage?15:4).map(row=>`<article class="shopping-panel my-3 break-words"><strong>${esc(row.seller_order_number)}</strong> · ${esc(row.status)}
             ${row.items.map(i=>`<p>${Number(i.remaining_quantity)} × ${esc(i.product_name)} ${esc(i.variant_name||'')}</p>`).join('')}
+            ${row.items.filter(i=>i.replacement).map(i=>`<section class="my-3 break-words">
+                <strong>${esc(i.product_name)} / ${esc(i.replacement.label)}</strong>
+                <p>${Number(i.replacement.quantity)} units / ${esc(i.replacement.updated_at)} ${esc(i.replacement.reference || '')}</p>
+                ${manage && i.replacement.status==='approved' ? `<form data-replacement="${Number(i.replacement.id)}"><label>Simulation shipment reference<input name="reference" required pattern="QA-[A-Z0-9\\-]{1,77}" maxlength="80" placeholder="QA-123"></label><button class="button">Record replacement shipment</button></form>` : ''}
+            </section>`).join('')}
             ${row.shipments.map(t=>`<p>Parcel #${Number(t.id)} / ${esc(t.carrier_name)} · ${esc(t.tracking_number)} · ${esc(t.status)} ${t.tracking_url?'<a class="underline" rel="noreferrer noopener" href="'+esc(t.tracking_url)+'">Track with courier</a>':''} / Units ${t.items.reduce((sum,item)=>sum+Number(item.quantity),0)}</p>
             ${manage && row.status==='packed' && t.status==='created' ? `<details><summary>Edit parcel #${Number(t.id)} tracking</summary>
                 <form data-tracking="${row.id}" data-parcel="${t.id}">
@@ -397,6 +402,7 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                     url+='/payouts';
                 }
                 else if (d.reviewId) {url='/admin/seller-profiles/'+d.reviewId;method='PATCH';data.status=submit.value;}
+                else if (d.replacement) url+='/replacements/'+d.replacement;
                 else if (d.order) {url+='/orders/'+d.order+'/status';method='PATCH';data.status=submit.value;}
                 else if (d.tracking) {url+='/orders/'+d.tracking+'/shipments/'+d.parcel+'/tracking';method='PATCH';}
                 else if (d.dispatch) {url+='/orders/'+d.dispatch+'/shipments/'+d.parcel+'/dispatch';method='PATCH';}

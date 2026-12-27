@@ -22,6 +22,7 @@ use App\Services\Checkout\HistoricalPricing;
 use App\Services\Checkout\Replacements;
 use App\Services\CreditNoteReview;
 use App\Services\OrderNotices;
+use App\Support\IsolatedSimulation;
 use Database\Seeders\DemoCheckoutSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\QueryException;
@@ -43,7 +44,21 @@ use Tests\TestCase;
 
 class ShoppingCheckoutOrdersTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase {
+        refreshDatabase as private refreshSqlite;
+    }
+
+    public function refreshDatabase(): void
+    {
+        if (! getenv('QA_REPLACEMENT_ONLY')) {
+            $this->refreshSqlite();
+
+            return;
+        }
+        $this->assertSame('test_replacement_requires_separate_approval_and_original_seller', $this->name());
+        $this->assertSame('mysql', DB::connection()->getDriverName());
+        IsolatedSimulation::ensure();
+    }
 
     private ?string $previousAuthorization = null;
 
@@ -61,7 +76,9 @@ class ShoppingCheckoutOrdersTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(RolePermissionSeeder::class);
+        if (! getenv('QA_REPLACEMENT_ONLY') || ! getenv('QA_VOUCHER_RACER')) {
+            $this->seed(RolePermissionSeeder::class);
+        }
     }
 
     private function purchasableOffer(): array
@@ -1400,6 +1417,23 @@ class ShoppingCheckoutOrdersTest extends TestCase
 
     public function test_replacement_requires_separate_approval_and_original_seller(): void
     {
+        if (getenv('QA_REPLACEMENT_ONLY') && getenv('QA_VOUCHER_RACER')) {
+            $directory = dirname(getenv('QA_VOUCHER_DATA'));
+            $actor = User::findOrFail(DB::table('seller_users')->where('seller_account_id', 1)->value('user_id'));
+            touch($directory.'/ready-'.getenv('QA_VOUCHER_RACER'));
+            for ($i = 0; $i < 300 && ! file_exists($directory.'/start'); $i++) {
+                usleep(100000);
+            }
+            $this->assertFileExists($directory.'/start');
+            try {
+                app(Replacements::class)->ship($actor, 1, 'QA-RACE-'.getenv('QA_VOUCHER_RACER'));
+                touch($directory.'/won-'.getenv('QA_VOUCHER_RACER'));
+            } catch (HttpExceptionInterface $error) {
+                $this->assertSame(409, $error->getStatusCode());
+            }
+
+            return;
+        }
         Http::preventStrayRequests();
         [$owner,$seller,$product,$offer] = $this->purchasableOffer();
         $this->configureRazorpayCheckout($offer);
@@ -1425,11 +1459,21 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $admin->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
         [$outsider] = $this->purchasableOffer();
         $this->assertReplacementDenied(422, fn () => $service->request($customer, $item, 2));
-        $id = $service->request($customer, $item, 1);
+        $orderUrl = '/api/v1/orders/'.$receipt->json('data.id');
+        $sellerUrl = '/api/v1/seller/accounts/'.$seller->id;
+        $requestUrl = '/api/v1/order-items/'.$item.'/replacements';
+        $this->getJson($orderUrl, $buyer)->assertJsonPath('data.seller_orders.0.items.0.can_request_replacement', true);
+        $this->postJson($requestUrl, ['quantity' => 1], $staff)->assertNotFound();
+        $id = $this->postJson($requestUrl, ['quantity' => 1], $buyer)->assertCreated()->json('data.id');
+        $this->getJson($orderUrl, $buyer)->assertJsonPath('data.seller_orders.0.items.0.replacement.status', 'requested');
         $this->assertReplacementDenied(409, fn () => $service->request($customer, $item, 1));
         $this->assertReplacementDenied(403, fn () => $service->approve($owner, $id));
         $this->assertReplacementDenied(409, fn () => $service->ship($owner, $id, 'QA-1'));
-        $service->approve($admin, $id);
+        $this->app['auth']->shouldUse('web');
+        $this->post('/admin/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect('/admin');
+        $this->withoutVite()->get('/admin/orders')->assertOk()->assertSee('Approve replacement');
+        $this->post('/admin/replacements/'.$id.'/approve', ['current_password' => 'password'])->assertSessionHas('status');
+        $this->app['auth']->guard('web')->logout();
         $this->assertReplacementDenied(403, fn () => $service->ship($outsider, $id, 'QA-1'));
         $before = $offer->inventory()->firstOrFail()->quantity_on_hand;
         $offer->inventory()->update(['quantity_on_hand' => 0]);
@@ -1442,12 +1486,29 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertDatabaseHas('replacements', ['id' => $id, 'status' => 'approved', 'reservation_id' => null]);
         $this->assertDatabaseMissing('stock_reservations', ['reference_type' => 'replacement']);
         $offer->inventory()->update(['quantity_on_hand' => $before]);
-        $service->ship($owner, $id, 'QA-1');
+        if (getenv('QA_REPLACEMENT_ONLY')) {
+            return;
+        }
+        $shipmentUrl = $sellerUrl.'/replacements/'.$id;
+        $this->postJson($shipmentUrl, ['reference' => 'QA-1'], $this->authHeaders($outsider))->assertForbidden();
+        $this->postJson($shipmentUrl, ['reference' => 'invalid'], $staff)->assertUnprocessable();
+        $this->postJson($shipmentUrl, ['reference' => 'QA-1'], $staff)->assertOk()->assertJsonPath('data.status', 'replacement_sent');
+        DB::table('marketplace_preferences')->insert([
+            'actor_id' => $admin->id,
+            'settings' => json_encode(['display_labels' => ['replacement_sent' => ['label' => 'Replacement dispatched', 'active' => true]]], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+        ]);
+        $this->getJson($sellerUrl.'/orders', $staff)->assertOk()->assertSee('QA-1')->assertSee('Replacement dispatched');
+        $this->getJson($orderUrl, $buyer)->assertJsonPath('data.seller_orders.0.items.0.replacement.status', 'replacement_sent')->assertSee('QA-1');
+        $this->getJson($orderUrl, $this->authHeaders($outsider))->assertNotFound()->assertDontSee('QA-1');
         $this->assertReplacementDenied(409, fn () => $service->ship($owner, $id, 'QA-2'));
         $this->assertSame($before - 1, $offer->inventory()->firstOrFail()->quantity_on_hand);
         $this->assertDatabaseHas('replacements', ['id' => $id, 'shipment_reference' => 'QA-1', 'status' => 'shipped']);
         $this->assertSame(3, DB::table('marketplace_audits')->where('action', 'like', 'synthetic.replacement.%')->count());
         $this->postJson('/api/v1/order-items/'.$item.'/returns', ['quantity' => 1, 'reason' => 'Defect'], $buyer)->assertConflict();
+        DB::table('replacements')->where('id', $id)->update(['reservation_id' => null]);
+        $this->getJson($orderUrl, $buyer)->assertJsonPath('data.seller_orders.0.items.0.replacement.status', 'review')
+            ->assertDontSee('Replacement dispatched')->assertDontSee('QA-1');
     }
 
     private function assertReplacementDenied(int $status, callable $operation): void

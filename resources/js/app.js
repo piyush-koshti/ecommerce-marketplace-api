@@ -423,6 +423,45 @@ document.addEventListener('click', async event => {
     finally { button.textContent = label; button.disabled = false; }
 });
 
+async function loadVouchers(root) {
+    if (!token()) {
+        root.textContent = 'Sign in to see available vouchers.';
+        return;
+    }
+    const session = token();
+    const clear = () => { root.textContent = 'Reload to check voucher availability.'; };
+    window.addEventListener('pagehide', clear);
+    window.addEventListener('marketplace:session-expired', clear);
+    try {
+        const rows = await api('/vouchers');
+        if (session !== token()) return clear();
+        root.textContent = rows.length ? '' : 'No vouchers available to claim.';
+        for (const row of rows) {
+            const item = document.createElement('p');
+            item.className = 'my-3 break-all';
+            const button = document.createElement('button');
+            button.className = 'button';
+            button.textContent = 'Reveal test code once';
+            item.append(money(row.amount / 100) + ' / expires ' + row.expires_on + ' ', button);
+            root.append(item);
+            button.onclick = async () => {
+                button.disabled = true;
+                if (session !== token()) return clear();
+                try {
+                    const result = await api('/vouchers/' + row.id + '/claim', {method:'POST'});
+                    if (session !== token()) return clear();
+                    item.textContent = 'One-time test code: ' + result.code;
+                } catch {
+                    item.textContent = 'Code unavailable. Reload to check the claim status.';
+                }
+            };
+        }
+    } catch {
+        root.textContent = 'Vouchers could not be loaded.';
+    }
+}
+if ($('[data-voucher-list]')) loadVouchers($('[data-voucher-list]'));
+
 async function loadOrders(){
  const root=$('[data-orders]');if(!root)return;
  if(!token()){root.innerHTML='<p>Sign in to view your orders.</p><a href="/account/login">Sign in</a>';return;}
@@ -469,6 +508,10 @@ ${s.items.filter(item => item.remaining_quantity > 0).map(item => `<label class=
 <input class="block rounded border p-2" name="reason" required maxlength="500"></label>
 <button type="submit" class="button">Request cancellation</button>
 <span role="alert"></span></form>` : ''}${(s.items||[]).map(i=>`<p>${esc(i.product_name)} ${esc(i.variant_name||"")} · ${money(i.unit_price)} × ${Number(i.quantity)} — ${money(i.line_total)}</p>
+${i.replacement ? `<p class="break-words">${esc(i.replacement.label)} / ${Number(i.replacement.quantity)} units / ${esc(i.replacement.updated_at)} ${esc(i.replacement.reference || '')}</p>` : ''}
+${i.can_request_replacement ? `<form class="flex flex-wrap items-end gap-3" data-replacement-item="${Number(i.id)}">
+<label>Replacement quantity<input class="w-20 rounded border p-2" type="number" name="quantity" required min="1" max="${Number(i.returnable_quantity)}" value="1"></label>
+<button class="button">Request replacement</button><p>Simulation only. This will block returns for this item.</p><p role="alert"></p></form>` : ''}
 ${returnForm(i)}${i.seller_offer_id ? `<form data-reorder="${Number(i.id)}" class="flex flex-wrap items-center gap-3">
 <label>Quantity <input class="w-20 rounded border p-2" name="quantity" type="number" min="1" max="1000" value="${Number(i.quantity)}" required></label>
 <button class="button" type="submit">Buy again at current price</button>
@@ -542,7 +585,7 @@ async function loadCancellations(page = 1) {
 loadCancellations();
 
 $('[data-orders]')?.addEventListener('submit', async event => {
-    const form = event.target.closest('[data-return-item]');
+    const form = event.target.closest('[data-return-item], [data-replacement-item]');
     if (!form) return;
     event.preventDefault();
     const button = form.querySelector('button');
@@ -550,12 +593,13 @@ $('[data-orders]')?.addEventListener('submit', async event => {
     button.disabled = true;
     button.textContent = 'Submitting…';
     try {
-        await api('/order-items/' + form.dataset.returnItem + '/returns', { method: 'POST', body: new FormData(form) });
+        const action = form.dataset.replacementItem ? form.dataset.replacementItem + '/replacements' : form.dataset.returnItem + '/returns';
+        await api('/order-items/' + action, { method: 'POST', body: new FormData(form) });
         location.reload();
     } catch (error) {
         form.querySelector('[role="alert"]').textContent = error.message;
         button.disabled = false;
-        button.textContent = 'Request return';
+        button.textContent = form.dataset.replacementItem ? 'Request replacement' : 'Request return';
     }
 });
 

@@ -1,6 +1,7 @@
 <x-admin-shell title="Voucher drafts">
     <p>Draft records only. No funds, codes or messages are issued. Financial redemption is disabled. Amounts are INR minor units (paise).</p>
     @php($manage = auth()->user()->hasRole('super_admin') && auth()->user()->hasAdminPermission('finance.reconcile'))
+    @php($finance = $simulation && auth()->user()->hasRole('finance_admin') && auth()->user()->hasAdminPermission('finance.reconcile'))
     @if($manage)
         <details class="my-4 rounded-xl bg-white p-5">
             <summary>Create voucher draft</summary>
@@ -56,7 +57,22 @@
                     </form>
                 @endif
             @endif
-            @if($manage)
+            @php($allocation = $funding->get($row->id))
+            @if($allocation)
+                <p>Simulation / {{ $allocation->cancelled_at ? 'Cancelled' : ($allocation->claimed_at ? 'Claimed' : 'Approved') }}</p>
+                <p>Marketplace liability (paise) {{ $allocation->cancelled_at ? 0 : $row->value_minor - $spent->get($row->id, 0) }} / Funding headroom {{ $allocation->amount_minor - $row->value_minor }}</p>
+            @endif
+            @if($finance && ($allocation ? !$allocation->cancelled_at && !$spent->has($row->id) : $row->revision === 1 && $row->expires_on >= today()->toDateString()))
+                <form method="post" class="my-3 flex flex-wrap items-end gap-3" action="{{ route('admin.vouchers.decide', [$row->id, $allocation ? 'cancel' : 'approve']) }}">
+                    @csrf
+                    @unless($allocation)
+                        <label>Approved synthetic funding reference<input name="reference" required maxlength="36" autocomplete="off"></label>
+                    @endunless
+                    <label>Current password<input type="password" name="current_password" required autocomplete="current-password"></label>
+                    <button>{{ $allocation ? 'Cancel unused simulation' : 'Approve synthetic voucher' }}</button>
+                </form>
+            @endif
+            @if($manage && !$allocation)
                 <form class="flex flex-wrap items-end gap-3" method="post" action="{{ route('admin.vouchers.save',$row->id) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $row->revision }}">

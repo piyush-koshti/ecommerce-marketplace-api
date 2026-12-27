@@ -1,4 +1,12 @@
-﻿## Isolated implementation checkpoint
+﻿## 27 December 2026 | Piyush Koshti | development 022e98b
+
+Original 43/44 (97.73%) unchanged. Phases 13 and 14 are 10/10 and 20/20. Phase 15 is 13/14 with 15.12 incomplete. Supplementary increased from 358/366 (97.81%) to 359/366 (98.09%). Both registers agree on every ID. Six partial (10.20, 10.21, 11.23, 11.24, 11.25, 17.3), one external (6.34), zero pending or absent.
+
+12.18 locally verified through authorized replacement shipment records, custom labels and three-role browser evidence. See PHASE_15_FINAL_QA_REPORT.md.
+
+## Historical entries through 26 December 2026
+
+## Isolated implementation checkpoint
 
 26 December 2026 | Development 62f63ef, initially clean. Piyush Koshti approved A-D for isolated local implementation. Earlier requests for local approval are superseded. No external or financial operations authorized.
 11.23 remains partial. A super administrator creates a dated draft. In tests only, separate finance approval binds a synthetic marketplace reference and liability to a verified recipient. Claim exposes the code once. Finance can cancel unused vouchers. No live issue, delivery or redemption. 6.34 remains external. Supplementary 358/366, original 43/44.
@@ -207,7 +215,7 @@ Earlier dated entries describe their respective checkpoints.
 |10.18|Marketing|Preview|AdminNoticeController, OrderNotices, CampaignPreview and DeliverOrderNotice|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.19|Marketing|Test send|Campaign preview using ArrayTransport and synthetic recipients|1|1|1|1|1|1|1|No external delivery by design|Keep isolated transport|
 |10.20|Marketing|Queue|CampaignPreview and DeliverOrderNotice via database queue|3|3|3|1|1|1|1|Scheduled password-approved simulations recheck eligibility. External delivery remains disabled|Production campaign workflow requires separate authorization|
-|10.21|Marketing|Duplicate prevention|Unique key, conditional claim, retry tests and MySQL contention e87e79213ea8|3|3|3|1|1|1|1|Stable delivery key and review quarantine verified locally only|Verify provider idempotency before external activation|
+|10.21|Marketing|Duplicate prevention|Unique key, conditional claim, retry tests and MySQL contention e87e79213ea8|3|3|3|1|1|1|1|Capture receipt and review quarantine verified locally only|Verify provider idempotency before external activation|
 |10.22|Marketing|Outcomes|Campaign reporting and membership rechecks, simulated outcomes separate from provider records|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |10.23|Marketing|Permissions|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |11.1|Templates|Order confirmation|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
@@ -232,8 +240,8 @@ Earlier dated entries describe their respective checkpoints.
 |11.20|Templates|Reset|Broker support and private failure responses for overrides and default notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.21|Templates|Payment confirmation|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.22|Templates|Seller registration|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
-|11.23|Templates|Gift voucher|GiftVouchers and DeliverOrderNotice synthetic preview|3|3|3|1|1|1|1|Synthetic finance approval and one-time claim tested|Live funding, handoff and reconciliation pending|
-|11.24|Templates|Abandoned cart|Pinned campaign revision, consent and worker eligibility|3|3|3|1|1|2|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
+|11.23|Templates|Gift voucher|GiftVouchers, finance controls and recipient claim API|3|3|3|1|1|1|1|Synthetic finance approval and one-time claim tested|Live funding, handoff and reconciliation pending|
+|11.24|Templates|Abandoned cart|Pinned cart and template, rolling limits and worker eligibility|3|3|3|1|1|1|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
 |11.25|Templates|Marketing|Pinned campaign revision, consent and worker eligibility|3|3|3|1|1|2|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
 |11.26|Templates|Name|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.27|Templates|Subject|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
@@ -255,7 +263,7 @@ Earlier dated entries describe their respective checkpoints.
 |12.15|Localisation|Pending|MarketplaceLabels and return settings|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.16|Localisation|Credit issued|CreditNoteReview matched issued versions and MarketplaceLabels|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |12.17|Localisation|Refunded|MarketplaceLabels and return settings|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
-|12.18|Localisation|Replacement sent|MarketplaceLabels and isolated Replacements service|3|2|2|1|1|2|2|Synthetic replacement approval and stock commitment tested|Connect to verified replacement dispatch without inferring it from a return|
+|12.18|Localisation|Replacement sent|Scoped order and seller APIs, MarketplaceLabels, Replacements, admin Orders and QA_JOURNEY=replacement|1|1|1|1|1|1|1|Local synthetic shipment verified. No real fulfilment|Retain three-role check and concurrent dispatch test|
 |12.19|Localisation|Dead on arrival|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.20|Localisation|Faulty|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.21|Localisation|Order error|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
@@ -375,7 +383,7 @@ Earlier dated entries describe their respective checkpoints.
 |16.29|Verification|Whitespace|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |17.1|Integration|Phase 13 additions|Phase 13 and 14 integration, AdminPortalTest and multi-seller journeys|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |17.2|Integration|Phase 14 additions|Phase 13 and 14 integration, AdminPortalTest and multi-seller journeys|1|1|1|1|1|1|1|Repeat in regression|Retain test|
-|17.3|Integration|Phase 15 integration|Original register|3|-|3|-|-|3|4|Preflight, worker telemetry and isolated 65 migration recovery checked. Original 15.12 host evidence incomplete|Reconcile Phase 15 after host and recovery approval|
+|17.3|Integration|Phase 15 integration|Original register|3|-|3|-|-|3|4|Preflight, worker telemetry and isolated 69 migration recovery checked. Original 15.12 host evidence incomplete|Reconcile Phase 15 after host and recovery approval|
 |18.1|Documentation|Audit|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
 |18.2|Documentation|Supplementary acceptance|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
 |18.3|Documentation|Implementation report|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|

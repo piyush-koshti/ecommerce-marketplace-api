@@ -1,3 +1,16 @@
+## 27 December 2026 | Piyush Koshti | development 022e98b
+
+Original 43/44 (97.73%) unchanged. Phases 13 and 14 are 10/10 and 20/20. Phase 15 is 13/14 with 15.12 incomplete. Supplementary increased from 358/366 (97.81%) to 359/366 (98.09%). Both registers agree on every ID. Six partial (10.20, 10.21, 11.23, 11.24, 11.25, 17.3), one external (6.34), zero pending or absent.
+
+12.18 verified locally. Customer order details, seller orders, the seller portal and administrator Orders now share the replacement state. Only a shipped record with a synthetic reference and a matching committed reservation exposes the localized replacement_sent label. An approved refund cannot create it. Existing whole-line exclusion and return eligibility remain in place.
+11.23 partial. Finance controls bind approved synthetic funding, show marketplace liability and cancel unused vouchers. The verified recipient can list and claim through the authenticated voucher API. One-time responses use private, no-store caching. The existing draft export stays masked. No live funding, delivery or financial redemption.
+10.20, 10.21, 11.24, 11.25 partial. Unique delivery and template receipts support password-confirmed review without another send. Missing proof leaves the record quarantined. Existing consent, pinned cart, rolling limits and worker checks remain active. No production provider selected.
+17.3 and 15.12 remain open. Preflight now checks worker completion, failed jobs, the application key, SameSite and the HTTPS host. See the consolidated responsibility and decision register in PHASE_13_TO_15_FINAL_REPORT.md.
+
+Next open task is 11.23 live funding reconciliation design. Record the authoritative approved funding event, handling of unallocated funding and cancellation/reversal accounting with finance before connecting any live facility. Keep 6.34 blocked. Provider-specific evidence, returned-stock disposition for mixed remedies and named production operators remain outstanding. No live test or deployment authorized.
+
+## Historical entries through 26 December 2026
+
 ## Isolated implementation checkpoint
 
 26 December 2026 | Development 62f63ef, initially clean. Piyush Koshti approved A-D for isolated local implementation. Earlier requests for local approval are superseded. No external or financial operations authorized.
@@ -849,7 +862,22 @@ Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34
 
 Next unfinished task is 11.23. Obtain an approved issuance event and recipient delivery requirements. Keep issuance disabled until authorized. The local synthetic voucher preview, campaign scheduler and preflight checks are complete. No further local acceptance credit without the listed evidence.
 
-## Consolidated decision and approval register, 26 December 2026
+## Consolidated decision and approval register, 27 December 2026
+
+### Release responsibilities and evidence still required
+
+Piyush Koshti retains release authority. The operational roles below are proposed assignments. Named operators, the live environment and all external activities still require owner authorization. Use redacted evidence only.
+
+| Accountable role | Required evidence before release | Hold or recovery action |
+|---|---|---|
+| Hosting and security operator, unassigned | Verify the actual HTTPS origin, certificate and redirects. Trust only documented ingress addresses and headers, strip client-supplied forwarding headers and test direct spoofed HTTPS headers. Check secure, HTTP-only and SameSite cookies. Keep secrets outside source and logs. Verify access control, key recovery and rotation. | Hold traffic if the origin, scheme or secret boundary fails. Preserve the key needed to read historical encrypted data. |
+| Queue and scheduler operator, unassigned | Record supervised worker startup, restart after failure, timeout below retry interval, shared cache, the minute scheduler and a completed asynchronous canary. Check oldest queued job, failed jobs and review counts. Verify alert receipt and escalation. | Pause affected dispatch. Reconcile unknown submissions with provider status using the original key before any retry. An idle worker timestamp alone cannot prove supervision. |
+| Database and recovery operator, unassigned | Verify backup encryption, off-site access controls and restore authorization. Restore into an empty isolated target and compare migration history, keys, counts, order digest, inventory holds, voucher liabilities and settlement differences. Record recovery time and acceptable data loss with the owner. | Keep the source intact. Stop writers, retain evidence and reconcile intervening changes before an authorized cutover. Prefer compatible code rollback. Never drop new history tables to roll back an application release. |
+| Finance and delivery owners, unassigned | Approve live funding event mapping, cancellation treatment, unit-level return disposition, provider idempotency and bounce handling. Obtain independent payment and courier evidence. | Keep real vouchers, redemptions, marketing and dispatch disabled. Escalate unexplained differences and missing receipts. |
+| Release owner, Piyush Koshti | Review preflight, isolated restoration, rollback rehearsal and all external evidence. Record a separate release decision. | Production acceptance stays incomplete until sign-off. |
+
+Local 12.18 covers the shipment label only. The current test workflow holds an entire item line while a replacement exists. Mixing a refund with replacement units or changing the disposition of returned stock still requires a separate decision. The 27 December approval scope remains limited to isolated synthetic activity.
+
 
 ### Owner authorization update · 26 December 2026
 

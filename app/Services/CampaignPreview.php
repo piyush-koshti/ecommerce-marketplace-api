@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mime\Email;
 
@@ -97,6 +98,7 @@ class CampaignPreview
             $authorized = ($actor?->canEnterAdministration() && $actor->hasRole('super_admin')
                 && $actor->hasAdminPermission('roles.manage') && $actor->hasAdminPermission('customers.view') && $actor->hasAdminPermission('reports.view'));
             if ($authorized && $campaign && ! $campaign->archived_at && ($approval['revision'] ?? null) === $campaign->template_id && $this->eligibleCart($campaign, $delivery->user_id, $delivery) !== false) {
+                $campaign->delivery_id = $delivery->id;
                 $campaign->delivery_key = 'marketplace-campaign-'.$delivery->id;
                 try {
                     $this->capture($campaign);
@@ -111,7 +113,32 @@ class CampaignPreview
 
     public function capture(object $row): void
     {
-        $this->captureVersion($row->template_id, $row->delivery_key ?? null);
+        if (! isset($row->delivery_id)) {
+            $this->captureVersion($row->template_id);
+
+            return;
+        }
+        $key = ['delivery_id' => $row->delivery_id, 'template_id' => $row->template_id, 'delivery_key' => $row->delivery_key];
+        if (! DB::table('campaign_simulation_receipts')->where($key)->exists()) {
+            $this->captureVersion($row->template_id, $row->delivery_key);
+            DB::table('campaign_simulation_receipts')->insert($key + ['captured_at' => now()]);
+        }
+    }
+
+    public function reconcile(int $id): void
+    {
+        $delivery = DB::table('notice_deliveries')->where('channel', self::CHANNEL)->where('status', 'review')
+            ->where('id', $id)->lockForUpdate()->firstOrFail();
+        $snapshot = json_decode($delivery->email_snapshot, true, flags: JSON_THROW_ON_ERROR);
+        $proof = DB::table('campaign_simulation_receipts')->where('delivery_id', $id)
+            ->where('delivery_key', 'marketplace-campaign-'.$id)->where('template_id', $snapshot['revision'])
+            ->lockForUpdate()->first();
+        if (! $proof) {
+            throw ValidationException::withMessages(['delivery' => 'No matching capture receipt. Delivery remains in review.']);
+        }
+        DB::table('notice_deliveries')->where('id', $id)->update([
+            'status' => 'simulated', 'reminded_at' => $delivery->reminder_cart_id ? $proof->captured_at : null, 'updated_at' => now(),
+        ]);
     }
 
     public function captureVersion(int $id, ?string $key = null): void

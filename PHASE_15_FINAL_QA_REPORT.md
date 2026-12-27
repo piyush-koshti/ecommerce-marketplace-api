@@ -1,3 +1,16 @@
+## 27 December 2026 | Piyush Koshti | development 022e98b
+
+Original 43/44 (97.73%) unchanged. Phases 13 and 14 are 10/10 and 20/20. Phase 15 is 13/14 with 15.12 incomplete. Supplementary increased from 358/366 (97.81%) to 359/366 (98.09%). Both registers agree on every ID. Six partial (10.20, 10.21, 11.23, 11.24, 11.25, 17.3), one external (6.34), zero pending or absent.
+
+SQLite consolidated regression passed 224 tests / 3,777 assertions. Overlapping focused results are separate. Replacement 1/44, replacement and voucher 2/86, campaign, replacement and preflight 7/163. Additional custom-label, missing reservation and uncertain capture checks 3/98. Final campaign rerun after Pint 2/51. The consolidated run started before the last test-only additions.
+MySQL 8.4.13 on verified loopback instances. qa-mysql-5de4a0aa335e replacement setup 1/30, contenders 1/3 and 1/4. One dispatch and one unit committed with zero outstanding holds. qa-mysql-5f7973909a34 voucher setup 1/13, contenders 1/2 each. One winner and one claim audit. SQLite synthetic liability after unused cancellation was zero and after 1 paise simulated use on a separate 1,000 paise fixture was 999 paise.
+qa-mysql-c74a642834dd verified forward migration and replay, 69 migrations, 94 restored tables, indexes, foreign keys, row counts, campaign contention, quarantine and unchanged financial digest. Application backup restored into an empty isolated target. Net settlement 12,000 minor units with zero difference. The three prior migrations plus campaign_simulation_receipts ran only in isolation. No development schema count inferred.
+Chromium at 390, 768 and 1440 px passed replacement, finance approval, recipient code display and admin checks including campaign receipt review. Reload did not reissue the code. Resolution kept one attempt and no queued job. Composer locked audit and npm audit found no advisories. JavaScript syntax, Vite, Pint and Git whitespace passed. Vite skipped optional fontaine optimization. QA servers closed.
+
+Resolved during QA. The original browser run lacked a usable OpenSSL binary. The installed Git OpenSSL enabled local HTTPS. The first replacement run exposed the separate seller portal projection. Connecting it fixed the missing form. Admin tests use the login session. A reused query builder after update returned an incomplete projection, so the receipt check now reads the persisted row independently. All affected checks passed on rerun.
+
+## Historical entries through 26 December 2026
+
 ## Isolated implementation checkpoint
 
 26 December 2026 | Development 62f63ef, initially clean. Piyush Koshti approved A-D for isolated local implementation. Earlier requests for local approval are superseded. No external or financial operations authorized.

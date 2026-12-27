@@ -72,7 +72,8 @@ class VoucherClaimTest extends TestCase
         $this->assertVoucherDenied(409, fn () => $service->approveSynthetic($finance, $id, $reference));
         $this->assertNull($funds->sole()->voucher_id);
         $funds->where('reference', $reference)->update(['amount_minor' => 1000]);
-        $service->approveSynthetic($finance, $id, $reference);
+        $this->actingAs($finance, 'web')->get('/admin/vouchers')->assertOk()->assertSee('Approve synthetic voucher');
+        $this->post('/admin/vouchers/'.$id.'/approve', ['reference' => $reference, 'current_password' => 'password'])->assertSessionHas('status');
         $this->assertDatabaseHas('voucher_funding_references', ['voucher_id' => $id, 'liability_owner' => 'marketplace']);
         $this->assertVoucherDenied(409, fn () => $service->approveSynthetic($finance, $id, $reference));
         $this->assertVoucherDenied(404, fn () => $service->claimSynthetic($requester, $id));
@@ -86,11 +87,18 @@ class VoucherClaimTest extends TestCase
         if (getenv('QA_VOUCHER_DATA')) {
             return;
         }
-        $code = $service->claimSynthetic($recipient, $id);
+        $url = '/api/v1/vouchers/'.$id.'/claim';
+        $this->actingAs($requester, 'sanctum')->getJson('/api/v1/vouchers')->assertJsonCount(0, 'data');
+        $this->postJson($url)->assertNotFound();
+        $this->actingAs($recipient, 'sanctum')->getJson('/api/v1/vouchers')->assertJsonPath('data.0.id', $id)->assertDontSee($recipient->email);
+        $code = $this->postJson($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json('data.code');
+        $this->actingAs($requester, 'web');
         $this->assertDatabaseHas('gift_vouchers', ['id' => $id, 'code_hash' => hash('sha256', $code)]);
         $this->assertVoucherDenied(409, fn () => $service->claimSynthetic($recipient, $id));
         $this->assertVoucherDenied(403, fn () => $service->cancelSynthetic($recipient, $id));
-        $service->cancelSynthetic($finance, $id);
+        $this->actingAs($finance, 'web')->post('/admin/vouchers/'.$id.'/cancel', ['current_password' => 'password'])->assertSessionHas('status');
+        $this->get('/admin/vouchers')->assertSee('Marketplace liability (paise) 0')->assertDontSee($code);
+        $this->actingAs($requester, 'web');
         $this->post('/admin/vouchers/'.$id, ['revision' => 4, 'enabled' => 1, 'current_password' => 'password'])->assertConflict();
         $this->assertVoucherDenied(409, fn () => $service->simulate($id, 1, (string) Str::uuid()));
         $events = DB::table('marketplace_audits')->where('action', 'like', 'synthetic.voucher.%')->orderBy('id')->get();
@@ -108,6 +116,7 @@ class VoucherClaimTest extends TestCase
         $this->assertSame(999, $service->simulate($second, 1, (string) Str::uuid()));
         $this->assertVoucherDenied(409, fn () => $service->cancelSynthetic($finance, $second));
         $this->assertDatabaseHas('gift_vouchers', ['id' => $second, 'enabled' => true]);
+        $this->actingAs($finance, 'web')->get('/admin/vouchers')->assertSee('Marketplace liability (paise) 999')->assertDontSee($code);
     }
 
     private function assertVoucherDenied(int $status, callable $operation): void

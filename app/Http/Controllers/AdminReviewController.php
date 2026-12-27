@@ -15,6 +15,7 @@ use App\Models\SellerAccount;
 use App\Models\SellerOffer;
 use App\Models\SellerOrder;
 use App\Services\Checkout\ParcelTracking;
+use App\Services\Checkout\Replacements;
 use App\Services\MarketplaceExport;
 use App\Services\Payments\RazorpayGateway;
 use App\Services\Payments\RazorpayWebhooks;
@@ -262,6 +263,14 @@ class AdminReviewController extends Controller
         return to_route('admin.orders', ['split' => $group->seller_order_number])->with('status', 'Parcel tracking saved.');
     }
 
+    public function approveReplacement(Request $request, int $replacement, Replacements $service): RedirectResponse
+    {
+        $request->validate(['current_password' => 'required|current_password:web']);
+        $service->approve($request->user(), $replacement);
+
+        return back()->with('status', 'Synthetic replacement approved for seller fulfilment.');
+    }
+
     public function orders(Request $request): View|StreamedResponse
     {
         $filters = $request->validate(['search' => 'nullable|string|max:100', 'customer' => 'nullable|integer|min:1', 'seller' => 'nullable|integer|min:1', 'tracking' => 'nullable|string|max:150', 'split' => 'nullable|string|max:50', 'payment' => 'nullable|string|max:40', 'from' => 'nullable|date_format:Y-m-d', 'until' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')]]);
@@ -331,6 +340,9 @@ class AdminReviewController extends Controller
         }
         if ($section === 'orders') {
             $extra['canDocument'] = $request->user()->hasAdminPermission('orders.manage') && ($request->user()->hasRole('super_admin') || $request->user()->hasRole('operations_admin'));
+            if ($extra['canDocument']) {
+                app(Replacements::class)->describe($records->getCollection()->pluck('sellerOrders')->collapse());
+            }
             $canReadNotes = $request->user()->roles()->whereIn('roles.name', ['super_admin', 'operations_admin', 'support_agent'])->exists();
             $extra['publishedNotes'] = $canReadNotes ? DB::table('order_customer_notes')->whereIn('order_id', $records->getCollection()->modelKeys())->latest('id')->get()->groupBy('order_id') : null;
             $extra['notes'] = $canReadNotes ? DB::table('admin_notes')->whereIn('order_id', $records->getCollection()->modelKeys())->latest('id')->get()->groupBy('order_id') : null;

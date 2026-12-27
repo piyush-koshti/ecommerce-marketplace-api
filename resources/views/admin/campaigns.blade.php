@@ -58,6 +58,13 @@
                     <p>Earliest scheduled test {{ $result->earliest }} {{ config('app.timezone') }}</p>
                 @elseif($result->status === 'review')
                     <p>Uncertain outcome. Review before any further action.</p>
+                    @foreach($reviews->get($row->id, []) as $delivery)
+                        <form class="my-2 grid gap-2" action="{{ route('admin.campaigns.reconcile', $delivery->id) }}" method="post">
+                            @csrf
+                            <label>Current password for simulation #{{ $delivery->id }}<input type="password" required name="current_password" autocomplete="current-password"></label>
+                            <button>Check capture receipt</button>
+                        </form>
+                    @endforeach
                 @endif
                 <p>Worker attempts for {{ $result->status }} records: {{ $result->attempts }}</p>
             @empty

@@ -9,6 +9,7 @@ use App\Models\SellerOrder;
 use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
 use App\Services\Checkout\OrderAdjustments;
+use App\Services\Checkout\Replacements;
 use App\Services\OrderNotices;
 use App\Support\Api\ApiResponse;
 use Illuminate\Database\Query\Builder;
@@ -247,8 +248,11 @@ class PortalController extends Controller
         if (! empty($filters['status'])) {
             $orders->where('status', $filters['status']);
         }
-        $result['orders'] = $orders->with('items:id,seller_order_id,product_name,variant_name,seller_sku,quantity', 'shipments.items', 'order:id,shipping_address_snapshot')->latest('id')->paginate(15);
+        $result['orders'] = $orders->with('items:id,seller_order_id,seller_offer_id,product_name,variant_name,seller_sku,quantity', 'shipments.items', 'order:id,shipping_address_snapshot')->latest('id')->paginate(15);
         $page = $result['orders']->getCollection();
+        if ($result['manage_orders']) {
+            app(Replacements::class)->describe($page);
+        }
         $adjustments = DB::table('order_adjustments')->whereIn('seller_order_id', $page->modelKeys())
             ->where(fn ($cases) => $cases->where('kind', 'cancel')->orWhere('status', 'refunded'))
             ->get(['id', 'seller_order_id', 'kind', 'status', 'lines'])->groupBy('seller_order_id');
@@ -268,6 +272,7 @@ class PortalController extends Controller
             $used = app(OrderAdjustments::class)->quantities($cases->where('kind', 'cancel'));
             foreach ($group->items as $item) {
                 $item->setAttribute('remaining_quantity', $item->quantity - ($used[$item->id] ?? 0));
+                $item->makeHidden('seller_offer_id');
                 $item->setAttribute('unpacked', $item->remaining_quantity - $packed->get($item->id, collect())->sum('quantity'));
             }
         }

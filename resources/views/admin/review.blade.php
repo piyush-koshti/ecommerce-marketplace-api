@@ -215,6 +215,21 @@
                         @else
                             <p>Historical line tax or discount incomplete · review required</p>
                         @endif
+                        @if($item->replacement)
+                            <section class="my-3 rounded-lg border p-3 break-words">
+                                <h4>{{ $item->replacement['label'] }} / {{ $item->replacement['quantity'] }} units</h4>
+                                <p>Simulation #{{ $item->replacement['id'] }} / {{ $item->replacement['updated_at'] }}</p>
+                                @if($item->replacement['reference'])
+                                    <p>Shipment reference {{ $item->replacement['reference'] }}</p>
+                                @elseif($item->replacement['status'] === 'requested')
+                                    <form class="flex flex-wrap items-end gap-3" method="post" action="{{ route('admin.replacements.approve', $item->replacement['id']) }}">
+                                        @csrf
+                                        <label>Current password<input required type="password" autocomplete="current-password" name="current_password"></label>
+                                        <button>Approve replacement</button>
+                                    </form>
+                                @endif
+                            </section>
+                        @endif
                     @endforeach
                     @forelse($group->shipments as $shipment)
                         <x-parcel-summary :shipment="$shipment">

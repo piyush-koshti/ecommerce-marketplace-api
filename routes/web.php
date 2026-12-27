@@ -48,6 +48,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         Route::middleware(['role:super_admin', 'permission:roles.manage'])->controller(AdminNoticeController::class)->group(function (): void {
             Route::post('marketing/{customer}/suppression', [AdminPortalController::class, 'suppression'])->whereNumber('customer')->middleware(['permission:customers.view', 'permission:reports.view', 'throttle:10,1,marketing'])->name('marketing.suppression');
             Route::get('marketing', [AdminPortalController::class, 'marketing'])->middleware(['permission:customers.view', 'permission:reports.view'])->name('marketing');
+            Route::post('campaigns/deliveries/{delivery}/reconcile', 'reconcileCampaign')->whereNumber('delivery')->middleware(['role:super_admin', 'permission:roles.manage', 'permission:customers.view', 'permission:reports.view', 'throttle:10,1,campaign-reconcile'])->name('campaigns.reconcile');
             Route::get('campaigns', 'campaigns')->middleware(['permission:customers.view', 'permission:reports.view'])->name('campaigns');
             Route::post('campaigns/{campaign?}', 'campaign')->whereNumber('campaign')->middleware(['permission:customers.view', 'permission:reports.view', 'throttle:10,1,campaigns'])->name('campaigns.save');
             Route::get('notices', 'index')->name('notices');
@@ -67,6 +68,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         });
         Route::middleware(['role:super_admin,finance_admin', 'permission:finance.view'])->controller(AdminFinanceController::class)->group(function (): void {
             Route::get('vouchers', [AdminVoucherController::class, 'index'])->name('vouchers');
+            Route::post('vouchers/{voucher}/{decision}', [AdminVoucherController::class, 'decide'])->whereNumber('voucher')->whereIn('decision', ['approve', 'cancel'])->middleware(['role:finance_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-finance'])->name('vouchers.decide');
             Route::post('vouchers/{voucher}/preview', [AdminVoucherController::class, 'preview'])->whereNumber('voucher')->middleware(['role:super_admin', 'permission:finance.reconcile', 'permission:roles.manage', 'throttle:10,1,voucher-preview'])->name('vouchers.preview');
             Route::post('vouchers/{voucher?}', [AdminVoucherController::class, 'save'])->whereNumber('voucher')->middleware(['role:super_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-drafts'])->name('vouchers.save');
             Route::get('balances/{seller}/statement', 'accountStatement')->name('balance.statement');
@@ -93,6 +95,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         Route::post('balances/{seller}/commission', [AdminReviewController::class, 'commission'])->middleware(['role:super_admin,finance_admin', 'permission:finance.reconcile', 'throttle:5,1,commission'])->name('commission');
         Route::middleware('role:super_admin,operations_admin')->group(function (): void {
             Route::middleware('permission:orders.manage')->group(function (): void {
+                Route::post('replacements/{replacement}/approve', [AdminReviewController::class, 'approveReplacement'])->whereNumber('replacement')->middleware(['permission:orders.view', 'throttle:10,1,replacement-approve'])->name('replacements.approve');
                 Route::get('cases/{adjustment}/evidence', [ReturnController::class, 'evidence'])->whereNumber('adjustment')->name('case.evidence');
                 Route::post('cases/{adjustment}', [AdminReviewController::class, 'decideCase'])->whereNumber('adjustment')->middleware('throttle:10,1,case-review')->name('case.decide');
                 Route::post('orders/{group}/shipments/{parcel}/tracking', [AdminReviewController::class, 'tracking'])->whereNumber('parcel')->middleware(['permission:orders.view', 'throttle:15,1,tracking'])->name('orders.tracking');
