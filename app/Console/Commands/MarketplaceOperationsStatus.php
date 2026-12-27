@@ -58,7 +58,10 @@ class MarketplaceOperationsStatus extends Command
             $connection = config('queue.default');
             $driver = config("queue.connections.$connection.driver");
             $password = config('marketplace.backup.archive_password');
+            $tick = rescue(fn () => cache()->get('marketplace.scheduler.last_tick'), null, false);
             $checks = [
+                'Scheduler heartbeat within two minutes' => is_int($tick) && $tick <= now()->timestamp && $tick >= now()->subMinutes(2)->timestamp,
+                'No deliveries awaiting reconciliation' => Schema::hasTable('notice_deliveries') && ! DB::table('notice_deliveries')->where('status', 'review')->exists(),
                 'Production environment' => app()->environment('production'),
                 'Debug disabled' => ! config('app.debug'),
                 'HTTPS application URL' => parse_url((string) config('app.url'), PHP_URL_SCHEME) === 'https',

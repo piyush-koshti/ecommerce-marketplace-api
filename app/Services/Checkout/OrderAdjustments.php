@@ -128,6 +128,7 @@ class OrderAdjustments
             if (! $quantity) {
                 continue;
             }
+            abort_if(DB::table('replacements')->where('order_item_id', $id)->lockForUpdate()->first(), 409, 'Replacement already requested.');
             $total = $price['items'][$id];
             $lines[$id] = ['quantity' => $quantity, 'amount_minor' => intdiv($total * ($before + $quantity), $item->quantity) - intdiv($total * $before, $item->quantity)];
         }

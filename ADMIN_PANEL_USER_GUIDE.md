@@ -1,4 +1,10 @@
-﻿# Admin panel guide
+﻿26 December 2026 | Local administration
+
+Campaigns remain simulations. Use an explicitly opted-in, verified subscriber and approve the queued simulation with your current password. The subscriber report is a candidate list. Queueing and processing check the original cart, checkout activity, consent and suppression. A cart must be inactive for 24 hours. Each cart gets at most one reminder and a subscriber can receive one cart reminder per rolling seven days. Leave uncertain deliveries in review until provider reconciliation.
+
+Voucher approval, verified claim, cancellation and replacement shipment are automated test workflows only. The admin draft controls cannot issue funded vouchers. Approving a refund never authorizes a replacement. Preflight flags a missing or stale scheduler heartbeat and unresolved delivery reviews.
+
+# Admin panel guide
 
 A synthetic voucher preview belongs to the administrator who requested it. If another administrator receives a conflict, check the original delivery and audit record. A preview neither issues a voucher nor sends a redeemable code.
 

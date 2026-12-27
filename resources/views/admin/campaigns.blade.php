@@ -44,9 +44,9 @@
                 @if($row->group_id && !$groups->contains('id', $row->group_id))
                     <p>Target group inactive. No audience available.</p>
                 @else
-                    <a class="underline" href="{{ route('admin.marketing', ['group' => $row->group_id, 'inactive_before' => $row->topic === 'abandoned_cart' ? substr($row->created_at, 0, 10) : null]) }}">Review current eligible subscribers</a>
+                    <a class="underline" href="{{ route('admin.marketing', ['group' => $row->group_id, 'inactive_before' => $row->topic === 'abandoned_cart' ? substr($row->created_at, 0, 10) : null]) }}">Review potential subscribers</a>
                     @if($row->topic === 'abandoned_cart')
-                        <p>Simulation requires an active cart with items last updated before {{ substr($row->created_at, 0, 10) }} and no recent or open checkout. Eligibility is checked again before processing.</p>
+                        <p>Simulations require 24 hours of inactivity and no open checkout. Each cart can receive one reminder. Customers can receive one cart reminder every seven days. We check eligibility again at processing time.</p>
                     @endif
                 @endif
             @endunless

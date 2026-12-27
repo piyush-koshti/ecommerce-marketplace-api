@@ -170,6 +170,17 @@ class OrderNoticesTest extends TestCase
         $this->assertSame(['marketing.consent.withdrawn', 'marketing.consent.granted'], $events->orderBy('id')->pluck('action')->all());
     }
 
+    public function test_opt_in_does_not_enable_external_marketing_delivery(): void
+    {
+        Mail::fake();
+        $user = User::factory()->create();
+        DB::table('notification_preferences')->insert(['user_id' => $user->id, 'marketing' => true, 'email' => true, 'updated_at' => now()]);
+        $id = DB::table('notice_deliveries')->insertGetId(['user_id' => $user->id, 'event_key' => 'marketing-fixture', 'channel' => 'email', 'message' => 'Test', 'status' => 'queued', 'marketing' => true, 'mandatory' => false, 'created_at' => now(), 'updated_at' => now()]);
+        (new DeliverOrderNotice($id))->handle(app(OrderNotices::class));
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'status' => 'suppressed']);
+        Mail::assertNothingSent();
+    }
+
     public function test_marketing_suppression_stops_already_queued_delivery_without_affecting_mandatory_notices(): void
     {
         Queue::fake();

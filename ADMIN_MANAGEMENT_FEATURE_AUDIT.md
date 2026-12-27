@@ -1,4 +1,19 @@
-﻿# Admin management feature audit
+﻿## Isolated implementation checkpoint
+
+26 December 2026 | Development 62f63ef, initially clean. Piyush Koshti approved A-D for isolated local implementation. Earlier requests for local approval are superseded. No external or financial operations authorized.
+11.23 remains partial. A super administrator creates a dated draft. In tests only, separate finance approval binds a synthetic marketplace reference and liability to a verified recipient. Claim exposes the code once. Finance can cancel unused vouchers. No live issue, delivery or redemption. 6.34 remains external. Supplementary 358/366, original 43/44.
+MySQL 8.4.13 qa-mysql-3e263f834f4f verified two concurrent claims, one winner, one conflict and one claim audit. No financial movement. The temporary server closed.
+12.18 has a test-only delivered-item request, separate operations approval and seller shipment with transactional stock reservation and history. Refunds cannot authorize shipment. No courier calls. SQLite focused run including replacement passed 5 tests with 133 assertions.
+10.20, 10.21, 11.24 and 11.25 use the existing password-approved campaign simulation. Consent and eligibility are rechecked at processing. Reminders require 24 hours of inactivity, one per cart and one per customer in seven days. Keep uncertain deliveries quarantined until reconciled. No live provider.
+17.3 and 15.12 preflight checks heartbeat age and deliveries awaiting reconciliation. Prior recovery evidence remains historical. Production sign-off, supervisor evidence, alert receipt and protected off-site recovery remain outstanding.
+
+SQLite regression passed 222 tests / 3,715 assertions before final test additions. Subsequent overlapping runs passed 13 / 278 and 2 / 77 including insufficient stock rollback and exclusion after refund approval. MySQL ran forward migrations in isolation and voucher PHPUnit setup plus two contenders. Other new workflows have SQLite coverage only. No development database changes. Prior zero reconciliation difference remains historical. No new financial reconciliation or full restore performed.
+Chromium admin sessions and navigation passed at 390, 768 and 1440. No new public voucher or replacement endpoints. Pint, JavaScript syntax, Vite, Composer locked audit, npm audit and Git whitespace passed. Optional fontaine optimization skipped. Carbon 3.17.0 unchanged.
+Acceptance unchanged with seven partial and one external supplementary criterion. Next local task for 12.18 is to connect the replacement_sent label to an authorized read of the shipped replacement and its shipment reference. Test customer and seller isolation and confirm a refund alone never displays that label. Voucher and replacement service actions remain test-only. Preserve the development database and workbook.
+
+Earlier dated entries describe their respective checkpoints.
+
+# Admin management feature audit
 
 26 December 2026 · Post-Carbon verification at development c47eebd. The synthetic voucher replay test now checks that a second administrator cannot replace the delivery or change preview history. No new acceptance credit. 11.23 remains partial and 6.34 externally blocked. See PHASE_15_FINAL_QA_REPORT.md for separate test results and PHASE_13_TO_15_FINAL_REPORT.md for approvals.
 
@@ -217,7 +232,7 @@
 |11.20|Templates|Reset|Broker support and private failure responses for overrides and default notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.21|Templates|Payment confirmation|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.22|Templates|Seller registration|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
-|11.23|Templates|Gift voucher|GiftVouchers and DeliverOrderNotice synthetic preview|3|3|3|1|1|1|1|Unissued drafts lack authorized issuance and delivery|Confirm release authority, funding, liability and secure recipient delivery|
+|11.23|Templates|Gift voucher|GiftVouchers and DeliverOrderNotice synthetic preview|3|3|3|1|1|1|1|Synthetic finance approval and one-time claim tested|Live funding, handoff and reconciliation pending|
 |11.24|Templates|Abandoned cart|Pinned campaign revision, consent and worker eligibility|3|3|3|1|1|2|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
 |11.25|Templates|Marketing|Pinned campaign revision, consent and worker eligibility|3|3|3|1|1|2|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
 |11.26|Templates|Name|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
@@ -240,7 +255,7 @@
 |12.15|Localisation|Pending|MarketplaceLabels and return settings|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.16|Localisation|Credit issued|CreditNoteReview matched issued versions and MarketplaceLabels|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |12.17|Localisation|Refunded|MarketplaceLabels and return settings|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
-|12.18|Localisation|Replacement sent|MarketplaceLabels and tested rejection of unsupported dispatch|3|2|2|1|1|2|2|No approved replacement request, inventory authorization or shipment record|Connect to verified replacement dispatch without inferring it from a return|
+|12.18|Localisation|Replacement sent|MarketplaceLabels and isolated Replacements service|3|2|2|1|1|2|2|Synthetic replacement approval and stock commitment tested|Connect to verified replacement dispatch without inferring it from a return|
 |12.19|Localisation|Dead on arrival|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.20|Localisation|Faulty|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|
 |12.21|Localisation|Order error|ReturnReasons and ReturnController|1|1|1|1|1|1|1|Retain workflow and stock safeguards|Repeat tests/visit_browser.py with QA_FIELDS_ONLY=1|

@@ -185,12 +185,13 @@ class AdminNoticeController extends Controller
                 $validated = $request->validate(['customer_id' => 'required|integer|min:1', 'available_at' => 'nullable|date_format:Y-m-d\TH:i|after:now']);
                 $customer = (int) $validated['customer_id'];
                 $due = $request->date('available_at', '!Y-m-d\TH:i');
-                if (! $preview->eligible($row, $customer)) {
+                $cartId = $preview->eligibleCart($row, $customer);
+                if ($cartId === false) {
                     throw ValidationException::withMessages(['customer_id' => 'Choose an eligible subscriber in this audience. For cart reminders, check the inactivity cutoff and checkout status.']);
                 }
                 $key = ['user_id' => $customer, 'event_key' => (string) $campaign, 'channel' => CampaignPreview::CHANNEL];
                 abort_if(DB::table('notice_deliveries')->where($key)->exists(), 409);
-                $id = DB::table('notice_deliveries')->insertGetId($key + ['marketing' => true, 'mandatory' => false, 'message' => 'Internal campaign simulation', 'email_snapshot' => json_encode(['revision' => $row->template_id, 'approved_by' => $request->user()->id], JSON_THROW_ON_ERROR), 'available_at' => $due, 'status' => $due ? 'scheduled' : 'queued', 'created_at' => now(), 'updated_at' => now()]);
+                $id = DB::table('notice_deliveries')->insertGetId($key + ['reminder_cart_id' => $cartId, 'marketing' => true, 'mandatory' => false, 'message' => 'Internal campaign simulation', 'email_snapshot' => json_encode(['revision' => $row->template_id, 'approved_by' => $request->user()->id], JSON_THROW_ON_ERROR), 'available_at' => $due, 'status' => $due ? 'scheduled' : 'queued', 'created_at' => now(), 'updated_at' => now()]);
                 if (! $due) {
                     DeliverOrderNotice::dispatch($id)->afterCommit();
                 }

@@ -1,3 +1,18 @@
+## Isolated implementation checkpoint
+
+26 December 2026 | Development 62f63ef, initially clean. Piyush Koshti approved A-D for isolated local implementation. Earlier requests for local approval are superseded. No external or financial operations authorized.
+11.23 remains partial. A super administrator creates a dated draft. In tests only, separate finance approval binds a synthetic marketplace reference and liability to a verified recipient. Claim exposes the code once. Finance can cancel unused vouchers. No live issue, delivery or redemption. 6.34 remains external. Supplementary 358/366, original 43/44.
+MySQL 8.4.13 qa-mysql-3e263f834f4f verified two concurrent claims, one winner, one conflict and one claim audit. No financial movement. The temporary server closed.
+12.18 has a test-only delivered-item request, separate operations approval and seller shipment with transactional stock reservation and history. Refunds cannot authorize shipment. No courier calls. SQLite focused run including replacement passed 5 tests with 133 assertions.
+10.20, 10.21, 11.24 and 11.25 use the existing password-approved campaign simulation. Consent and eligibility are rechecked at processing. Reminders require 24 hours of inactivity, one per cart and one per customer in seven days. Keep uncertain deliveries quarantined until reconciled. No live provider.
+17.3 and 15.12 preflight checks heartbeat age and deliveries awaiting reconciliation. Prior recovery evidence remains historical. Production sign-off, supervisor evidence, alert receipt and protected off-site recovery remain outstanding.
+
+SQLite regression passed 222 tests / 3,715 assertions before final test additions. Subsequent overlapping runs passed 13 / 278 and 2 / 77 including insufficient stock rollback and exclusion after refund approval. MySQL ran forward migrations in isolation and voucher PHPUnit setup plus two contenders. Other new workflows have SQLite coverage only. No development database changes. Prior zero reconciliation difference remains historical. No new financial reconciliation or full restore performed.
+Chromium admin sessions and navigation passed at 390, 768 and 1440. No new public voucher or replacement endpoints. Pint, JavaScript syntax, Vite, Composer locked audit, npm audit and Git whitespace passed. Optional fontaine optimization skipped. Carbon 3.17.0 unchanged.
+Acceptance unchanged with seven partial and one external supplementary criterion. Next local task for 12.18 is to connect the replacement_sent label to an authorized read of the shipped replacement and its shipment reference. Test customer and seller isolation and confirm a refund alone never displays that label. Voucher and replacement service actions remain test-only. Preserve the development database and workbook.
+
+Earlier dated entries describe their respective checkpoints.
+
 # Phase 13–15 interim checkpoint
 
 ## 20 December recovery
@@ -838,9 +853,7 @@ Next unfinished task is 11.23. Obtain an approved issuance event and recipient d
 
 ### Owner authorization update · 26 December 2026
 
-Piyush Koshti approved the previously agreed local synthetic work for 11.23 and 6.34 only within the existing voucher safeguards. The replay regression is verified. Next, record the issuing role and approver, funded event and unique transaction reference, funding source and liability owner, verified recipient and secure handoff, expiry, cancellation and revocation rules. Redemption, reversal and reconciliation require separate policy and authorization. Keep funded issuance, external delivery and financial redemption disabled.
-
-Business policy decisions in the table remain open except the completed Carbon decision. Local approval does not extend to replacement dispatch or new marketing rules. Neither refund approval nor an action label authorizes a replacement. External testing requires explicit authorization and controlled evidence. Production release requires a separate owner decision.
+Piyush Koshti approved A through D for isolated local implementation. Remaining decisions concern live use and unresolved financial treatment. No live transactions, dispatch, delivery or deployment are authorized.
 
 For 17.3 and 15.12 attach dated, redacted host compatibility and HTTPS checks, environment and secret protection review, supervisor restart and scheduler heartbeat records, monitoring alert receipt, protected off-site backup and isolated restore results with reconciliation, rollback rehearsal and operations sign-off. Record the responsible owner for each. No production evidence supplied in this batch.
 
@@ -849,10 +862,10 @@ The owner may record decisions together. Approval to design a workflow does not 
 | Acceptance ID | Decision or evidence required | Current safeguard |
 |---|---|---|
 | 15.11 and 16.28 | Owner approved the targeted Carbon 3.17.0 patch. Installed and locked audits passed. See the latest regression entry for Git readiness. | No authorization for unrelated dependency changes. |
-| 11.23 and 6.34 | Specify who may authorize funded issuance, the authoritative event and unique reference, liability, expiry, revocation, recipient verification, secure code handoff and separate redemption and reconciliation rules. | Drafts retain a hash and suffix. Only synthetic previews use the in-memory mailbox. Financial redemption is disabled. |
+| 11.23 and 6.34 | Identify the authoritative funding event and reconcile liability, cancellation and reversals. Recommend one exact-value reference per voucher. Shared funding requires a balance ledger to prevent over-allocation. | Synthetic references only. Finance approval, marketplace liability and verified one-time access tested. |
 | 10.20 and 10.21 | Approve the production sender, audience authority, provider, queue execution, idempotency contract, status lookup and response reconciliation. Require provider evidence for retries and duplicates. | Local scheduling, permission and consent rechecks, pinned revisions, test keys and review quarantine only. |
-| 11.24 and 11.25 | Approve abandonment timing, frequency, consent source, unsubscribe handling and campaign content. Supply controlled delivery, bounce and suppression evidence. | Tests use sample addresses and content. An inactive cart does not authorize contact. |
-| 12.18 | Identify the replacement authorization record and decision maker, eligible quantities, return disposition, seller and warehouse permissions, inventory reservation, shipment tracking, customer notices and refund exclusion. | A refund approval or display label cannot authorize dispatch. |
+| 11.24 and 11.25 | Obtain controlled provider, bounce and suppression evidence before activation. | Explicit opt-in, immediate suppression, 24-hour inactivity and frequency limits apply locally. |
+| 12.18 | Confirm return disposition and partial-line settlement before live fulfilment. Recommend reconciling each unit before mixing remedies. A whole-line hold avoids double compensation but can block valid claims on remaining units. | Synthetic requests use a whole-line hold, configured return window and separate approval. Refund approval cannot authorize shipment. |
 | 15.12 and 17.3 | Require named operations owners and evidence of environment security, worker supervision, scheduler heartbeat, alert routing, protected off-site copies, isolated recovery, reconciliation, rollback rehearsal and recovery approval. Verify live payment and courier integrations separately before final release sign-off. | Local health, preflight, isolated backups and recovery are supporting evidence only. |
 
 For uncertain transactional email, reconcile the delivery ID, time and attempts with the provider. Never resubmit solely because the worker failed. Retain any resolution evidence in the approved restricted operations record. Do not copy tokens, recipient addresses, OTPs or full mail bodies into general logs.

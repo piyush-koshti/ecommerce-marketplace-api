@@ -49,7 +49,7 @@ class DeliverOrderNotice implements ShouldQueue
             $user = User::findOrFail($row->user_id);
             $prefs = $notices->preferences($user->id);
             $channel = $row->channel;
-            if (($row->marketing && ! $prefs['marketing']) || (! $prefs[$channel] && ! ($row->mandatory && $channel === 'in_app'))) {
+            if (($row->marketing && ($channel !== 'in_app' || ! $prefs['marketing'])) || (! $prefs[$channel] && ! ($row->mandatory && $channel === 'in_app'))) {
                 $record->update(['status' => 'suppressed', 'updated_at' => now()]);
 
                 return;

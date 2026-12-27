@@ -277,7 +277,7 @@ class AdminPortalTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Reader campaign')->assertSee('Hello Sample customer');
         $this->get($url)->assertSee(route('admin.marketing', ['group' => $group]));
         DB::table('customer_groups')->where('id', $group)->update(['active' => false]);
-        $this->get($url)->assertSee('Target group inactive')->assertDontSee('Review current eligible subscribers');
+        $this->get($url)->assertSee('Target group inactive')->assertDontSee('Review potential subscribers');
         $this->get(route('admin.marketing', ['group' => $group]))->assertNotFound();
         $path = $url.'/'.DB::table('marketing_campaigns')->sole()->id;
         $admin = auth()->user();
@@ -493,7 +493,7 @@ class AdminPortalTest extends TestCase
     public function test_preflight_flags_unsafe_configuration_and_worker_completion_excludes_sync_jobs(): void
     {
         config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 60, 'app.debug' => true, 'marketplace.backup.archive_password' => 'hidden-fixture']);
-        $this->artisan('marketplace:ops-status --preflight')->expectsOutput('CHECK Debug disabled')
+        $this->artisan('marketplace:ops-status --preflight')->expectsOutput('CHECK Scheduler heartbeat within two minutes')->expectsOutput('OK No deliveries awaiting reconciliation')->expectsOutput('CHECK Debug disabled')
             ->expectsOutput('CHECK Persistent queue with retry interval over 60 seconds')
             ->expectsOutput('CHECK Application archive protection configured')->expectsOutput('OK Migration files applied')->assertFailed();
         $this->freezeTime();

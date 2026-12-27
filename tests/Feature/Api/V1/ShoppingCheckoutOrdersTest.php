@@ -16,8 +16,10 @@ use App\Models\SellerOffer;
 use App\Models\SellerOrder;
 use App\Models\User;
 use App\Notifications\EmailOtpNotification;
+use App\Services\CampaignPreview;
 use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
+use App\Services\Checkout\Replacements;
 use App\Services\CreditNoteReview;
 use App\Services\OrderNotices;
 use Database\Seeders\DemoCheckoutSeeder;
@@ -35,6 +37,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
 
@@ -1165,14 +1168,34 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->get('/admin/campaigns')->assertOk()->assertSee('inactive_before='.today()->toDateString());
         $this->post($path, $data)->assertSessionHasErrors('customer_id');
         $this->assertDatabaseCount('notice_deliveries', 0);
-        $cart->forceFill(['updated_at' => today()->subDay()])->save();
-        $item->forceFill(['updated_at' => today()->subDay()])->save();
+        $this->freezeTime();
+        $cart->forceFill(['updated_at' => now()->subHours(23)])->save();
+        $item->forceFill(['updated_at' => now()->subHours(24)])->save();
+        $this->post($path, $data)->assertSessionHasErrors('customer_id');
+        $cart->forceFill(['updated_at' => now()->subHours(24)])->save();
         $this->post($path, $data)->assertSessionHas('status', 'Simulation queued. External delivery disabled.');
         $id = DB::table('notice_deliveries')->sole()->id;
         Queue::assertPushed(DeliverOrderNotice::class, fn ($job) => $job->deliveryId === $id);
+        $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'reminder_cart_id' => $cart->id]);
         $cart->update(['status' => 'converted']);
         (new DeliverOrderNotice($id))->handle(app(OrderNotices::class));
         $this->assertDatabaseHas('notice_deliveries', ['id' => $id, 'status' => 'suppressed']);
+
+        $cart->forceFill(['status' => 'active', 'updated_at' => now()->subDays(2)])->save();
+        $campaign = DB::table('marketing_campaigns')->sole();
+        $preview = app(CampaignPreview::class);
+        $this->assertSame($cart->id, $preview->eligibleCart($campaign, $buyer->id));
+        DB::table('notice_deliveries')->where('id', $id)->update(['status' => 'simulated', 'reminded_at' => now()]);
+        $this->travel(7)->days();
+        $this->assertFalse($preview->eligibleCart($campaign, $buyer->id));
+        $cart->update(['status' => 'converted']);
+        $next = Cart::create(['user_id' => $buyer->id, 'status' => 'active']);
+        $next->items()->create(['seller_offer_id' => $offer->id, 'quantity' => 1]);
+        $this->travel(1)->day();
+        DB::table('notice_deliveries')->where('id', $id)->update(['reminded_at' => now()->subDays(6)]);
+        $this->assertFalse($preview->eligibleCart($campaign, $buyer->id));
+        $this->travel(1)->day();
+        $this->assertSame($next->id, $preview->eligibleCart($campaign, $buyer->id));
     }
 
     public function test_cart_inactivity_report_excludes_recent_converted_and_unsubscribed_carts(): void
@@ -1375,13 +1398,76 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->get('/admin/inventory?seller_offer_id='.$offer->id)->assertOk()->assertSee('stock_in')->assertDontSee('Review required');
     }
 
+    public function test_replacement_requires_separate_approval_and_original_seller(): void
+    {
+        Http::preventStrayRequests();
+        [$owner,$seller,$product,$offer] = $this->purchasableOffer();
+        $this->configureRazorpayCheckout($offer);
+        config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false, 'marketplace.returns.categories.'.$product->category_id => 7, 'marketplace.cod.refunds' => 'manual']);
+        $customer = User::factory()->create();
+        $buyer = $this->authHeaders($customer);
+        $staff = $this->authHeaders($owner);
+        $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $buyer)->assertCreated();
+        $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
+        $receipt = $this->postJson('/api/v1/checkout/'.$quote->json('data.public_id').'/place', ['payment_method' => 'cod'], $buyer)->assertCreated();
+        $group = $receipt->json('data.seller_orders.0');
+        $path = '/api/v1/seller/accounts/'.$seller->id.'/orders/'.$group['id'];
+        foreach (['accepted', 'processing', 'packed'] as $status) {
+            $this->patchJson($path.'/status', compact('status'), $staff)->assertOk();
+        }
+        $this->postJson($path.'/shipments', ['carrier_name' => 'Fixture', 'tracking_number' => 'ABC'], $staff)->assertCreated();
+        foreach (['shipped', 'delivered'] as $status) {
+            $this->patchJson($path.'/status', compact('status'), $staff)->assertOk();
+        }
+        $item = $group['items'][0]['id'];
+        $service = app(Replacements::class);
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
+        [$outsider] = $this->purchasableOffer();
+        $this->assertReplacementDenied(422, fn () => $service->request($customer, $item, 2));
+        $id = $service->request($customer, $item, 1);
+        $this->assertReplacementDenied(409, fn () => $service->request($customer, $item, 1));
+        $this->assertReplacementDenied(403, fn () => $service->approve($owner, $id));
+        $this->assertReplacementDenied(409, fn () => $service->ship($owner, $id, 'QA-1'));
+        $service->approve($admin, $id);
+        $this->assertReplacementDenied(403, fn () => $service->ship($outsider, $id, 'QA-1'));
+        $before = $offer->inventory()->firstOrFail()->quantity_on_hand;
+        $offer->inventory()->update(['quantity_on_hand' => 0]);
+        try {
+            $service->ship($owner, $id, 'QA-1');
+            $this->fail('Replacement shipped without inventory.');
+        } catch (ValidationException $error) {
+            $this->assertArrayHasKey('quantity', $error->errors());
+        }
+        $this->assertDatabaseHas('replacements', ['id' => $id, 'status' => 'approved', 'reservation_id' => null]);
+        $this->assertDatabaseMissing('stock_reservations', ['reference_type' => 'replacement']);
+        $offer->inventory()->update(['quantity_on_hand' => $before]);
+        $service->ship($owner, $id, 'QA-1');
+        $this->assertReplacementDenied(409, fn () => $service->ship($owner, $id, 'QA-2'));
+        $this->assertSame($before - 1, $offer->inventory()->firstOrFail()->quantity_on_hand);
+        $this->assertDatabaseHas('replacements', ['id' => $id, 'shipment_reference' => 'QA-1', 'status' => 'shipped']);
+        $this->assertSame(3, DB::table('marketplace_audits')->where('action', 'like', 'synthetic.replacement.%')->count());
+        $this->postJson('/api/v1/order-items/'.$item.'/returns', ['quantity' => 1, 'reason' => 'Defect'], $buyer)->assertConflict();
+    }
+
+    private function assertReplacementDenied(int $status, callable $operation): void
+    {
+        try {
+            $operation();
+            $this->fail('Replacement operation unexpectedly succeeded.');
+        } catch (HttpExceptionInterface $error) {
+            $this->assertSame($status, $error->getStatusCode());
+        }
+    }
+
     public function test_operations_session_reviews_a_delivered_return_without_duplicate_restock(): void
     {
         Http::preventStrayRequests();
         [$owner,$seller,$product,$offer] = $this->purchasableOffer();
         $this->configureRazorpayCheckout($offer);
         config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true, 'razorpay.enabled' => false, 'marketplace.returns.categories.'.$product->category_id => 7, 'marketplace.cod.refunds' => 'manual']);
-        $buyer = $this->authHeaders(User::factory()->create());
+        $customer = User::factory()->create();
+        $buyer = $this->authHeaders($customer);
         $staff = $this->authHeaders($owner);
         $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1], $buyer)->assertCreated();
         $quote = $this->postJson('/api/v1/checkout/quote', $this->quoteInput(), $buyer)->assertCreated();
@@ -1424,6 +1510,8 @@ class ShoppingCheckoutOrdersTest extends TestCase
         foreach (['accepted', 'received', 'refund_pending', 'approved'] as $status) {
             $this->post($url, ['status' => $status, 'restock' => $status === 'refund_pending'] + $data)->assertSessionHas('status');
         }
+        $this->assertReplacementDenied(409, fn () => app(Replacements::class)->request($customer, $group['items'][0]['id'], 1));
+        $this->assertDatabaseCount('replacements', 0);
         $offer->inventory->movements()->create(['movement_type' => 'stock_in', 'actor_id' => $owner->id, 'reference_type' => 'order_adjustment', 'reference_id' => (string) $case, 'quantity_before' => 18, 'quantity_after' => 20, 'quantity_change' => 2, 'reason' => 'Unrelated receipt']);
         $this->get('/admin/orders')->assertOk()->assertSee('Completed manual COD refund reference')->assertSee('Units restored for case #'.$case.' · 1');
         $refund = ['status' => 'refunded', 'reference' => 'QA-RETURN'] + $data;

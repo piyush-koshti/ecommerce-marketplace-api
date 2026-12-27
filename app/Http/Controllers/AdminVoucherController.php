@@ -79,6 +79,7 @@ class AdminVoucherController extends Controller
             if ($voucher) {
                 $data = $request->validate(['revision' => 'required|integer|min:1', 'enabled' => 'required|boolean']);
                 $row = DB::table('gift_vouchers')->where('id', $voucher)->lockForUpdate()->firstOrFail();
+                abort_if(DB::table('voucher_funding_references')->where('voucher_id', $voucher)->exists(), 409);
                 abort_unless($row->revision === (int) $data['revision'] && (bool) $row->enabled !== (bool) $data['enabled'], 409);
                 abort_if($data['enabled'] && $row->expires_on && $row->expires_on < today()->toDateString(), 409);
                 DB::table('gift_vouchers')->where('id', $voucher)->update(['revision' => $row->revision + 1, 'enabled' => $data['enabled'], 'updated_at' => now()]);

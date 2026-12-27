@@ -39,7 +39,7 @@ class CampaignPreview
             });
     }
 
-    public function eligible(object $campaign, int $user): bool
+    public function eligibleCart(object $campaign, int $user, ?object $delivery = null): int|false|null
     {
         $account = User::customerAccounts()->whereKey($user);
         $query = self::audience($account);
@@ -57,12 +57,30 @@ class CampaignPreview
 
         $template = DB::table('notice_templates')->where('id', $campaign->template_id)->firstOrFail();
         if ($template->topic !== 'abandoned_cart') {
-            return $template->topic === 'marketing';
+            return $template->topic === 'marketing' ? null : false;
         }
 
-        $cutoff = substr($campaign->created_at, 0, 10).' 00:00:00';
+        if ($delivery && ! $delivery->reminder_cart_id) {
+            return false;
+        }
+        $cart = self::inactiveCarts(now()->subHours(24)->addSecond()->toDateTimeString())
+            ->where('user_id', $user)->when($delivery, fn ($query) => $query->whereKey($delivery->reminder_cart_id))
+            ->orderBy('id')->lockForUpdate()->first();
+        if (! $cart) {
+            return false;
+        }
 
-        return self::inactiveCarts($cutoff)->where('user_id', $user)->lockForUpdate()->first() !== null;
+        $history = DB::table('notice_deliveries')->where('channel', self::CHANNEL)
+            ->whereNotNull('reminder_cart_id')->whereIn('status', ['scheduled', 'queued', 'retry', 'sending', 'review', 'simulated'])
+            ->when($delivery, fn ($query) => $query->where('id', '<>', $delivery->id));
+        if ((clone $history)->where('reminder_cart_id', $cart->id)->lockForUpdate()->first(['id'])
+            || $history->where('user_id', $user)->where(function ($query): void {
+                $query->whereNull('reminded_at')->orWhere('reminded_at', '>', now()->subDays(7))->orWhere('status', 'review');
+            })->lockForUpdate()->first(['id'])) {
+            return false;
+        }
+
+        return $cart->id;
     }
 
     public function process(object $delivery): void
@@ -78,7 +96,7 @@ class CampaignPreview
             $actor = isset($approval['approved_by']) ? User::find($approval['approved_by']) : null;
             $authorized = ($actor?->canEnterAdministration() && $actor->hasRole('super_admin')
                 && $actor->hasAdminPermission('roles.manage') && $actor->hasAdminPermission('customers.view') && $actor->hasAdminPermission('reports.view'));
-            if ($authorized && $campaign && ! $campaign->archived_at && ($approval['revision'] ?? null) === $campaign->template_id && $this->eligible($campaign, $delivery->user_id)) {
+            if ($authorized && $campaign && ! $campaign->archived_at && ($approval['revision'] ?? null) === $campaign->template_id && $this->eligibleCart($campaign, $delivery->user_id, $delivery) !== false) {
                 $campaign->delivery_key = 'marketplace-campaign-'.$delivery->id;
                 try {
                     $this->capture($campaign);
@@ -87,7 +105,7 @@ class CampaignPreview
                     $status = 'review';
                 }
             }
-            $record->update(['status' => $status, 'updated_at' => now()]);
+            $record->update(['status' => $status, 'reminded_at' => $delivery->reminder_cart_id && in_array($status, ['simulated', 'review'], true) ? now() : null, 'updated_at' => now()]);
         });
     }
 
