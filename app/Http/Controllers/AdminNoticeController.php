@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\DeliverOrderNotice;
 use App\Services\CampaignPreview;
+use App\Services\CampaignProvider;
 use App\Services\NoticeEmail;
 use App\Services\OrderNotices;
 use App\Services\ReportFilters;
@@ -154,9 +155,16 @@ class AdminNoticeController extends Controller
         $attempts = DB::table('notice_deliveries')->where('channel', CampaignPreview::CHANNEL)->whereIn('event_key', $campaigns->pluck('id')->map(fn ($id) => (string) $id));
         ReportFilters::period($attempts, $request);
         $reviews = (clone $attempts)->where('status', 'review')->orderBy('id')->get(['event_key', 'id'])->groupBy('event_key');
-        $results = $attempts->selectRaw('event_key, status, COUNT(*) as total, SUM(attempts) as attempts, MIN(available_at) as earliest')->groupBy('event_key', 'status')->get()->groupBy('event_key');
+        $results = (clone $attempts)->selectRaw('event_key, status, COUNT(*) as total, SUM(attempts) as attempts, MIN(available_at) as earliest')->groupBy('event_key', 'status')->get()->groupBy('event_key');
 
-        return view('admin.campaigns', compact('reviews', 'results', 'templates', 'groups', 'campaigns', 'samples'));
+        $providerReady = app(CampaignProvider::class)->ready();
+        $events = DB::table('campaign_provider_events as e')
+            ->join('campaign_simulation_receipts as r', 'r.id', '=', 'e.receipt_id')
+            ->join('notice_deliveries as d', 'd.id', '=', 'r.delivery_id')
+            ->whereIn('d.id', (clone $attempts)->select('id'))
+            ->selectRaw('d.event_key, e.outcome, count(*) as total')->groupBy('d.event_key', 'e.outcome')->get()->groupBy('event_key');
+
+        return view('admin.campaigns', compact('providerReady', 'events', 'reviews', 'results', 'templates', 'groups', 'campaigns', 'samples'));
     }
 
     public function reconcileCampaign(Request $request, int $delivery, CampaignPreview $preview): RedirectResponse

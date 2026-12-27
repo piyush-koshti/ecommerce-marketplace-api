@@ -68,7 +68,8 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         });
         Route::middleware(['role:super_admin,finance_admin', 'permission:finance.view'])->controller(AdminFinanceController::class)->group(function (): void {
             Route::get('vouchers', [AdminVoucherController::class, 'index'])->name('vouchers');
-            Route::post('vouchers/{voucher}/{decision}', [AdminVoucherController::class, 'decide'])->whereNumber('voucher')->whereIn('decision', ['approve', 'cancel'])->middleware(['role:finance_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-finance'])->name('vouchers.decide');
+            Route::post('voucher-entries/{entry}/restore', [AdminVoucherController::class, 'restore'])->whereNumber('entry')->middleware(['role:finance_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-restore'])->name('vouchers.restore');
+            Route::post('vouchers/{voucher}/{decision}', [AdminVoucherController::class, 'decide'])->whereNumber('voucher')->whereIn('decision', ['approve', 'cancel', 'recover'])->middleware(['role:finance_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-finance'])->name('vouchers.decide');
             Route::post('vouchers/{voucher}/preview', [AdminVoucherController::class, 'preview'])->whereNumber('voucher')->middleware(['role:super_admin', 'permission:finance.reconcile', 'permission:roles.manage', 'throttle:10,1,voucher-preview'])->name('vouchers.preview');
             Route::post('vouchers/{voucher?}', [AdminVoucherController::class, 'save'])->whereNumber('voucher')->middleware(['role:super_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-drafts'])->name('vouchers.save');
             Route::get('balances/{seller}/statement', 'accountStatement')->name('balance.statement');

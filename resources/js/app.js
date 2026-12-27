@@ -444,6 +444,33 @@ async function loadVouchers(root) {
             button.textContent = 'Reveal test code once';
             item.append(money(row.amount / 100) + ' / expires ' + row.expires_on + ' ', button);
             root.append(item);
+            if (row.claimed) {
+                button.remove();
+                const form = document.createElement('form');
+                form.className = 'grid gap-2 sm:grid-cols-2';
+                form.innerHTML = '<label>My order ID<input name="order_id" type="number" min="1" required></label><label>Voucher amount in paise<input name="amount_minor" type="number" min="1" required></label><button class="button">Simulate payment split</button><output aria-live="polite"></output>';
+                item.after(form);
+                const action = form.querySelector('button');
+                const output = form.querySelector('output');
+                const key = crypto.randomUUID();
+                action.disabled = row.amount <= 0;
+                form.onsubmit = async event => {
+                    event.preventDefault();
+                    if (session !== token()) return clear();
+                    action.disabled = true;
+                    const body = new FormData(form);
+                    body.set('request_key', key);
+                    try {
+                        const split = await api('/vouchers/' + row.id + '/simulate', {method:'POST', body});
+                        if (session !== token()) return clear();
+                        output.textContent = 'Simulation in paise. Voucher ' + split.voucher_minor + ', other ' + split.other_minor + ', remaining ' + split.remaining_minor + '. No payment taken.';
+                    } catch {
+                        output.textContent = 'Check your order and available balance. Reload to verify before retrying.';
+                        action.disabled = false;
+                    }
+                };
+                continue;
+            }
             button.onclick = async () => {
                 button.disabled = true;
                 if (session !== token()) return clear();

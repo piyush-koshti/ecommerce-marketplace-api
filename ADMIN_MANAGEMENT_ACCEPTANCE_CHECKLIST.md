@@ -1,4 +1,11 @@
-﻿## 27 December 2026 | Piyush Koshti | development 022e98b
+﻿## 27 December 2026 | Accelerated local QA | development 91bde2a
+
+Piyush Koshti approved A1-A7, B1-B5 and C1-C8 for isolated local development. The target for local handover is 28 December 2026 EOD. No authorization for production access, live financial activity, provider delivery or deployment.
+Original 43/44 (97.73%). Supplementary 359/366 (98.09%). No new acceptance credit. Partial 10.20, 10.21, 11.23, 11.24, 11.25 and 17.3. External 6.34. Original 15.12 remains incomplete.
+
+Final local regression passed 226 tests / 3,850 assertions. Admin Chromium also passed at 390, 768 and 1440 px. Pint and whitespace checks passed. Both supplementary registers agree on all 366 IDs. External evidence remains separate. See the 27 December QA report.
+
+## 27 December 2026 | Piyush Koshti | development 022e98b
 
 Original 43/44 (97.73%) unchanged. Phases 13 and 14 are 10/10 and 20/20. Phase 15 is 13/14 with 15.12 incomplete. Supplementary increased from 358/366 (97.81%) to 359/366 (98.09%). Both registers agree on every ID. Six partial (10.20, 10.21, 11.23, 11.24, 11.25, 17.3), one external (6.34), zero pending or absent.
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\OperationalChecks;
 use App\Services\StorefrontContent;
 use App\Support\MarketplaceLabels;
 use App\Support\ProductMeasurements;
@@ -197,7 +198,10 @@ class AdminSettingsController extends Controller
         $time = $content->settings()['backup_time'] ?? null;
         $this->audit($request, []);
 
-        return view('admin.health', compact('workerAge', 'backups', 'failed', 'queue', 'jobs', 'ready', 'oldest', 'tickAge', 'notices', 'space', 'levels', 'migrations', 'time'));
+        $operations = app(OperationalChecks::class);
+        $checks = $operations->configuration() + $operations->reconciliation();
+
+        return view('admin.health', compact('checks', 'workerAge', 'backups', 'failed', 'queue', 'jobs', 'ready', 'oldest', 'tickAge', 'notices', 'space', 'levels', 'migrations', 'time'));
     }
 
     /** @param array<string,int> $entities */

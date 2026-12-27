@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\GiftVouchers;
+use App\Services\VoucherLedger;
 use App\Support\IsolatedSimulation;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,22 @@ class VoucherClaimTest extends TestCase
             touch($directory.'/won-'.getenv('QA_VOUCHER_RACER'));
         } catch (HttpExceptionInterface $error) {
             $this->assertSame(409, $error->getStatusCode());
+        }
+
+        $order = $this->syntheticOrder($recipient);
+        $racer = (int) getenv('QA_VOUCHER_RACER');
+        touch($directory.'/split-'.$racer);
+        $other = $directory.'/split-'.(3 - $racer);
+        for ($attempt = 0; $attempt < 300 && ! file_exists($other); $attempt++) {
+            usleep(100000);
+        }
+        $this->assertFileExists($other);
+        try {
+            $this->assertSame(400, $service->simulate($id, 600, (string) Str::uuid(), $recipient, $order));
+            touch($directory.'/allocated-'.$racer);
+        } catch (HttpExceptionInterface $error) {
+            $this->assertSame(409, $error->getStatusCode());
+            $this->assertDatabaseMissing('voucher_ledger_entries', ['order_id' => $order]);
         }
     }
 
@@ -71,6 +88,8 @@ class VoucherClaimTest extends TestCase
         $this->assertVoucherDenied(403, fn () => $service->approveSynthetic($recipient, $id, $reference));
         $this->assertVoucherDenied(409, fn () => $service->approveSynthetic($finance, $id, $reference));
         $this->assertNull($funds->sole()->voucher_id);
+        $funds->where('reference', $reference)->update(['amount_minor' => 1001]);
+        $this->assertVoucherDenied(409, fn () => $service->approveSynthetic($finance, $id, $reference));
         $funds->where('reference', $reference)->update(['amount_minor' => 1000]);
         $this->actingAs($finance, 'web')->get('/admin/vouchers')->assertOk()->assertSee('Approve synthetic voucher');
         $this->post('/admin/vouchers/'.$id.'/approve', ['reference' => $reference, 'current_password' => 'password'])->assertSessionHas('status');
@@ -97,6 +116,8 @@ class VoucherClaimTest extends TestCase
         $this->assertVoucherDenied(409, fn () => $service->claimSynthetic($recipient, $id));
         $this->assertVoucherDenied(403, fn () => $service->cancelSynthetic($recipient, $id));
         $this->actingAs($finance, 'web')->post('/admin/vouchers/'.$id.'/cancel', ['current_password' => 'password'])->assertSessionHas('status');
+        $this->assertVoucherDenied(409, fn () => $service->cancelSynthetic($finance, $id));
+        $this->assertSame(1, DB::table('voucher_ledger_entries')->where('kind', 'cancelled')->count());
         $this->get('/admin/vouchers')->assertSee('Marketplace liability (paise) 0')->assertDontSee($code);
         $this->actingAs($requester, 'web');
         $this->post('/admin/vouchers/'.$id, ['revision' => 4, 'enabled' => 1, 'current_password' => 'password'])->assertConflict();
@@ -112,11 +133,56 @@ class VoucherClaimTest extends TestCase
         $nextReference = (string) Str::uuid();
         DB::table('voucher_funding_references')->insert(['reference' => $nextReference, 'synthetic' => true, 'source' => 'marketplace', 'currency' => 'INR', 'amount_minor' => 1000, 'approved_at' => now()]);
         $service->approveSynthetic($finance, $second, $nextReference);
-        $service->claimSynthetic($recipient, $second);
-        $this->assertSame(999, $service->simulate($second, 1, (string) Str::uuid()));
+        $old = $service->claimSynthetic($recipient, $second);
+        $service->recoverSynthetic($finance, $second, 3);
+        $this->assertVoucherDenied(409, fn () => $service->recoverSynthetic($finance, $second, 3));
+        $this->assertDatabaseMissing('gift_vouchers', ['code_hash' => hash('sha256', $old)]);
+        $this->assertNotSame($old, $service->claimSynthetic($recipient, $second));
+        $this->assertStringNotContainsString($old, $recipient->notifications()->get()->toJson());
+        $order = $this->syntheticOrder($recipient);
+        $key = (string) Str::uuid();
+        $split = ['request_key' => $key, 'amount_minor' => 1, 'order_id' => $order];
+        $url = '/api/v1/vouchers/'.$second.'/simulate';
+        $this->actingAs($requester, 'sanctum')->postJson($url, $split)->assertNotFound();
+        $this->actingAs($recipient, 'sanctum')->postJson($url, ['amount_minor' => 1001] + $split)->assertConflict();
+        $this->assertDatabaseMissing('voucher_ledger_entries', ['order_id' => $order]);
+        $this->postJson($url, $split)->assertOk()->assertJsonPath('data.other_minor', 1999)->assertJsonPath('data.remaining_minor', 999);
+        $this->postJson($url, $split)->assertOk()->assertJsonPath('data.remaining_minor', 999);
+        $this->postJson($url, ['request_key' => (string) Str::uuid()] + $split)->assertConflict();
+        $this->assertVoucherDenied(409, fn () => $service->recoverSynthetic($finance, $second, 5));
         $this->assertVoucherDenied(409, fn () => $service->cancelSynthetic($finance, $second));
         $this->assertDatabaseHas('gift_vouchers', ['id' => $second, 'enabled' => true]);
         $this->actingAs($finance, 'web')->get('/admin/vouchers')->assertSee('Marketplace liability (paise) 999')->assertDontSee($code);
+        $ledger = app(VoucherLedger::class);
+        $this->assertSame(0, $ledger->reconcile()['difference']);
+        $entry = DB::table('voucher_ledger_entries')->where('order_id', $order)->value('id');
+        $this->assertVoucherDenied(403, fn () => $ledger->restore($recipient, $entry, 'full'));
+        $this->assertSame('restored', $ledger->restore($finance, $entry, 'full'));
+        $this->assertSame('restored', $ledger->restore($finance, $entry, 'full'));
+        $this->assertSame(1000, $ledger->reconcile()['closing']);
+        $this->assertSame(600, $service->simulate($second, 400, (string) Str::uuid(), $recipient, $this->syntheticOrder($recipient)));
+        $last = DB::table('voucher_ledger_entries')->max('id');
+        $this->assertSame('review', $ledger->restore($finance, $last, 'partial'));
+        $this->travel(2)->days();
+        $summary = $ledger->reconcile();
+        $this->assertSame(600, $summary['expired']);
+        $this->assertSame(600, $summary['opening']);
+        $this->assertSame(0, $summary['difference']);
+        $this->assertSame(1, $summary['reviews']);
+        DB::table('voucher_funding_references')->where('voucher_id', $second)->update(['amount_minor' => 1001]);
+        $this->assertSame(-1, $ledger->reconcile()['difference']);
+        $this->assertVoucherDenied(409, fn () => $service->simulate($second, 1, (string) Str::uuid(), $recipient, $order));
+    }
+
+    private function syntheticOrder(User $user): int
+    {
+        $cart = DB::table('carts')->insertGetId(['user_id' => $user->id, 'status' => 'converted']);
+        $checkout = DB::table('checkout_sessions')->insertGetId(['public_id' => (string) Str::uuid(), 'user_id' => $user->id, 'cart_id' => $cart, 'subtotal' => 20, 'grand_total' => 20, 'pricing_snapshot' => '{}', 'expires_at' => now()]);
+        $order = DB::table('orders')->insertGetId(['order_number' => 'QA-'.$cart, 'user_id' => $user->id, 'checkout_session_id' => $checkout, 'currency' => 'INR', 'payment_method' => 'cod', 'subtotal' => 20, 'grand_total' => 20, 'shipping_address_snapshot' => '{}', 'placed_at' => now()]);
+        $seller = DB::table('seller_accounts')->insertGetId(['legal_business_name' => 'QA', 'slug' => 'qa-'.$cart, 'status' => 'approved']);
+        DB::table('seller_orders')->insert(['order_id' => $order, 'seller_account_id' => $seller, 'seller_order_number' => 'QA-S'.$cart]);
+
+        return $order;
     }
 
     private function assertVoucherDenied(int $status, callable $operation): void

@@ -284,7 +284,11 @@ try:
                 print("One dispatch, one stock commitment, no outstanding hold")
             else:
                 assert sql("SELECT COUNT(*) FROM marketplace_audits WHERE action='synthetic.voucher.claimed'") == "1"
-                print("One winner and one claim audit")
+                assert len(list(folder.glob("allocated-*"))) == 1
+                assert sql("SELECT COUNT(*) FROM gift_voucher_redemptions") == "1"
+                assert sql("SELECT SUM(delta_minor) FROM voucher_ledger_entries") == "400"
+                assert sql("SELECT other_minor FROM voucher_ledger_entries WHERE kind='redeemed'") == "1400"
+                print("One claim, one allocation, 400 remaining, other component 1400")
         finally:
             for racer in racers:
                 if racer.poll() is None:
@@ -472,6 +476,17 @@ try:
     assert sql("SELECT COUNT(*) FROM jobs") == "0"
     print("Interrupted email quarantined, accepted preserved, exhausted retry failed, no replay")
     if os.getenv("QA_OPERATIONS_ONLY") == "1":
+        sql("""INSERT INTO gift_vouchers(request_key,actor_id,code_hash,suffix,recipient,value_minor,currency,issue_on,expires_on,enabled,synthetic)
+            VALUES(UUID(),1,REPEAT('a',64),'aaaa','synthetic',1000,'INR',CURRENT_DATE(),CURRENT_DATE()+INTERVAL 1 DAY,1,1);
+            INSERT INTO voucher_funding_references(reference,amount_minor,currency,source,synthetic,approved_at,voucher_id,recipient_id,approver_id,liability_owner)
+            VALUES(UUID(),1000,'INR','marketplace',1,NOW(),1,1,1,'marketplace');
+            INSERT INTO voucher_ledger_entries(voucher_id,funding_id,actor_id,event_key,kind,amount_minor,delta_minor,created_at)
+            VALUES(1,1,1,'qa-funded','funding',1000,0,NOW()),(1,1,1,'qa-issued','issued',1000,1000,NOW());
+            INSERT INTO notice_templates(topic,channel,body,active,actor_id,created_at) VALUES('marketing','email','Simulation',0,1,NOW());
+            INSERT INTO campaign_simulation_receipts(delivery_id,template_id,delivery_key,captured_at)
+            SELECT id,1,CONCAT('marketplace-campaign-',id),NOW() FROM notice_deliveries WHERE channel='campaign_test';
+            INSERT INTO campaign_provider_events(receipt_id,event_key,outcome,created_at) VALUES(1,UUID(),'transient',NOW())""")
+        assert sql("SELECT SUM(delta_minor) FROM voucher_ledger_entries") == "1000"
         storage = folder / "isolated-storage"
         (storage / "framework/views").mkdir(parents=True)
         env.update(LARAVEL_STORAGE_PATH=str(storage), MARKETPLACE_MYSQLDUMP_PATH=str(binary / "mysqldump.exe"))
@@ -489,7 +504,7 @@ try:
     assert not any(word in dump.upper() for word in (b"DROP TABLE", b"DROP DATABASE", b"TRUNCATE TABLE", b"DELETE FROM"))
     (folder/"fixture.sql").write_bytes(dump)
     sp.run([binary/"mysql.exe", *args, "qa_restored"], input=dump, env=env, check=True)
-    for table, fields in [("marketplace_preferences","id,actor_id,settings"),("notice_deliveries","id,status,attempts,channel,email_snapshot")]:
+    for table, fields in [("voucher_ledger_entries","id,event_key,kind,amount_minor,delta_minor,funding_id"), ("campaign_provider_events","id,event_key,receipt_id,outcome"), ("marketplace_preferences","id,actor_id,settings"),("notice_deliveries","id,status,attempts,channel,email_snapshot")]:
         query = f"SELECT {fields} FROM {table} ORDER BY id"
         assert sql(query) == sql(query, "qa_restored")
     counts = inventory("qa_source")

@@ -1,4 +1,15 @@
-﻿## 27 December 2026 | Piyush Koshti | development 022e98b
+﻿## 27 December 2026 | Accelerated local QA | development 91bde2a
+
+Piyush Koshti approved A1-A7, B1-B5 and C1-C8 for isolated local development. The target for local handover is 28 December 2026 EOD. No authorization for production access, live financial activity, provider delivery or deployment.
+Original 43/44 (97.73%). Supplementary 359/366 (98.09%). No new acceptance credit. Partial 10.20, 10.21, 11.23, 11.24, 11.25 and 17.3. External 6.34. Original 15.12 remains incomplete.
+
+Final local regression passed 226 tests / 3,850 assertions. Admin Chromium also passed at 390, 768 and 1440 px. Pint and whitespace checks passed. Both supplementary registers agree on all 366 IDs. External evidence remains separate. See the 27 December QA report.
+
+A1-A7. Finance approval requires an exact INR allocation from a synthetic marketplace funding record. A generic inbox notice carries no secret. Recovery replaces the hash of a claimed, unused instrument and records an audit entry. POST /api/v1/vouchers/{voucher}/simulate is restricted to isolated simulations. It links a locked order to an idempotent voucher debit and the remaining payment component. It never captures or changes an actual payment. Linked full restoration and cancellation preserve prior history. Ambiguous allocations remain in review. The finance page shows opening, movements, closing, expired liability, review counts and discrepancies. No live accounting export or GST posting.
+B1-B5. A configurable in-memory adapter limits sender and recipient to test identities. POST /api/v1/campaign-simulation/events requires an isolated database, an authenticated request body and an existing simulated delivery receipt. Unique event keys reject replay. Temporary failures preserve opt-in. Permanent bounce and complaint events suppress marketing only. Campaign reports aggregate outcomes.
+C1-C8. Shared health and preflight checks validate distinct HTTPS origins, declared ingress, retention days, operational contacts, mapping presence, active stock holds, latest movements and settlement entries. Configuration checks do not provision hosts, establish proxy trust, prune backups or send alerts. RPO 15 minutes and RTO four hours are planning targets.
+
+## 27 December 2026 | Piyush Koshti | development 022e98b
 
 Original 43/44 (97.73%) unchanged. Phases 13 and 14 are 10/10 and 20/20. Phase 15 is 13/14 with 15.12 incomplete. Supplementary increased from 358/366 (97.81%) to 359/366 (98.09%). Both registers agree on every ID. Six partial (10.20, 10.21, 11.23, 11.24, 11.25, 17.3), one external (6.34), zero pending or absent.
 

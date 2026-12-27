@@ -559,7 +559,12 @@ def verify(directory, address, db, password, fixture_env):
                 expect(vouchers).to_contain_text("One-time test code")
                 responsive(buyer)
                 buyer.reload()
-                expect(vouchers).to_contain_text("No vouchers available")
+                expect(vouchers.locator("button")).to_have_text("Simulate payment split")
+                vouchers.locator("[name=order_id]").fill(str(receipt["id"]))
+                vouchers.locator("[name=amount_minor]").fill("400")
+                vouchers.locator("button").click()
+                expect(vouchers).to_contain_text("remaining 600")
+                responsive(buyer)
                 print("Voucher approval and single reveal passed")
                 return
             buyer.locator("summary").filter(has_text="Return items").click()

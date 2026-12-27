@@ -2,6 +2,23 @@
 
 return [
     'measure_visits' => env('MARKETPLACE_MEASURE_VISITS', false),
+    'voucher_ledger_mapping' => env('MARKETPLACE_VOUCHER_LEDGER_MAPPING'),
+    'campaign_provider' => [
+        'driver' => env('MARKETPLACE_CAMPAIGN_DRIVER', 'simulation'),
+        'sender' => env('MARKETPLACE_CAMPAIGN_TEST_SENDER', 'sender@example.test'),
+        'recipient' => env('MARKETPLACE_CAMPAIGN_TEST_RECIPIENT', 'preview@example.test'),
+        'allowlist' => array_filter(array_map('trim', explode(',', (string) env('MARKETPLACE_CAMPAIGN_TEST_ALLOWLIST', 'preview@example.test')))),
+        'event_secret' => env('MARKETPLACE_CAMPAIGN_TEST_SECRET'),
+    ],
+    'operations' => [
+        'staging_origin' => env('MARKETPLACE_STAGING_ORIGIN'),
+        'production_origin' => env('MARKETPLACE_PRODUCTION_ORIGIN'),
+        'backup_retention_days' => env('MARKETPLACE_BACKUP_RETENTION_DAYS'),
+        'trusted_proxies' => env('MARKETPLACE_TRUSTED_PROXIES'),
+        'alert_owner' => env('MARKETPLACE_ALERT_OWNER'),
+        'backup_owner' => env('MARKETPLACE_BACKUP_OWNER'),
+        'worker_owner' => env('MARKETPLACE_WORKER_OWNER'),
+    ],
     'release' => env('MARKETPLACE_RELEASE'),
     'couriers' => json_decode((string) env('MARKETPLACE_COURIER_URLS', '{}'), true, flags: JSON_THROW_ON_ERROR),
     'cancellation_statuses' => array_filter(array_map('trim', explode(',', (string) env('MARKETPLACE_CANCELLATION_STATUSES', 'confirmed,accepted,processing')))),

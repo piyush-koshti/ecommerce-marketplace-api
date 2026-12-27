@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Cart;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
@@ -145,15 +144,10 @@ class CampaignPreview
     {
         $version = DB::table('notice_templates')->where('id', $id)->where('channel', 'email')->firstOrFail();
         $content = NoticeEmail::render($version, self::SAMPLES);
-        $email = (new Email)->from('sender@example.test')->to('preview@example.test')->subject($content['subject'])->text(strtr($version->body, self::SAMPLES));
+        $email = (new Email)->subject($content['subject'])->text(strtr($version->body, self::SAMPLES));
         if ($content['html']) {
             $email->html($content['html']);
         }
-        if ($key !== null) {
-            $email->getHeaders()->addTextHeader('Idempotency-Key', $key);
-        }
-        $transport = new ArrayTransport;
-        $transport->send($email);
-        abort_unless($transport->messages()->count() === 1, 500);
+        app(CampaignProvider::class)->capture($email, $key);
     }
 }

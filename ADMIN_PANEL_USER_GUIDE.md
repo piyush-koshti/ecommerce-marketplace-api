@@ -1,5 +1,13 @@
 ﻿# Admin panel guide
 
+## 28 December handover checks for authorized QA fixtures
+
+Use only the isolated QA environment. Finance needs an approved, unused marketplace allocation matching the draft amount exactly. A different staff account must have requested the draft. Customers receive a generic inbox notice. My orders shows the test code once. If the reveal is interrupted, verify the recipient and use the finance recovery control on an unused claim. Recovery invalidates the old code first.
+
+After reveal, reload My orders to simulate a split against an owned INR order. Enter the order ID and voucher component in paise. The displayed other component is simulated. No order payment, seller entitlement or external refund changes. Compare the balance with the administrator ledger. For a full eligible reversal, use the original ledger entry. Partial returns, expired instruments, tax, shipping or seller allocation issues require finance review. Do not create a second request to bypass review.
+
+The campaign page groups simulated provider outcomes without recipient details. Transient events preserve consent. Permanent bounces and complaints suppress marketing. Security email remains separate. A missing receipt stays quarantined. System health shows configuration and reconciliation checks. Missing owner or retention declarations require an actual operational decision. Never enter secrets in these declarations.
+
 ## 27 December 2026 | Isolated simulations
 
 **Replacement.** A verified buyer can request a quantity from an eligible delivered item in My orders. This holds the entire line against another remedy. In Orders, operations staff review the request and confirm approval with their current password. The original seller enters a unique shipment reference such as QA-123 under Orders. The shipment label appears after the stock commitment. Stop on a review state and reconcile inventory. A refund does not authorize dispatch.

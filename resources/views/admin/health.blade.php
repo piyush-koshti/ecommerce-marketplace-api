@@ -1,4 +1,13 @@
 <x-admin-shell title="System health">
+    <details class="mb-4 rounded-lg bg-white p-4">
+        <summary>Configuration and reconciliation checks</summary>
+        <ul>
+            @foreach($checks as $label => $passed)
+                <li>{{ $passed ? 'OK' : 'Check' }} / {{ $label }}</li>
+            @endforeach
+        </ul>
+        <p>Planning targets only: 15 minutes of data loss and four hours for recovery. Host and off-site recovery evidence is pending.</p>
+    </details>
     <section class="grid gap-4 sm:grid-cols-2">
         <div class="rounded-xl bg-white p-5">
             <h2 class="font-semibold">Application and database</h2>

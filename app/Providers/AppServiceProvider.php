@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Notifications\EmailOtpNotification;
+use App\Services\CampaignProvider;
 use App\Services\NoticeEmail;
+use App\Services\SimulatedCampaignProvider;
 use App\Services\StorefrontContent;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -25,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(CampaignProvider::class, SimulatedCampaignProvider::class);
     }
 
     /**

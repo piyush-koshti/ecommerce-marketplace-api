@@ -11,7 +11,9 @@ use App\Models\Role;
 use App\Models\SellerAccount;
 use App\Models\User;
 use App\Services\CampaignPreview;
+use App\Services\CampaignProvider;
 use App\Services\GiftVouchers;
+use App\Services\OperationalChecks;
 use App\Services\OrderNotices;
 use App\Support\ProductMeasurements;
 use App\Support\ReturnReasons;
@@ -171,6 +173,42 @@ class AdminPortalTest extends TestCase
         $this->assertDatabaseHas('notice_deliveries', ['id' => $secondId, 'status' => 'suppressed']);
         Mail::assertNothingSent();
         Http::assertNothingSent();
+    }
+
+    public function test_signed_provider_events_are_scoped_and_permanent_outcomes_only_suppress_marketing(): void
+    {
+        $secret = bin2hex(random_bytes(32));
+        config(['marketplace.campaign_provider.event_secret' => $secret]);
+        $provider = app(CampaignProvider::class);
+        $this->assertTrue($provider->ready());
+        config(['marketplace.campaign_provider.recipient' => 'outside@example.test']);
+        $this->assertFalse($provider->ready());
+        config(['marketplace.campaign_provider.recipient' => 'preview@example.test', 'marketplace.campaign_provider.driver' => 'unapproved']);
+        $this->assertFalse($provider->ready());
+        config(['marketplace.campaign_provider.driver' => 'simulation']);
+        $admin = $this->account('super_admin');
+        $auth = ['current_password' => 'password'];
+        $this->actingAs($admin, 'web')->post('/admin/notices', $auth + ['template_name' => 'Updates', 'subject' => 'Hi :name', 'topic' => 'marketing', 'active' => 0, 'channel' => 'email', 'revision' => 0, 'body' => 'Hello :name. Preferences :link'])->assertSessionHas('status');
+        $this->post('/admin/campaigns', $auth + ['template_id' => DB::table('notice_templates')->sole()->id, 'name' => 'Simulation'])->assertSessionHas('status');
+        Queue::fake();
+        foreach (['permanent_bounce', 'complaint'] as $failure) {
+            $user = $this->account('customer');
+            DB::table('notification_preferences')->insert(['user_id' => $user->id, 'marketing' => true, 'email' => true, 'updated_at' => now()]);
+            $this->post('/admin/campaigns/1', $auth + ['customer_id' => $user->id, 'mode' => 'queue'])->assertSessionHas('status');
+            $id = DB::table('notice_deliveries')->where('user_id', $user->id)->value('id');
+            (new DeliverOrderNotice($id))->handle(app(OrderNotices::class));
+            $url = '/api/v1/campaign-simulation/events';
+            foreach (['transient', $failure] as $outcome) {
+                $body = ['event_key' => (string) Str::uuid(), 'delivery_key' => 'marketplace-campaign-'.$id, 'outcome' => $outcome];
+                $this->postJson($url, $body)->assertForbidden();
+                $headers = ['X-Simulation-Signature' => hash_hmac('sha256', json_encode($body, JSON_THROW_ON_ERROR), $secret)];
+                $this->postJson($url, $body, $headers)->assertCreated();
+                $this->postJson($url, $body, $headers)->assertConflict();
+                $this->assertDatabaseHas('notification_preferences', ['user_id' => $user->id, 'marketing' => $outcome === 'transient', 'email' => true]);
+            }
+        }
+        $this->assertDatabaseCount('campaign_provider_events', 4);
+        $this->get('/admin/campaigns')->assertSee('permanent bounce (1)')->assertSee('complaint (1)')->assertDontSee($secret);
     }
 
     public function test_campaign_worker_rechecks_consent_retries_and_never_contacts_recipients(): void
@@ -528,10 +566,23 @@ class AdminPortalTest extends TestCase
         $this->assertSame($first->settings, DB::table('marketplace_preferences')->where('id', $first->id)->value('settings'));
     }
 
+    public function test_operations_rejects_wildcard_proxies_and_missing_retention_without_disclosing_contacts(): void
+    {
+        config(['marketplace.operations.trusted_proxies' => '*', 'marketplace.operations.backup_retention_days' => 0,
+            'marketplace.operations.alert_owner' => 'private@example.test']);
+        $checks = app(OperationalChecks::class);
+        $this->assertFalse($checks->configuration()['Ingress declared as direct or explicit proxy IP addresses']);
+        $this->assertFalse($checks->configuration()['Backup retention days specified']);
+        config(['marketplace.operations.trusted_proxies' => '192.0.2.1', 'marketplace.operations.backup_retention_days' => 7]);
+        $this->assertTrue($checks->configuration()['Ingress declared as direct or explicit proxy IP addresses']);
+        $this->assertTrue($checks->configuration()['Backup retention days specified']);
+        $this->actingAs($this->account('super_admin'))->get('/admin/health')->assertOk()->assertDontSee('private@example.test');
+    }
+
     public function test_preflight_flags_unsafe_configuration_and_worker_completion_excludes_sync_jobs(): void
     {
         config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 60, 'app.debug' => true, 'marketplace.backup.archive_password' => 'hidden-fixture']);
-        $this->artisan('marketplace:ops-status --preflight')->expectsOutput('CHECK Asynchronous worker completion recorded in shared cache')->expectsOutput('OK No failed queue jobs')->expectsOutput('OK Application key configured')->expectsOutput('CHECK Scheduler heartbeat within two minutes')->expectsOutput('OK No deliveries awaiting reconciliation')->expectsOutput('CHECK Debug disabled')
+        $this->artisan('marketplace:ops-status --preflight')->expectsOutput('CHECK Distinct staging and production HTTPS origins')->expectsOutput('OK Inventory matches reservations and movements')->expectsOutput('OK Seller settlements reconcile')->expectsOutput('CHECK Asynchronous worker completion recorded in shared cache')->expectsOutput('OK No failed queue jobs')->expectsOutput('OK Application key configured')->expectsOutput('CHECK Scheduler heartbeat within two minutes')->expectsOutput('OK No deliveries awaiting reconciliation')->expectsOutput('CHECK Debug disabled')
             ->expectsOutput('CHECK Persistent queue with retry interval over 60 seconds')
             ->expectsOutput('CHECK Application archive protection configured')->expectsOutput('OK Migration files applied')->assertFailed();
         $this->freezeTime();

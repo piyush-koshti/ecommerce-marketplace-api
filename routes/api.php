@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutAllController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\ResetPasswordController;
+use App\Http\Controllers\Api\V1\CampaignEventController;
 use App\Http\Controllers\Api\V1\Catalog\CatalogController;
 use App\Http\Controllers\Api\V1\Checkout\CheckoutConfigurationController;
 use App\Http\Controllers\Api\V1\Checkout\CheckoutController;
@@ -93,6 +94,8 @@ Route::prefix('v1')
             Route::post('/reset-password', ResetPasswordController::class)
                 ->middleware('throttle:5,1')->name('reset-password');
         });
+
+        Route::post('campaign-simulation/events', CampaignEventController::class)->middleware('throttle:30,1,campaign-events')->name('campaigns.events');
 
         // Guest and signed-in cart endpoints. Guest identity is a random token stored only as a hash.
         Route::prefix('cart')->name('cart.')->middleware(OptionalCustomerAuthentication::class)->group(function (): void {
@@ -191,6 +194,7 @@ Route::prefix('v1')
             Route::get('/admin/reviews', [ReviewController::class, 'pending'])->middleware('role:super_admin,operations_admin')->name('admin.reviews');
             Route::patch('/admin/reviews/{review}', [ReviewController::class, 'moderate'])->whereNumber('review')->middleware('role:super_admin,operations_admin')->name('admin.reviews.moderate');
             Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
+            Route::post('/vouchers/{voucher}/simulate', [VoucherController::class, 'allocate'])->whereNumber('voucher')->middleware('throttle:10,1,voucher-simulate')->name('vouchers.simulate');
             Route::post('/vouchers/{voucher}/claim', [VoucherController::class, 'claim'])->whereNumber('voucher')->middleware('throttle:10,1,voucher-claim')->name('vouchers.claim');
             Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
             Route::post('/order-items/{item}/replacements', [OrderController::class, 'requestReplacement'])->whereNumber('item')->middleware('throttle:10,1,replacements')->name('replacements.request');

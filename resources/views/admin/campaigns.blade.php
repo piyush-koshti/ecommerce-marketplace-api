@@ -1,5 +1,6 @@
 <x-admin-shell title="Campaign drafts">
     <p>Drafts pin an email version. Tests use sample values and an in-memory mailbox. Delivery and automatic reminders are disabled.</p>
+    <p>In-memory provider: {{ $providerReady ? 'configured for test addresses' : 'configuration blocked' }}. External submissions disabled.</p>
     @foreach(['marketing','abandoned_cart'] as $topic)
         <a class="mr-4 underline" href="{{ route('admin.notices',['topic'=>$topic]) }}">Edit {{ str($topic)->headline() }} template</a>
     @endforeach
@@ -52,6 +53,9 @@
             @endunless
             <p>{{ strtr($row->subject,$samples) }}</p>
             <p>{{ strtr($row->body,$samples) }}</p>
+            @foreach($events->get($row->id, []) as $event)
+                <p>Simulated provider / {{ str_replace('_', ' ', $event->outcome) }} ({{ $event->total }})</p>
+            @endforeach
             @forelse($results->get($row->id, []) as $result)
                 <p>{{ $result->status === 'simulated' ? 'Captured in memory' : 'Simulation '.$result->status }} ({{ $result->total }})</p>
                 @if($result->status === 'scheduled')

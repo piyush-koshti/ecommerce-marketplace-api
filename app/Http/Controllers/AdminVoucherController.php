@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\DeliverOrderNotice;
 use App\Services\GiftVouchers;
 use App\Services\MarketplaceExport;
+use App\Services\VoucherLedger;
 use App\Support\IsolatedSimulation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,20 +50,43 @@ class AdminVoucherController extends Controller
         $previews = DB::table('notice_deliveries')->where('channel', GiftVouchers::PREVIEW)->whereIn('event_key', $vouchers->pluck('id')->map(fn ($id) => (string) $id))->pluck('status', 'event_key');
 
         $simulation = IsolatedSimulation::available();
+        $entries = collect();
+        $summary = null;
         $funding = collect();
         if ($simulation) {
             IsolatedSimulation::ensure();
+            $summary = app(VoucherLedger::class)->reconcile();
+            $entries = DB::table('voucher_ledger_entries')->whereIn('voucher_id', $vouchers->pluck('id'))->orderBy('id')->get()->groupBy('voucher_id');
+            foreach ($entries as $id => $rows) {
+                if ($spent->has($id)) {
+                    $spent->put($id, $spent->get($id) - $rows->where('kind', 'restored')->sum('delta_minor'));
+                }
+            }
             $funding = DB::table('voucher_funding_references')->where('synthetic', true)->whereIn('voucher_id', $vouchers->pluck('id'))
                 ->get(['voucher_id', 'amount_minor', 'liability_owner', 'claimed_at', 'cancelled_at'])->keyBy('voucher_id');
         }
 
-        return view('admin.vouchers', compact('simulation', 'funding', 'template', 'previews', 'totals', 'vouchers', 'spent', 'history'));
+        return view('admin.vouchers', compact('entries', 'summary', 'simulation', 'funding', 'template', 'previews', 'totals', 'vouchers', 'spent', 'history'));
+    }
+
+    public function restore(Request $request, int $entry, VoucherLedger $ledger): RedirectResponse
+    {
+        $data = $request->validate(['current_password' => 'required|current_password:web', 'scope' => 'required|in:full,partial']);
+        $result = $ledger->restore($request->user(), $entry, $data['scope']);
+
+        return back()->with('status', $result === 'review' ? 'Finance review required. No balance changed.' : 'Voucher component restored in simulation.');
     }
 
     public function decide(Request $request, int $voucher, string $decision, GiftVouchers $service): RedirectResponse
     {
         IsolatedSimulation::ensure();
         $data = $request->validate(['current_password' => 'required|current_password:web', 'reference' => $decision === 'approve' ? 'required|uuid' : 'prohibited']);
+        if ($decision === 'recover') {
+            $request->validate(['revision' => 'required|integer|min:1']);
+            $service->recoverSynthetic($request->user(), $voucher, $request->integer('revision'));
+
+            return back()->with('status', 'Previous code invalidated. Recipient can reveal a new test code.');
+        }
         if ($decision === 'approve') {
             $service->approveSynthetic($request->user(), $voucher, $data['reference']);
         } else {

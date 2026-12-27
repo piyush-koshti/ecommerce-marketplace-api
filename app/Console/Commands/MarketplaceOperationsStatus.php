@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\InventoryItem;
+use App\Services\OperationalChecks;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -60,7 +61,10 @@ class MarketplaceOperationsStatus extends Command
             $password = config('marketplace.backup.archive_password');
             $tick = rescue(fn () => cache()->get('marketplace.scheduler.last_tick'), null, false);
             $worker = rescue(fn () => cache()->get('marketplace.worker.last_processed'), null, false);
+            $operations = app(OperationalChecks::class);
             $checks = [
+                ...$operations->configuration(),
+                ...$operations->reconciliation(),
                 'Asynchronous worker completion recorded in shared cache' => is_int($worker) && $worker > 0 && $worker <= now()->timestamp && in_array(config('cache.stores.'.config('cache.default').'.driver'), ['database', 'redis', 'memcached'], true),
                 'No failed queue jobs' => Schema::hasTable('failed_jobs') && ! DB::table('failed_jobs')->exists(),
                 'Application key configured' => filled(config('app.key')),

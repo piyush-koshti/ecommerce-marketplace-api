@@ -1,4 +1,11 @@
-﻿## 27 December 2026 | Piyush Koshti | development 022e98b
+﻿## 27 December 2026 | Accelerated local QA | development 91bde2a
+
+Piyush Koshti approved A1-A7, B1-B5 and C1-C8 for isolated local development. The target for local handover is 28 December 2026 EOD. No authorization for production access, live financial activity, provider delivery or deployment.
+Original 43/44 (97.73%). Supplementary 359/366 (98.09%). No new acceptance credit. Partial 10.20, 10.21, 11.23, 11.24, 11.25 and 17.3. External 6.34. Original 15.12 remains incomplete.
+
+Final local regression passed 226 tests / 3,850 assertions. Admin Chromium also passed at 390, 768 and 1440 px. Pint and whitespace checks passed. Both supplementary registers agree on all 366 IDs. External evidence remains separate. See the 27 December QA report.
+
+## 27 December 2026 | Piyush Koshti | development 022e98b
 
 Original 43/44 (97.73%) unchanged. Phases 13 and 14 are 10/10 and 20/20. Phase 15 is 13/14 with 15.12 incomplete. Supplementary increased from 358/366 (97.81%) to 359/366 (98.09%). Both registers agree on every ID. Six partial (10.20, 10.21, 11.23, 11.24, 11.25, 17.3), one external (6.34), zero pending or absent.
 
@@ -130,7 +137,7 @@ Earlier dated entries describe their respective checkpoints.
 |6.31|Vouchers|Idempotency|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |6.32|Vouchers|Audit|AdminVoucherController, draft isolation PHPUnit and HTTPS Chromium|1|1|1|1|1|1|1|Unissued test drafts only|Retain live redemption block|
 |6.33|Vouchers|Management|AdminVoucherController and GiftVouchers|1|1|1|1|1|1|1|Repeat in regression|Retain test|
-|6.34|Vouchers|Real financial redemption|Commercial approval|5|5|5|5|5|3|4|Approved policy absent|Keep disabled|
+|6.34|Vouchers|Real financial redemption|Isolated allocation, voucher ledger and restoration|5|5|5|5|5|3|4|Local policy approved. Live accounting, tax and financial evidence outstanding|Keep real redemption disabled|
 |7.1|Sellers|Directory|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |7.2|Sellers|Onboarding|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |7.3|Sellers|Approval and rejection|AdminReviewController and SellerFinance|1|1|1|1|1|1|1|Repeat in regression|Retain test|
@@ -215,7 +222,7 @@ Earlier dated entries describe their respective checkpoints.
 |10.18|Marketing|Preview|AdminNoticeController, OrderNotices, CampaignPreview and DeliverOrderNotice|1|1|1|1|1|1|1|Locally verified with synthetic data|Retain regression coverage|
 |10.19|Marketing|Test send|Campaign preview using ArrayTransport and synthetic recipients|1|1|1|1|1|1|1|No external delivery by design|Keep isolated transport|
 |10.20|Marketing|Queue|CampaignPreview and DeliverOrderNotice via database queue|3|3|3|1|1|1|1|Scheduled password-approved simulations recheck eligibility. External delivery remains disabled|Production campaign workflow requires separate authorization|
-|10.21|Marketing|Duplicate prevention|Unique key, conditional claim, retry tests and MySQL contention e87e79213ea8|3|3|3|1|1|1|1|Capture receipt and review quarantine verified locally only|Verify provider idempotency before external activation|
+|10.21|Marketing|Duplicate prevention|Unique key, conditional claim, retry tests and MySQL contention e87e79213ea8|3|3|3|1|1|1|1|Local receipts, replay rejection and quarantine verified|Verify provider idempotency before external activation|
 |10.22|Marketing|Outcomes|Campaign reporting and membership rechecks, simulated outcomes separate from provider records|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |10.23|Marketing|Permissions|AdminNoticeController, CampaignPreview, OrderNotices and isolated queue checks|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |11.1|Templates|Order confirmation|OrderNotices and AdminNoticeController event overrides|1|1|1|1|1|1|1|Repeat in regression|Retain test|
@@ -240,9 +247,9 @@ Earlier dated entries describe their respective checkpoints.
 |11.20|Templates|Reset|Broker support and private failure responses for overrides and default notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.21|Templates|Payment confirmation|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.22|Templates|Seller registration|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
-|11.23|Templates|Gift voucher|GiftVouchers, finance controls and recipient claim API|3|3|3|1|1|1|1|Synthetic finance approval and one-time claim tested|Live funding, handoff and reconciliation pending|
+|11.23|Templates|Gift voucher|GiftVouchers, finance controls and recipient claim API|3|3|3|1|1|1|1|Exact funding, recovery, liability and one-time claim simulated|Live funding, handoff and reconciliation pending|
 |11.24|Templates|Abandoned cart|Pinned cart and template, rolling limits and worker eligibility|3|3|3|1|1|1|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
-|11.25|Templates|Marketing|Pinned campaign revision, consent and worker eligibility|3|3|3|1|1|2|1|Only in-memory simulation verified|Verify authorized production integration and provider outcomes|
+|11.25|Templates|Marketing|Simulated provider events, suppression and worker eligibility|3|3|3|1|1|1|1|Only simulated outcomes verified|Verify authorized production integration and provider outcomes|
 |11.26|Templates|Name|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.27|Templates|Subject|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
 |11.28|Templates|Sanitized HTML|Transactional email revisions and payment and seller notices|1|1|1|1|1|1|1|Retain regression coverage|Review provider outcomes separately|
@@ -383,7 +390,7 @@ Earlier dated entries describe their respective checkpoints.
 |16.29|Verification|Whitespace|PHPUnit and Chromium|1|-|1|-|-|1|1|Repeat in regression|Retain test|
 |17.1|Integration|Phase 13 additions|Phase 13 and 14 integration, AdminPortalTest and multi-seller journeys|1|1|1|1|1|1|1|Repeat in regression|Retain test|
 |17.2|Integration|Phase 14 additions|Phase 13 and 14 integration, AdminPortalTest and multi-seller journeys|1|1|1|1|1|1|1|Repeat in regression|Retain test|
-|17.3|Integration|Phase 15 integration|Original register|3|-|3|-|-|3|4|Preflight, worker telemetry and isolated 69 migration recovery checked. Original 15.12 host evidence incomplete|Reconcile Phase 15 after host and recovery approval|
+|17.3|Integration|Phase 15 integration|Original register|3|-|3|-|-|3|4|Preflight, worker telemetry and isolated 71 migration recovery checked. Original 15.12 host evidence incomplete|Reconcile Phase 15 after host and recovery approval|
 |18.1|Documentation|Audit|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
 |18.2|Documentation|Supplementary acceptance|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|
 |18.3|Documentation|Implementation report|26 December acceptance reconciliation, guide and phase reports|1|-|-|-|-|-|-|Repeat in regression|Retain test|

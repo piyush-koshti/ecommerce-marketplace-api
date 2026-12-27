@@ -1,3 +1,17 @@
+## 27 December 2026 | Accelerated local QA | development 91bde2a
+
+Piyush Koshti approved A1-A7, B1-B5 and C1-C8 for isolated local development. The target for local handover is 28 December 2026 EOD. No authorization for production access, live financial activity, provider delivery or deployment.
+Original 43/44 (97.73%). Supplementary 359/366 (98.09%). No new acceptance credit. Partial 10.20, 10.21, 11.23, 11.24, 11.25 and 17.3. External 6.34. Original 15.12 remains incomplete.
+
+SQLite consolidated run passed 226 tests / 3,850 assertions. Admin campaigns, receipt review and navigation passed Chromium at 390, 768 and 1440 px. The concurrent allocation extension ran separately on MySQL. Inventory and settlement checks passed in the isolated suite. No live stock audit or production recovery was performed. Pint and whitespace passed. Temporary QA processes closed.
+Git started clean at 91bde2ae4d37e85f22ced4509e3edcbf1d459594 on development. Owner review checkpoint with 29 modified and 7 new files, none staged. Review the two new migrations and include the seven untracked files in manual review. No development database or workbook changes.
+Next unfinished task for 28 December is manual end-to-end verification of the isolated voucher recovery and reversal workflow. With a fresh exact-value QA allocation, interrupt the recipient reveal, invalidate the unused code as finance, reveal again and split an owned INR order. Compare the ledger before and after full eligible restoration. Verify tax, shipping, partial return and multi-seller exceptions stay in review. Then check signed complaint suppression, transactional notices, campaign receipt quarantine and health exceptions. Record defects before final handover.
+External dependencies remain finance source and mapping details, GST and exceptional return treatment, provider selection, approved sender, allowlisted external recipients, hosting, retention, operational contacts and separate release evidence. See the consolidated decision register in PHASE_13_TO_15_FINAL_REPORT.md. Preserve AGENTS.md, existing changes and the isolated database safeguards.
+
+A1-A7. Finance approval requires an exact INR allocation from a synthetic marketplace funding record. A generic inbox notice carries no secret. Recovery replaces the hash of a claimed, unused instrument and records an audit entry. POST /api/v1/vouchers/{voucher}/simulate is restricted to isolated simulations. It links a locked order to an idempotent voucher debit and the remaining payment component. It never captures or changes an actual payment. Linked full restoration and cancellation preserve prior history. Ambiguous allocations remain in review. The finance page shows opening, movements, closing, expired liability, review counts and discrepancies. No live accounting export or GST posting.
+B1-B5. A configurable in-memory adapter limits sender and recipient to test identities. POST /api/v1/campaign-simulation/events requires an isolated database, an authenticated request body and an existing simulated delivery receipt. Unique event keys reject replay. Temporary failures preserve opt-in. Permanent bounce and complaint events suppress marketing only. Campaign reports aggregate outcomes.
+C1-C8. Shared health and preflight checks validate distinct HTTPS origins, declared ingress, retention days, operational contacts, mapping presence, active stock holds, latest movements and settlement entries. Configuration checks do not provision hosts, establish proxy trust, prune backups or send alerts. RPO 15 minutes and RTO four hours are planning targets.
+
 ## 27 December 2026 | Piyush Koshti | development 022e98b
 
 Original 43/44 (97.73%) unchanged. Phases 13 and 14 are 10/10 and 20/20. Phase 15 is 13/14 with 15.12 incomplete. Supplementary increased from 358/366 (97.81%) to 359/366 (98.09%). Both registers agree on every ID. Six partial (10.20, 10.21, 11.23, 11.24, 11.25, 17.3), one external (6.34), zero pending or absent.
@@ -863,6 +877,23 @@ Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34
 Next unfinished task is 11.23. Obtain an approved issuance event and recipient delivery requirements. Keep issuance disabled until authorized. The local synthetic voucher preview, campaign scheduler and preflight checks are complete. No further local acceptance credit without the listed evidence.
 
 ## Consolidated decision and approval register, 27 December 2026
+
+### Accelerated local handover decision, 27 December 2026
+
+Piyush Koshti approved A1-A7, B1-B5 and C1-C8 for isolated synthetic development. This supersedes earlier requests for local policy decisions. Target 28 December 2026 EOD. The release authority remains with the owner.
+
+| Area | Approved local operation | Missing live inputs and evidence |
+|---|---|---|
+| A1-A7 | One unique exact INR allocation, authenticated reveal, invalidation and reissue for unused claims, order-linked split simulation, component restoration, exception review and reconciliation | Finance must supply the source event contract, ledger and tax mappings, expiry accounting and exception disposition. No pooled funding or cash conversion. Obtain independent live authorization and reconciliation evidence before activation. |
+| B1-B5 | In-memory adapter, configured test sender and allowlist, signed synthetic provider outcomes and suppression | No commercial provider, production sender, audience authority, cost limit or external recipients supplied. Verify status lookup, idempotency and provider-specific signature rules before external testing. |
+| C1-C8 | Local configuration checks, inventory and settlement checks, isolated backup and restore, responsibility preparation | Hosting, operators, retention period, off-site protection and alert routing remain unassigned. Proposed RPO 15 minutes and RTO four hours require measured evidence. |
+
+### Controlled verification and recovery procedure
+
+1. Keep staging and production configuration, database credentials, cache namespaces, queues and encryption keys separate. Supply distinct HTTPS origins. Explicitly configure and test ingress trust on the authorized host. The local declaration accepts direct ingress or an IP list and does not grant proxy trust.
+2. Check supervised worker restart, retry interval, scheduled heartbeat, failed jobs and financial and inventory exceptions. Verify alerts reach named contacts. Record evidence without credentials, voucher codes, customer addresses or raw message payloads.
+3. Use only dedicated, approved test identities. Local simulation accepts reserved .test addresses and never contacts a commercial service. A separate, authorized provider exercise needs a restricted account, verified sender, explicit recipient list, spending ceiling, test window and halt authority. Verify success, rejection, delayed responses, repeated callbacks, permanent bounce, complaint and unsubscribe. Compare provider identifiers and timestamps to delivery history. Stop on uncertainty and retain the original delivery key.
+4. Confirm actual encrypted independent copies, retention, key recovery and restore access. Restore into an empty isolated database. Compare counts, keys, order and ledger totals, stock reservations, voucher balances and event history. Measure recovery time and data loss. Rehearse compatible code rollback while retaining all financial history before owner sign-off.
 
 ### Release responsibilities and evidence still required
 

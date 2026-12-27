@@ -10,6 +10,8 @@ use Illuminate\Support\Str;
 
 class GiftVouchers
 {
+    public function __construct(private VoucherLedger $ledger) {}
+
     public const PREVIEW = 'voucher_test';
 
     public function approveSynthetic(User $finance, int $id, string $reference): void
@@ -24,12 +26,40 @@ class GiftVouchers
             $recipient = User::where('email', Crypt::decryptString($draft->recipient))->whereNotNull('email_verified_at')->whereNull('suspended_at')->lockForUpdate()->firstOrFail();
             $funding = DB::table('voucher_funding_references')->where('reference', $reference)->where('synthetic', true)
                 ->where('source', 'marketplace')->where('currency', 'INR')->where('approved_at', '<=', now())->whereNull('voucher_id')->lockForUpdate()->first();
-            abort_unless($funding && $draft->currency === 'INR' && $funding->amount_minor >= $draft->value_minor, 409);
+            abort_unless($funding && $draft->currency === 'INR' && $draft->value_minor > 0 && $funding->amount_minor === $draft->value_minor && ! $funding->cancelled_at && ! $funding->claimed_at && ! $funding->approver_id && ! $funding->recipient_id, 409);
             DB::table('voucher_funding_references')->where('id', $funding->id)->update([
                 'voucher_id' => $id, 'recipient_id' => $recipient->id, 'approver_id' => $finance->id, 'liability_owner' => 'marketplace', 'updated_at' => now(),
             ]);
             DB::table('gift_vouchers')->where('id', $id)->update(['enabled' => true, 'synthetic' => true, 'revision' => 2, 'updated_at' => now()]);
+            $this->ledger->record($finance, $id, $funding->id, 'funding', 'funding:'.$funding->reference, $draft->value_minor, 0);
+            $this->ledger->record($finance, $id, $funding->id, 'issued', 'issued:'.$id, $draft->value_minor, $draft->value_minor);
+            $this->notifyRecipient($recipient);
             $this->audit($finance, $id, 'approved');
+        });
+    }
+
+    private function notifyRecipient(User $recipient): void
+    {
+        $recipient->notifications()->create(['id' => (string) Str::uuid(), 'type' => 'marketplace.voucher',
+            'data' => ['event' => 'voucher_available', 'message' => 'A test voucher is available in My orders.']]);
+    }
+
+    public function recoverSynthetic(User $finance, int $id, int $revision): void
+    {
+        IsolatedSimulation::ensure();
+        DB::transaction(function () use ($finance, $id, $revision): void {
+            $this->authorizeFinance($finance);
+            $voucher = DB::table('gift_vouchers')->where('synthetic', true)->where('enabled', true)->where('revision', $revision)->lockForUpdate()->find($id);
+            abort_unless($voucher && $voucher->expires_on >= today()->toDateString() && ! DB::table('gift_voucher_redemptions')->where('voucher_id', $id)->exists(), 409);
+            $funding = DB::table('voucher_funding_references')->where('voucher_id', $id)->where('synthetic', true)->whereNotNull('claimed_at')->whereNull('cancelled_at')->lockForUpdate()->first();
+            abort_unless($funding, 409);
+            $recipient = User::whereKey($funding->recipient_id)->lockForUpdate()->firstOrFail();
+            abort_unless($recipient->hasVerifiedEmail() && ! $recipient->suspended_at && $recipient->email === Crypt::decryptString($voucher->recipient), 409);
+            DB::table('gift_vouchers')->where('id', $id)->update(['code_hash' => hash('sha256', random_bytes(32)), 'suffix' => '----', 'revision' => $revision + 1, 'updated_at' => now()]);
+            DB::table('voucher_funding_references')->where('id', $funding->id)->update(['claimed_at' => null, 'updated_at' => now()]);
+            $this->ledger->record($finance, $id, $funding->id, 'recovered', "recover:$id:$revision", 0, 0);
+            $this->notifyRecipient($recipient);
+            $this->audit($finance, $id, 'recovered');
         });
     }
 
@@ -67,6 +97,8 @@ class GiftVouchers
             abort_unless($voucher && ! DB::table('gift_voucher_redemptions')->where('voucher_id', $id)->exists(), 409);
             abort_unless(DB::table('voucher_funding_references')->where('voucher_id', $id)->where('synthetic', true)->whereNull('cancelled_at')->update(['cancelled_at' => now(), 'updated_at' => now()]) === 1, 409);
             DB::table('gift_vouchers')->where('id', $id)->update(['enabled' => false, 'revision' => $voucher->revision + 1, 'updated_at' => now()]);
+            $issue = DB::table('voucher_ledger_entries')->where('event_key', 'issued:'.$id)->firstOrFail();
+            $this->ledger->record($finance, $id, $issue->funding_id, 'cancelled', 'cancel:'.$id, $voucher->value_minor, -$voucher->value_minor, ['original_id' => $issue->id]);
             $this->audit($finance, $id, 'cancelled');
         });
     }
@@ -107,25 +139,48 @@ class GiftVouchers
         });
     }
 
-    public function simulate(int $id, int $amount, string $key): int
+    public function simulate(int $id, int $amount, string $key, ?User $buyer = null, ?int $orderId = null): int
     {
         IsolatedSimulation::ensure();
         abort_unless($amount > 0 && Str::isUuid($key), 422);
 
-        return DB::transaction(function () use ($id, $amount, $key): int {
+        return DB::transaction(function () use ($id, $amount, $key, $buyer, $orderId): int {
             $voucher = DB::table('gift_vouchers')->where('synthetic', true)->lockForUpdate()->find($id);
             abort_unless($voucher, 404);
-            abort_if(DB::table('voucher_funding_references')->where('voucher_id', $id)->whereNull('claimed_at')->exists(), 409);
+            $funding = DB::table('voucher_funding_references')->where('voucher_id', $id)->lockForUpdate()->first();
+            if ($buyer) {
+                abort_unless($funding && $funding->recipient_id === $buyer->id, 404);
+                $buyer = User::whereKey($buyer->id)->lockForUpdate()->firstOrFail();
+            }
+            abort_if($funding && $funding->cancelled_at, 409);
+            abort_if($funding && ! $funding->claimed_at, 409);
+            if ($funding || $buyer || $orderId) {
+                abort_unless($funding && $buyer && $orderId && $funding->recipient_id === $buyer->id && $buyer->hasVerifiedEmail()
+                    && ! $buyer->suspended_at && $buyer->email === Crypt::decryptString($voucher->recipient), 404);
+                abort_unless($funding->synthetic && ! $funding->cancelled_at && $funding->liability_owner === 'marketplace'
+                    && $funding->amount_minor === $voucher->value_minor && $funding->currency === 'INR', 409);
+            }
+            $key = strtolower($key);
             $journal = DB::table('gift_voucher_redemptions');
             $prior = (clone $journal)->where('request_key', $key)->first();
             if ($prior) {
                 abort_unless($prior->voucher_id === $id && $prior->amount_minor === $amount, 409);
 
+                if ($funding) {
+                    abort_unless(DB::table('voucher_ledger_entries')->where('event_key', 'redeem:'.$key)->where('order_id', $orderId)->where('voucher_id', $id)->exists(), 409);
+                }
+
                 return $prior->remaining_minor;
             }
             $today = today()->toDateString();
             abort_unless($voucher->enabled && $voucher->issue_on <= $today && (! $voucher->expires_on || $voucher->expires_on >= $today), 409);
-            $remaining = $voucher->value_minor - (clone $journal)->where('voucher_id', $id)->sum('amount_minor') - $amount;
+            $available = $voucher->value_minor - (clone $journal)->where('voucher_id', $id)->sum('amount_minor');
+            if ($funding) {
+                $available += DB::table('voucher_ledger_entries')->where('voucher_id', $id)->where('kind', 'restored')->sum('delta_minor');
+                abort_unless($available === (int) DB::table('voucher_ledger_entries')->where('voucher_id', $id)->sum('delta_minor'), 409);
+                $this->ledger->allocate($buyer, $funding, $orderId, $amount, $key);
+            }
+            $remaining = $available - $amount;
             abort_if($remaining < 0, 409);
             $journal->insert(['voucher_id' => $id, 'request_key' => $key, 'amount_minor' => $amount, 'remaining_minor' => $remaining, 'created_at' => now()]);
 
