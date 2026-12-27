@@ -1,3 +1,54 @@
+## 27 December 2026 | Final local verification | development 57a74de
+
+Baseline 57a74de6736d89cfdd1a14ce133acb5927cfa90d matched origin/development locally. Two pre-existing .pyc files remain untracked in tests/__pycache__/. No staging, commits, deployment, development database or workbook edits. See docs/implementation/MANUAL_QA_CHECKLIST.md for setup, routes, synthetic accounts and owner procedures. All passes below are local automation. Owner acceptance is pending throughout.
+
+Original 43/44. Phases 13, 14 and 15 remain 10/10, 20/20 and 13/14. Supplementary 359/366 verified, six partial, one external, zero missing or pending. No acceptance credit added. Partial 11.23 authoritative voucher funding and delivery, 10.20 production campaigns and queue, 10.21 provider idempotency, 11.24 external abandoned-cart delivery, 11.25 external marketing and suppression, 17.3 production infrastructure. External 6.34 financial redemption. Original 15.12 operational verification and release remains open.
+
+### Evidence by journey
+
+| Journey and register | Local result and how to reproduce |
+|---|---|
+| 1 · 5, 7 | Pass across fixtures. ADMIN exercises customer filtering, attributes, category and brand management, pagination and moderation. Seller, product, offer and inventory tests cover permissions and stock. Checkout uses an approved two-variant fixture. |
+| 2 · 5, 6, 10 | Pass. Checkout created order 2 for INR 209.50. Multi produced INR 272.00 and verified shared-order and stock isolation. COUPON and SHIPPING exercise targeting and PIN rules. Separate GST checks verify exports and PDFs. |
+| 3 · 6.5 | Pass via ShoppingCheckoutOrdersTest with a fake Razorpay sequence. Failure, retry, capture and late status checks preserve a single multi-seller order. No gateway contact. |
+| 4 · 6.4–9 | Pass. Authorized seller transitions, LOCAL123 customer tracking, private-note exclusion and stock checks in the checkout and replacement fixtures. |
+| 5 · 6.11–15 | Pass. Customer request, approval and original-seller fulfillment through replacement mode, replacement_sent and duplicate/refund protections in feature coverage. Separate return with evidence and admin download in checkout mode. |
+| 6 · 6.12, 6.16–17, 8 | Pass across refund, invoice and GST tests and FINANCE browser mode. Partial refund and commission reversal, credit review, payout rejection, original and credit PDFs and scoped CSV. |
+| 7 · 6.20–33, 11.23, 16.15 | Pass locally. Staff draft, separate finance approval for 1000 paise, recipient reveal, reload, recovery with changed hash and fresh reveal. Two 400 splits on distinct orders. Full reversal restored 1000, partial review held 600, reversal forms disappeared. VoucherClaimTest covers repeat restoration, authorization, expiry, zero difference and deliberate funding mismatch detection. |
+| 8 · 7, 8.4, 8.11 | Pass. Seller profile rejection and approval, payout reservation, orders, inventory, staff, finance and reports. LEDGER verifies 875 net from 1000 less 125 commission, statement, scoped CSV and withheld balance. SETTLEMENT verifies preview. MySQL contention evidence below. |
+| 9 · 10, 11 | Pass locally. Admin campaigns and NOTICES exercise scheduled simulation, private voucher preview, one-shot worker, history and unsubscribe. Feature coverage includes consent, revision, group eligibility, signed outcomes, replay and uncertain delivery. |
+| 10 · 14, 16.20–22 | Pass locally. HEALTH covers queue, redaction, empty backup and scheduler indicators. Operations tests and isolated recovery cover failures and integrity. Production monitoring and restore remain open. |
+
+### Verification and defect record
+
+- PHPUnit 12.5.44 on PHP 8.5.12 with isolated in-memory SQLite. Focused filter VoucherClaimTest|razorpay_retry|coupon_refund|replacement_requires passed 4 tests and 250 assertions. One consolidated run passed 226 tests and 3850 assertions. Counts are separate. Browser-only extensions run outside PHPUnit.
+- MySQL 8.4.13 on loopback 13319, qa-mysql-ea783d93fd95. Forward upgrade and replay 71 migrations, 96 restored tables. Digest 1eaa1b8e4db49e85aaa810196d0633dbe1d20c31d66413c8c040171cf68f245e. InnoDB, orphan rejection, keys and indexes, two range plans and rollback of 1024 rows passed. Competing settlement claim rejected, net 12000 minor units, difference 0. Synthetic SQL voucher contention left 400. Campaign uniqueness and competing claims passed. Interrupted mail quarantined without replay. Instance shut down. Data directory retained locally.
+- QA-01 · 16.10. The HTTPS harness omitted DELETE in its request handler. Address removal through that proxy could not reach the application. Forwarded the method through the same local handler as POST. The new address scenario checks cross-account denial, cancel, owner confirmation and repeat denial. No production route or permission changed.
+- QA-02 · 16.22. Apache OpenSSL failed before TLS startup. The documented Git OpenSSL executable worked. The manual launcher now bypasses timing-sensitive visit assertions. Automated analytics assertions remain enabled. Retested four login contexts, temporary fixture and normal shutdown using an automated prompt response. Owner interaction remains unverified.
+- A test edit temporarily corrupted the middle dot in the ledger expectation. Restored the original UTF-8 text and reran LEDGER successfully at all widths. No application defect established.
+- Composer audit reported no advisories and npm audit found zero vulnerabilities. JavaScript syntax, Pint dirty and Vite production build passed. Optional fontaine optimization warning only. No dependency changes.
+
+### Chromium and scope
+
+- Passed admin_browser and the default HTTPS visit suite. Dashboard comparison checked 2 visits, 1 conversion, 50% and 1 online, plus DNT/GPC, secure visit cookie and date filtering. Admin checks include keyboard navigation, Escape, CSRF rejection (419), session behavior, console errors, page errors and failed requests. The HTTPS suites use focused assertions and do not collect every console event.
+- Passed seller, multi, checkout, replacement and address journeys. Address uses keyboard form login, another account's DELETE (404), cancel, confirm (200), empty state and repeated DELETE (404). Seller and checkout journeys combine UI with API logins, setup and transitions.
+- HEALTH, FINANCE, REPORTS, SETTLEMENT, NOTICES, COUPON, SHIPPING, LEDGER, FIELDS, SETTINGS, ADMIN, FEATURED and DATES passed, including the focused LEDGER rerun. Width checks at 390, 768 and 1440 cover selected screens in each role. Featured tests exercise skip link focus and stock removal. Selected reports check UTC, seller filtering, CSV and spreadsheet exports. Width checks resize existing pages. They do not repeat every action from a cold start.
+- These are composed journey checks with independent synthetic fixtures. No claim of exhaustive control-by-control manual testing, screen-reader certification, live financial or external delivery evidence. The two older seller scripts require a different fixed database fixture and were left unused. The isolated seller and multi scenarios supplied coverage instead.
+
+### Separate MySQL extensions
+
+- QA_VOUCHER_ONLY in qa-mysql-a1b679d9d435 passed. Setup and two competing PHPUnit processes made 14, 5 and 4 assertions. One claim and one allocation, 400 remaining and 1400 other minor units.
+- QA_REPLACEMENT_ONLY in qa-mysql-cff363ac9441 passed. Setup and two competing processes made 30, 3 and 4 assertions. One dispatch, one stock commitment, no outstanding hold.
+- QA_OPERATIONS_ONLY in qa-mysql-510c262d0799 passed. The application backup restored into empty qa_restored. Compared table inventory, indexes, foreign keys, voucher ledger, campaign events, preferences and notice fields. Matched source digest 17fa1b31f8ff79d0897b9db080f94aa9cc2e1fc99dacce7e151919053206373c across 71 migrations and 96 tables. Settlement difference zero again. All four temporary MySQL instances shut down. Synthetic data directories remain under ignored storage/app.
+
+### Handover
+
+Ready for manual review of nine tracked edits (two browser harnesses and seven documentation files), zero staged. Exclude the two pre-existing bytecode files. Git whitespace clean. Suggested commit is `test: extend isolated marketplace journeys and document local handover`. Local owner acceptance and production release remain open.
+
+Next unfinished task for Piyush is owner acceptance on 28 December. Start manual mode in docs/implementation/MANUAL_QA_CHECKLIST.md. Use staff, independent finance and author to repeat recovery, split 400 against order 1, verify full restoration to 1000 and repeat in a fresh session for partial review at 600. Record actual results, then complete role, device, exception and operations rows. Preserve finance source and mapping, GST and exceptional allocation treatment, provider selection, sender and recipient approvals, infrastructure, retention, production evidence and release authorization as separate decisions.
+
+Historical reports follow.
+
 ## 27 December 2026 | Accelerated local QA | development 91bde2a
 
 Piyush Koshti approved A1-A7, B1-B5 and C1-C8 for isolated local development. The target for local handover is 28 December 2026 EOD. No authorization for production access, live financial activity, provider delivery or deployment.

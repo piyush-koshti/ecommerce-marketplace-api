@@ -1,4 +1,17 @@
-﻿ECOMMERCE MARKETPLACE | DEVELOPMENT HANDOVER
+﻿27 December 2026 | Final local verification | development 57a74de | Piyush Koshti
+
+Development HEAD 57a74de6736d89cfdd1a14ce133acb5927cfa90d matched the local origin/development reference. SQLite 226 tests and 3850 assertions passed once. Focused run 4 tests and 250 assertions. MySQL 71 migrations, 96 restored tables and settlement difference zero. Chromium covered selected admin, seller and buyer workflows at 390, 768 and 1440 px. Voucher recovery, split, full reversal and partial review passed. Fixed missing DELETE forwarding in the local HTTPS harness, verified address ownership, and added isolated manual startup. No application behavior changes. See PHASE_15_FINAL_QA_REPORT.md for journey evidence and limitations.
+
+Original 43/44. Phases 13, 14 and 15 remain 10/10, 20/20 and 13/14. Supplementary 359/366 verified, six partial, one external, zero missing or pending. No acceptance credit added. Partial 11.23 authoritative voucher funding and delivery, 10.20 production campaigns and queue, 10.21 provider idempotency, 11.24 external abandoned-cart delivery, 11.25 external marketing and suppression, 17.3 production infrastructure. External 6.34 financial redemption. Original 15.12 operational verification and release remains open.
+
+Next unfinished task for Piyush is owner acceptance on 28 December. Start manual mode in docs/implementation/MANUAL_QA_CHECKLIST.md. Use staff, independent finance and author to repeat recovery, split 400 against order 1, verify full restoration to 1000 and repeat in a fresh session for partial review at 600. Record actual results, then complete role, device, exception and operations rows. Preserve finance source and mapping, GST and exceptional allocation treatment, provider selection, sender and recipient approvals, infrastructure, retention, production evidence and release authorization as separate decisions.
+
+Local QA ready for owner review. No release authorization. Review nine tracked edits and exclude both pre-existing untracked tests/__pycache__ files. No Git writes requested of automation. Suggested owner commit
+test: extend isolated marketplace journeys and document local handover
+
+Historical checkpoint follows.
+
+ECOMMERCE MARKETPLACE | DEVELOPMENT HANDOVER
 27 December 2026 | Accelerated local QA | development 91bde2a
 
 Piyush Koshti approved A1-A7, B1-B5 and C1-C8 for isolated local development. The target for local handover is 28 December 2026 EOD. No authorization for production access, live financial activity, provider delivery or deployment.

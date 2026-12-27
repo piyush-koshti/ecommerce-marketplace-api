@@ -459,6 +459,11 @@ def run(directory, analytics=False):
     for command in [["migrate"], ["db:seed", "--class=RolePermissionSeeder"]]:
         subprocess.run(["php", "artisan", *command, "--no-interaction", "--quiet"], env=env, check=True)
     password = secrets.token_urlsafe(24)
+    if analytics and os.getenv("QA_JOURNEY") == "manual":
+        from getpass import getpass
+        password = getpass("Temporary QA password (12-64 ASCII characters, never reuse): ")
+        if not password.isascii() or not 12 <= len(password) <= 64 or password != password.strip():
+            raise ValueError("Use 12-64 ASCII characters without surrounding whitespace")
     hashed = subprocess.check_output(["php", "-r", "echo password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT);"],
                                      input=password, text=True)
     connection = sqlite3.connect(db)

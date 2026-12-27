@@ -1,5 +1,100 @@
 # Manual QA Checklist
 
+## 27 December 2026 · Isolated Windows handover · 57a74de
+
+Use a new Laragon Cmder **cmd.exe** tab. Installed tools used here are PHP 8.5 with PDO SQLite, Composer dependencies in vendor, Node with the locked packages in node_modules, Python 3.13 with Playwright and its Chromium, and Git OpenSSL. No Apache, running MySQL, development server, Vite hot server or development login is needed. Stop if a guard prints STOP. Do not clear someone else's configuration or change .env.
+
+```bat
+cd /d C:\laragon\www\ecommerce-marketplace\api
+where php
+php -v
+php -m | findstr /i sqlite
+py -3.13 -B -c "import playwright"
+if exist bootstrap\cache\config.php echo STOP cached Laravel configuration
+if exist public\hot echo STOP active Vite server
+set "QA_OPENSSL=C:\laragon\bin\git\mingw64\bin\openssl.exe"
+"%QA_OPENSSL%" version
+npm run build
+set "QA_JOURNEY=manual"
+py -3.13 -B tests\visit_browser.py
+```
+
+Choose a fresh 12–64 character ASCII test password at the hidden prompt. Never use an existing password. Wait for the QA ready message and funding reference. The harness creates a temporary SQLite file, migrates it, seeds RolePermissionSeeder, hashes the supplied password, creates synthetic records, and starts PHP on a random loopback port behind a temporary HTTPS proxy. It uses database sessions and queue, array mail and cache, an ephemeral key, enabled test COD and disabled Razorpay. Use only the launched Chromium windows with the pinned test certificate. Use the four fresh contexts in order below. Keep each account in its own window.
+
+| Role and synthetic email | Sign in | Destination |
+|---|---|---|
+| Super admin staff@example.test | https://127.0.0.1:8897/admin/login | https://127.0.0.1:8897/admin |
+| Seller owner@example.test | https://127.0.0.1:8897/account/login | https://127.0.0.1:8897/seller |
+| Customer author@example.test | https://127.0.0.1:8897/account/login | https://127.0.0.1:8897/ and https://127.0.0.1:8897/account |
+| Finance finance@example.test | https://127.0.0.1:8897/admin/login | https://127.0.0.1:8897/admin/vouchers |
+
+Press **Enter in Cmder** to close Chromium, stop the proxy and PHP and discard the temporary fixture. Close the tab to discard variables. For interruption use Ctrl+C in that same tab. Never kill all PHP or MySQL processes.
+
+### Reproducible checks
+
+For registration fill Reader alias. Address forms include six required Extra fields. Use dummy details only. After the manual run use the same directory and QA_OPENSSL setting. Each invocation creates fresh data. Run one selection at a time. The notices scenario invokes its own bounded database worker. Health checks inspect scheduler state. Manual mode leaves jobs queued. No persistent worker or scheduler is required. Never start an unscoped worker or scheduler from a development shell.
+
+```bat
+set "QA_JOURNEY="
+py -3.13 -B tests\admin_browser.py
+py -3.13 -B tests\visit_browser.py
+set "QA_JOURNEY=replacement"
+py -3.13 -B tests\visit_browser.py
+set "QA_JOURNEY="
+set "QA_NOTICES_ONLY=1"
+py -3.13 -B tests\visit_browser.py
+set "QA_NOTICES_ONLY="
+set "DB_CONNECTION=sqlite"
+set "DB_DATABASE=:memory:"
+set "DB_URL=(null)"
+set "APP_ENV=testing"
+set "MAIL_MAILER=array"
+set "QUEUE_CONNECTION=sync"
+php vendor\bin\phpunit --filter=VoucherClaimTest
+php vendor\bin\phpunit
+```
+
+Other QA_JOURNEY choices are address, seller, checkout and multi. With QA_JOURNEY cleared, substitute HEALTH, FINANCE, SETTLEMENT, LEDGER, REPORTS, ADMIN, DATES, SETTINGS, FIELDS, COUPON, SHIPPING or FEATURED for NOTICES and clear the flag afterwards. Optional recovery from a fresh tab in the project root uses `py -3.13 -B tests\mysql_recovery.py` with Laragon MySQL 8.4.13 binaries and free port 13319. The script starts and shuts down its own instance and leaves a unique storage/app/qa-mysql-* directory. Do not reuse it or point commands at development.
+
+To check races and the application backup, use a new Cmder tab with no previous QA flags. Wait for success and shutdown before each next command. Each run needs exclusive use of loopback port 13319.
+
+```bat
+cd /d C:\laragon\www\ecommerce-marketplace\api
+set "QA_VOUCHER_ONLY=1"
+py -3.13 -B tests\mysql_recovery.py
+set "QA_VOUCHER_ONLY="
+set "QA_REPLACEMENT_ONLY=1"
+py -3.13 -B tests\mysql_recovery.py
+set "QA_REPLACEMENT_ONLY="
+set "QA_OPERATIONS_ONLY=1"
+py -3.13 -B tests\mysql_recovery.py
+set "QA_OPERATIONS_ONLY="
+```
+
+### Owner walkthrough and route register
+
+Paths below use the HTTPS origin above. Braces identify values from visible links. Slash-separated alternatives inside braces represent separate pages. Use only synthetic data. All owner results are **pending**. Record date, width, actual outcome, pass/fail/blocked/N/A and defect ID per row. Automated observations are in PHASE_15_FINAL_QA_REPORT.md. Each scenario starts with the indicated account and uses the prior order where required. Run isolated automation for scenarios needing signed events, financial fixtures or unavailable identities.
+
+For every editable list check blank and invalid submissions, save a uniquely named valid record, reopen and edit it, search by new and old value, combine and clear filters, follow page two with enough rows and try a restricted account. Expect inline errors without writes, durable edits, scoped rows and denied restricted changes. Where supported, cancel deletion then confirm on a disposable unused record. Expect referenced history to survive. Mark unsupported controls N/A. At 390, 768 and 1440 px tab through menus, labels, dropdowns and dialogs, check focus and cancellation, loading, empty, error and success messages, table scrolling, visible actions, console and network. Record unexpected failures without tokens or personal data.
+
+| Criteria | Role and routes | Procedure and expected result |
+|---|---|---|
+| 4, 13.32, 16.19 | Staff /admin, /admin/activity | Compare blank dates with a customer visit and placed order. Check chart, online, conversion, sales, recent activity and latest order against the same interval. |
+| 5, 7 | Staff /admin/catalogue/{categories/brands/attributes}, /admin/products, /admin/inventory, /admin/ratings, /admin/sellers | Add parent and child, review seller media and variants, approve and check stock. Moderate a delivered buyer review. Expect only approved records in discovery. |
+| 7, 8, 16.10 | Owner /seller. Staff /seller/review and finance /seller/finance-review via /account/login in separate contexts | Review profile, add product and image, edit price and inventory, inspect orders, staff, returns, statements and exports. Repeat with the multi fixture for other-seller denial. |
+| 9, 16.1–12 | Staff /admin/customers, /admin/customers/{customer}/history, /admin/customer-fields, /admin/staff, /admin/profile | Filter group and status, edit permitted fields, retire a field and verify history and private data scope. |
+| 16.1–4, 16.10 | Buyer /account/{register/login/forgot-password/reset-password/verify-email/verify-otp}, /account, /account/profile, /account/security, /account/addresses, /account/addresses/create, /account/addresses/{address}/edit | Register a test identity, log out and back in, edit profile and address, cancel and confirm removal. Check password reset via PasswordResetTest since mail is discarded. Another identity must not see the address. QA-01. |
+| 5, 6, 10 | Buyer /, /products, /products/browser-fixture, /categories/books, /brands/{slug}, /wishlist, /lists, /cart, /checkout | Search, filter, sort, compare paperback 80 and hardcover 100 with five each, change quantity, try invalid then eligible coupons, select address and configured shipping and place COD. Verify one order and stock movement. Use checkout mode for configured shipping. |
+| 6.1–19 | Buyer /account/orders, /account/orders/{order}, /account/cancellations, /track, /track/{order}. Staff /admin/orders. Owner /seller | Compare splits and invoice, process and enter synthetic tracking, deliver, request replacement, approve and ship once. Check replacement_sent and reject repeat or overlapping refund. On separate eligible lines test cancellation and refund, compare credit note and original invoice. |
+| 6.20–34, 11.23 | Staff and finance /admin/vouchers, buyer /account/orders | Draft 1000 minor units for author with an issue date today and a future expiry. Reject mismatched funding then approve independently with printed reference. Reveal, reload, recover unused code as finance, reveal again, simulate 400 against the seeded eligible INR order ID 1. Expect 600 left. Full eligible reversal restores 1000 once. On a fresh run partial scope must leave 600 in review. Use VoucherClaimTest for eligible reversal. |
+| 8, 16.18 | Finance /admin/balances/{seller}, /admin/settlements/{seller}, /admin/finance/{section} | Check delivered amount less commission, hold and adjustment, request settlement as owner, review simulated payout and compare statement and ledger. Expect zero difference. Statement suffixes are /balances/{seller}/statement and /settlements/{seller}/{batch}/statement under /admin. |
+| 10, 11, 16.16–17 | Staff /admin/marketing, /admin/notices, /admin/campaigns, /admin/checkout/coupon. Buyer /account/notifications | Opt in, revise template, approve and schedule, run notices simulation, unsubscribe and verify no further marketing. Use provider tests for complaint, bounce, replay and uncertain receipt quarantine. |
+| 12, 14 | Staff /admin/locations, /admin/settings, /admin/checkout/{tax/shipping}, /admin/content | Check locations, status and reason labels, units and rates. Verify historical snapshots after changing display values. Check /locations, /faq and /pages/{slug}. |
+| 13, 14, 15.12 original | Staff /admin/reports, /admin/health, /admin/support. Authorized account /account/{support/audit/moderation/checkout-rules} | Filter available dates, seller and category, compare CSV and Excel totals and permitted columns. Inspect queue, heartbeat, log masking and backup warnings. Confirm recovery separately. |
+
+Finance section values are invoice-gst, seller-gst, gst-review, commissions, issued-invoices, credit-notes, order-summaries, earned-commissions, ledger, settlements, payouts, payments, discrepancies, transactions, collections, webhooks and adjustments. Existing checklist below remains a separate record of pending owner actions.
+
+
 Use a staging or disposable environment. Do not perform destructive tests against production.
 
 | ID | Prerequisite | Steps | Expected result | Status / Notes |

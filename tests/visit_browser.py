@@ -54,6 +54,7 @@ def verify(directory, address, db, password, fixture_env):
         do_POST = do_GET
         do_PATCH = do_GET
         do_PUT = do_GET
+        do_DELETE = do_GET
 
     cert, key = Path(directory, "qa.crt"), Path(directory, "qa.key")
     config = Path(directory, "qa.cnf")
@@ -65,12 +66,37 @@ def verify(directory, address, db, password, fixture_env):
     pin = base64.b64encode(hashlib.sha256(pub).digest()).decode()
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
-    with ThreadingHTTPServer(("127.0.0.1", 0), Proxy) as proxy, closing(sqlite3.connect(db)) as data, sync_playwright() as engine, ExitStack() as cleanup:
+    manual = os.getenv("QA_JOURNEY") == "manual"
+    with ThreadingHTTPServer(("127.0.0.1", 8897 if manual else 0), Proxy) as proxy, closing(sqlite3.connect(db)) as data, sync_playwright() as engine, ExitStack() as cleanup:
         proxy.socket = tls.wrap_socket(proxy.socket, server_side=True)
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         cleanup.callback(proxy.shutdown)
         origin = f"https://127.0.0.1:{proxy.server_port}"
-        browser = engine.chromium.launch(args=["--ignore-certificate-errors-spki-list=" + pin])
+        browser = engine.chromium.launch(headless=not manual, args=["--ignore-certificate-errors-spki-list=" + pin])
+        if os.getenv("QA_JOURNEY"):
+            with data:
+                data.execute("update products set status='approved', approved_at=CURRENT_TIMESTAMP, approved_by=1, moderation_note='Staff review only' where id=1")
+                data.execute("insert into product_variants(product_id,name) values(1,'Hardcover')")
+                data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,1,'paper',80,'active'),(1,2,'hard',100,'active')")
+                data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand) values(1,5),(2,5)")
+                data.execute("insert into users(name,email,email_verified_at,password) select 'Owner','owner@example.test',CURRENT_TIMESTAMP,password from users where id=2")
+                data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(3,1,'owner','active')")
+                data.execute("insert into user_roles(user_id,role_id) select 3,id from roles where name='seller_owner'")
+            if manual:
+                with data:
+                    import uuid
+                    reference = str(uuid.uuid4())
+                    data.execute("insert into voucher_funding_references(reference,amount_minor,currency,source,synthetic,approved_at) values(?,1000,'INR','marketplace',1,CURRENT_TIMESTAMP)", (reference,))
+                    finance = data.execute("insert into users(name,email,email_verified_at,password) select 'Finance','finance@example.test',CURRENT_TIMESTAMP,password from users where id=2")
+                    data.execute("insert into user_roles(user_id,role_id) select ?,id from roles where name='finance_admin'", (finance.lastrowid,))
+                for path in ("/admin/login", "/account/login", "/account/login", "/admin/login"):
+                    assert browser.new_page().goto(origin + path).ok
+                print("Synthetic INR funding reference for 1000 minor units", reference)
+                input("QA ready at " + origin + ". Press Enter here to end the session. ")
+                browser.close()
+                return
+
+
         def count():
             return data.execute("select count(*) from storefront_visits").fetchone()[0]
 
@@ -131,14 +157,6 @@ def verify(directory, address, db, password, fixture_env):
             data.execute("insert into seller_ledger(seller_account_id,seller_order_id,event_key,amount_minor,commission_minor,hold_days,lines,created_at) values(2,2,'order-2',1000,125,1,'[]',CURRENT_TIMESTAMP)")
 
         if os.getenv("QA_JOURNEY"):
-            with data:
-                data.execute("update products set status='approved', approved_at=CURRENT_TIMESTAMP, approved_by=1, moderation_note='Staff review only' where id=1")
-                data.execute("insert into product_variants(product_id,name) values(1,'Hardcover')")
-                data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,1,'paper',80,'active'),(1,2,'hard',100,'active')")
-                data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand) values(1,5),(2,5)")
-                data.execute("insert into users(name,email,email_verified_at,password) select 'Owner','owner@example.test',CURRENT_TIMESTAMP,password from users where id=2")
-                data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(3,1,'owner','active')")
-                data.execute("insert into user_roles(user_id,role_id) select 3,id from roles where name='seller_owner'")
             def login(name):
                 result = buyer.request.post(origin + "/api/v1/auth/login", ignore_https_errors=True, data={"login":name+"@example.test","password":password})
                 assert result.ok, result.status
@@ -161,6 +179,38 @@ def verify(directory, address, db, password, fixture_env):
                 assert not page.locator("[role=alert]").count(), page.locator("[role=alert]").all_text_contents()
 
             print("Authenticated")
+            if os.getenv("QA_JOURNEY") == "address":
+                with data:
+                    address_id = data.execute("insert into addresses(user_id,recipient_name,mobile,address_line_1,city,state,postal_code) values(2,'Author','9876543210','Private Lane','Ahmedabad','Gujarat','380001')").lastrowid
+                path = f"/api/v1/customer/addresses/{address_id}"
+                buyer.evaluate("sessionStorage.clear()")
+                buyer.goto(origin + "/account/login")
+                form = buyer.locator('[data-auth-form="login"]')
+                form.locator("[name=login]").fill("author@example.test")
+                form.locator("[name=password]").fill(password)
+                responsive(buyer)
+                form.locator("[name=password]").press("Enter")
+                expect(buyer).to_have_url(origin + "/")
+                buyer.goto(origin + "/account/addresses")
+                remove = buyer.locator(f'[data-delete-address="{address_id}"]')
+                expect(remove).to_be_visible()
+                responsive(buyer)
+                for token in (owner, customer):
+                    response = buyer.request.delete(origin + path, ignore_https_errors=True,
+                                                    headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
+                    assert response.status == 404, response.status
+                    if token == owner:
+                        buyer.once("dialog", lambda dialog: dialog.dismiss())
+                        remove.click()
+                        assert data.execute("select 1 from addresses where id=?", (address_id,)).fetchone()
+                        buyer.once("dialog", lambda dialog: dialog.accept())
+                        with buyer.expect_response(origin + path) as deleted:
+                            remove.click()
+                        assert deleted.value.status == 200
+                        expect(buyer.get_by_text("No saved addresses.")).to_be_visible()
+                assert not data.execute("select 1 from addresses where id=?", (address_id,)).fetchone()
+                browser.close()
+                return
             if os.getenv("QA_JOURNEY") == "seller":
                 def fill(form, **fields):
                     for key,value in fields.items():
@@ -560,12 +610,40 @@ def verify(directory, address, db, password, fixture_env):
                 responsive(buyer)
                 buyer.reload()
                 expect(vouchers.locator("button")).to_have_text("Simulate payment split")
-                vouchers.locator("[name=order_id]").fill(str(receipt["id"]))
-                vouchers.locator("[name=amount_minor]").fill("400")
+                first_hash = data.execute("select code_hash from gift_vouchers").fetchone()[0]
+                finance.reload()
+                recovery = finance.locator("form[action$='/recover']")
+                recovery.locator("[name=current_password]").fill(password)
+                recovery.locator("button").click()
+                with finance.expect_navigation():
+                    finance.get_by_role("button", name="Confirm", exact=True).click()
+                assert data.execute("select code_hash from gift_vouchers").fetchone()[0] != first_hash
+                buyer.reload()
                 vouchers.locator("button").click()
-                expect(vouchers).to_contain_text("remaining 600")
-                responsive(buyer)
-                print("Voucher approval and single reveal passed")
+                expect(vouchers).to_contain_text("One-time test code")
+                buyer.reload()
+                expect(vouchers.locator("button")).to_have_text("Simulate payment split")
+                for order_id, scope, balance, message in (
+                    (1, "full", 1000, "Voucher component restored in simulation."),
+                    (receipt["id"], "partial", 600, "Finance review required. No balance changed."),
+                ):
+                    vouchers.locator("[name=order_id]").fill(str(order_id))
+                    vouchers.locator("[name=amount_minor]").fill("400")
+                    vouchers.locator("button").click()
+                    expect(vouchers).to_contain_text("remaining 600")
+                    responsive(buyer)
+                    finance.reload()
+                    finance.get_by_text("Simulation ledger", exact=True).click()
+                    reversal = finance.locator("form[action$='/restore']")
+                    reversal.locator("select").select_option(scope)
+                    reversal.locator("[name=current_password]").fill(password)
+                    reversal.locator("button").click()
+                    finance.get_by_role("button", name="Confirm", exact=True).click()
+                    expect(finance.locator("body")).to_contain_text(message)
+                    assert data.execute("select sum(delta_minor) from voucher_ledger_entries").fetchone()[0] == balance
+                    assert finance.locator("form[action$='/restore']").count() == 0
+                    buyer.reload()
+                print("Voucher recovery, split, full reversal and partial review passed")
                 return
             buyer.locator("summary").filter(has_text="Return items").click()
             form = buyer.locator("[data-return-item]")
