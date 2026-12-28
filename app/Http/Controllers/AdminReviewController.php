@@ -20,6 +20,7 @@ use App\Services\MarketplaceExport;
 use App\Services\Payments\RazorpayGateway;
 use App\Services\Payments\RazorpayWebhooks;
 use App\Services\SellerFinance;
+use App\Support\AdminPagination;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +38,7 @@ class AdminReviewController extends Controller
         foreach (array_filter($filters) as $field => $value) {
             $query->where('r.'.$field, $value);
         }
-        $reviews = $query->orderByDesc('r.id')->paginate(20, ['r.*', 'p.name'])->withQueryString();
+        $reviews = $query->orderByDesc('r.id')->paginate(AdminPagination::size(), ['r.*', 'p.name'])->withQueryString();
         $events = DB::table('catalogue_moderation_events')->whereIn('product_review_id', $reviews->pluck('id'))->latest('id')->get()->groupBy('product_review_id');
 
         return view('admin.ratings', compact('reviews', 'events'));
@@ -134,11 +135,11 @@ class AdminReviewController extends Controller
         $balance = $finance->balance($seller->id, $issues);
         $history = DB::table('commission_rules')->where('seller_account_id', $seller->id);
         $latestRule = (int) (clone $history)->max('id');
-        $rules = $history->latest('id')->paginate(20);
+        $rules = $history->latest('id')->paginate(AdminPagination::size())->withQueryString();
 
         $payouts = auth()->user()->hasAdminPermission('payouts.view')
             ? DB::table('seller_payouts')->where('seller_account_id', $seller->id)->latest('id')
-                ->paginate(10, ['id', 'request_key', 'amount_minor', 'status'], 'payout_page')->withQueryString()
+                ->paginate(AdminPagination::size(), ['id', 'request_key', 'amount_minor', 'status'], 'payout_page')->withQueryString()
             : null;
 
         return view('admin.balance', compact('seller', 'balance', 'issues', 'rules', 'latestRule', 'payouts'));
@@ -169,7 +170,7 @@ class AdminReviewController extends Controller
             $this->audit($request, 'seller_account_id', $seller, ($old->seller_group_id ?? 'none').' to '.($group ?? 'none'));
         });
 
-        return back()->with('status', 'Seller grouping saved.');
+        return ($seller === null ? to_route('admin.sellers') : back())->with('status', 'Seller grouping saved.');
     }
 
     public function sellers(Request $request): View
@@ -329,7 +330,7 @@ class AdminReviewController extends Controller
         if ($section !== 'products' || $request->input('sort') !== 'oldest') {
             $query->latest('id');
         }
-        $records = $query->paginate(15)->withQueryString();
+        $records = $query->paginate(AdminPagination::size())->withQueryString();
         $extra = [];
         if (in_array($section, ['products', 'sellers'], true)) {
             $key = $section === 'products' ? 'product_id' : 'seller_account_id';

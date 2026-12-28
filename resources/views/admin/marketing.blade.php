@@ -8,6 +8,7 @@
             <p>Only changes recorded since tracking began are available. Administrative suppressions are logged separately.</p>
         @endif
         <form class="flex flex-wrap items-end gap-3">
+        <x-admin-size :reset="true" />
             <label>Audience group<select name="group" class="block rounded border p-2">
                 <option value="">All customers</option>
                 @foreach($groups as $group)
@@ -26,7 +27,7 @@
             @foreach($carts as $cart)
                 <p>Cart #{{ $cart->id }} / Customer #{{ $cart->user_id }} / Units {{ $cart->items_sum_quantity }} / Latest item update {{ $cart->items_max_updated_at }}</p>
             @endforeach
-            {{ $carts->links() }}
+            <x-admin-pages :records="$carts" />
         @endif
         @foreach(['suppress'=>$subscribers,'release'=>$suppressed] as $mode=>$accounts)
         @if($mode==='release')
@@ -47,7 +48,7 @@
         @empty
             <p>{{ $mode==='suppress' ? 'No matching subscribers.' : 'No suppressed accounts.' }}</p>
         @endforelse
-        {{ $accounts->links() }}
+        <x-admin-pages :records="$accounts" />
         @endforeach
     </section>
     <section class="mt-4 rounded-xl bg-white p-5">

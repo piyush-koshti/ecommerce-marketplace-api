@@ -31,7 +31,7 @@
             <button>Prepare statement for review</button>
         </form>
     @endif
-    {{ $orders->links() }}
+    <x-admin-pages :records="$orders" />
     @foreach($batches as $batch)
         <article class="my-4 rounded-xl bg-white p-5">
             <h2 class="text-lg font-semibold">#{{ $batch->id }} · {{ $batch->status }} · INR {{ number_format($batch->net_minor/100,2) }}</h2>
@@ -68,5 +68,5 @@
             @endif
         </article>
     @endforeach
-    {{ $batches->links() }}
+    <x-admin-pages :records="$batches" />
 </x-admin-shell>

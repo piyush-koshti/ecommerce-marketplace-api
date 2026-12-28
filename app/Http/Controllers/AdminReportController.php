@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\MarketplaceExport;
 use App\Services\ReportFilters;
+use App\Support\AdminPagination;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -97,7 +98,7 @@ class AdminReportController extends Controller
             return $export->stream($rows, $report, $request->input('format'));
         }
         $categories = DB::table('categories')->orderBy('name')->get(['id', 'name']);
-        $rows = $query->paginate(20)->withQueryString();
+        $rows = $query->paginate(AdminPagination::size())->withQueryString();
 
         return view('admin.reports', compact('rows', 'columns', 'groups', 'report', 'statuses', 'categories', 'totals'));
     }

@@ -36,6 +36,7 @@ def check_campaign(page, origin, password, env):
     expect(page.get_by_text("Template version saved. No message sent.", exact=True)).to_be_visible()
     page.goto(origin + "/admin/marketing")
     page.get_by_role("link", name="Campaign drafts").click()
+    page.get_by_role("link", name="Add New campaign draft").click()
     page.get_by_label("Campaign name").fill("Browser campaign")
     page.get_by_label("Current password").fill(password)
     page.get_by_role("button", name="Save draft", exact=True).click()
@@ -126,10 +127,15 @@ def check(page, origin, password, width, env):
             page.locator("#account-menu summary").click()
         page.get_by_role("link", name=link, exact=True).click()
         expect(page.get_by_role("heading", name="Ledger" if link == "Finance" else link, exact=True)).to_be_visible()
+        if link != "My profile":
+            active = page.locator("#administration [aria-current=page]")
+            expect(active).to_have_text(link)
+            expect(active).to_be_visible()
+            assert active.evaluate("a => getComputedStyle(a).color === 'rgb(19, 78, 74)' && getComputedStyle(a).backgroundColor === 'rgb(255, 255, 255)'")
         if link == "Sellers" and width == 390:
             page.get_by_text("Create seller group", exact=True).click()
             page.get_by_label("Group name", exact=True).fill("Books")
-            page.locator("main details[open] input[name=current_password]:visible").fill(password)
+            page.locator("main input[name=current_password]:visible").fill(password)
             page.get_by_role("button", name="Create group", exact=True).click()
             page.get_by_role("button", name="Confirm", exact=True).click()
             expect(page.get_by_text("Seller grouping saved.")).to_be_visible()
@@ -179,11 +185,13 @@ def check(page, origin, password, width, env):
         if link == "Customers":
             if width == 390:
                 page.get_by_text("Manage customer groups", exact=True).click()
+                page.get_by_role("link", name="Add New group").click()
                 page.get_by_label("Group name", exact=True).first.fill("Readers")
                 page.locator('input[name="description"]').first.fill("Book readers")
                 page.get_by_label("Group status").first.select_option("default")
                 page.get_by_role("button", name="Create group").click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
+                page.get_by_role("link", name="Back to customers").click()
                 expect(page.get_by_text("Group Readers (automatic)", exact=True)).to_be_visible()
                 page.get_by_label("Assignment for #2").select_option(label="Readers")
                 page.get_by_role("button", name="Update assignment").click()
@@ -191,11 +199,13 @@ def check(page, origin, password, width, env):
             expect(page.get_by_text("Group Readers (assigned)", exact=True)).to_be_visible()
             if width == 768:
                 page.get_by_text("Manage customer groups", exact=True).click()
+                page.locator("tbody tr").filter(has_text="Readers").get_by_role("link", name="Edit").click()
                 expect(page.locator('input[name="description"]').last).to_have_value("Book readers")
                 page.get_by_label("Group status").last.select_option("inactive")
                 page.get_by_role("button", name="Save Readers").click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
                 expect(page.get_by_role("status")).to_have_text("Customer group saved.")
+                page.get_by_role("link", name="Back to customers").click()
                 expect(page.get_by_label("Assignment for #2").locator("option:checked")).to_have_text("Readers (inactive)")
 
             group_select = page.locator('main select[name="group"]')
@@ -224,13 +234,13 @@ def check(page, origin, password, width, env):
             if width == 390:
                 page.get_by_text("Manage customer groups", exact=True).click()
                 page.get_by_role("link", name="Configure customer fields").click()
-                page.get_by_text("New customer field", exact=True).click()
+                page.get_by_text("Add New customer field", exact=True).click()
                 page.get_by_label("Label", exact=True).fill("Reading format")
                 page.get_by_role("combobox", name="Context", exact=True).select_option("profile")
                 page.get_by_role("combobox", name="Field type").select_option("select")
                 page.locator("textarea[name=choices]").fill("Paper\nDigital <book>")
-                page.locator("details[open] select[name=active]").select_option("1")
-                page.locator("details[open] select[name=required]").select_option("1")
+                page.locator("main select[name=active]").select_option("1")
+                page.locator("main select[name=required]").select_option("1")
                 page.get_by_role("button", name="Create field").click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
                 expect(page.get_by_role("status")).to_have_text("Customer field saved.")
@@ -283,10 +293,10 @@ def check(page, origin, password, width, env):
                 page.get_by_text("New location", exact=True).click()
                 for name, value in {"code":"main-hall","name":"Main hall","address":"10 Test Street",
                                     "hours":"Weekdays","contact":"desk@example.test","current_password":password}.items():
-                    page.locator(f'details[open] input[name="{name}"]').fill(value)
-                page.locator("details[open] select[name=active]").select_option("1")
+                    page.locator(f'main input[name="{name}"]').fill(value)
+                page.locator("main select[name=active]").select_option("1")
                 for key, value in {"country":"India","region_state":"Kerala","zone":"Central","service_language":"Malayalam"}.items():
-                    page.locator(f'details[open] select[name="{key}"]').select_option(label=value)
+                    page.locator(f'main select[name="{key}"]').select_option(label=value)
                 page.get_by_role("button", name="Save location").click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
                 expect(page.get_by_role("status")).to_have_text("Location saved.")
@@ -433,8 +443,23 @@ def check(page, origin, password, width, env):
     print("Session and navigation passed", width)
 
 
+def manual_password():
+    from getpass import getpass
+
+    while True:
+        password = getpass("Temporary QA password (12-64 printable ASCII, never reuse): ")
+        if not (12 <= len(password) <= 64 and password.isascii() and password.isprintable()
+                and password == password.strip()):
+            print("Type 12-64 printable ASCII characters without surrounding whitespace.")
+        elif password != getpass("Confirm temporary QA password: "):
+            print("Entries differ. Type the same temporary password twice.")
+        else:
+            return password
+
+
 def run(directory, analytics=False):
-    assert not Path("bootstrap/cache/config.php").exists(), "Use uncached QA configuration"
+    if Path("bootstrap/cache/config.php").exists():
+        raise RuntimeError("Use uncached QA configuration")
     db = Path(directory, "browser.sqlite")
     db.touch(exist_ok=False)
     with socket.socket() as sock:
@@ -442,8 +467,9 @@ def run(directory, analytics=False):
         address = "127.0.0.1:" + str(sock.getsockname()[1])
     origin = "http://" + address
     env = dict(os.environ, DB_CONNECTION="sqlite", DB_DATABASE=str(db), QA_BROWSER_DATABASE=str(db.resolve()), DB_URL="(null)",
+               APP_CONFIG_CACHE=str(db.parent / "config.php"), SESSION_CONNECTION="sqlite",
                APP_ENV="testing", APP_DEBUG="false", APP_URL=origin, SESSION_DRIVER="database",
-               SESSION_DOMAIN="(null)", SESSION_SECURE_COOKIE="false", MAIL_MAILER="array",
+               SESSION_DOMAIN="(null)", SESSION_SECURE_COOKIE="true" if analytics else "false", MAIL_MAILER="array",
                CACHE_STORE="array", QUEUE_CONNECTION="database", DB_QUEUE_CONNECTION="sqlite",
                APP_KEY="base64:" + base64.b64encode(os.urandom(32)).decode())
     if os.getenv("QA_JOURNEY"):
@@ -458,16 +484,15 @@ def run(directory, analytics=False):
         (storage / "app/private/backups/application-20261224-120000-111111.zip").touch()
     for command in [["migrate"], ["db:seed", "--class=RolePermissionSeeder"]]:
         subprocess.run(["php", "artisan", *command, "--no-interaction", "--quiet"], env=env, check=True)
-    password = secrets.token_urlsafe(24)
-    if analytics and os.getenv("QA_JOURNEY") == "manual":
-        from getpass import getpass
-        password = getpass("Temporary QA password (12-64 ASCII characters, never reuse): ")
-        if not password.isascii() or not 12 <= len(password) <= 64 or password != password.strip():
-            raise ValueError("Use 12-64 ASCII characters without surrounding whitespace")
-    hashed = subprocess.check_output(["php", "-r", "echo password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT);"],
-                                     input=password, text=True)
-    connection = sqlite3.connect(db)
-    with connection:
+    manual = analytics and os.getenv("QA_JOURNEY") == "manual"
+    password = manual_password() if manual else secrets.token_urlsafe(24)
+    hashed = subprocess.check_output(
+        ["php", "-r", "echo password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT);"],
+        input=password.encode("ascii"),
+    ).decode("ascii")
+    if not re.fullmatch(r"\$2y\$\d{2}\$[./A-Za-z0-9]{53}", hashed):
+        raise RuntimeError("Unexpected PHP bcrypt output")
+    with closing(sqlite3.connect(db)) as connection, connection:
         connection.execute("insert into users(name,email,email_verified_at,password) values(?,?,CURRENT_TIMESTAMP,?)",
                            ("Test staff", "staff@example.test", hashed))
         connection.execute("insert into user_roles(user_id,role_id) select 1,id from roles where name='super_admin'")
@@ -489,7 +514,6 @@ def run(directory, analytics=False):
         connection.execute("insert into products(category_id,created_by,name,slug,status) "
                            "values(1,2,'Browser fixture','browser-fixture','pending_review')")
         connection.execute("insert into product_variants(product_id,name,barcode,length_mm,weight_grams) values(1,'Paperback','000123',254,1000)")
-    connection.close()
     router = Path(directory, "server.php")
     router.write_text("""<?php
     if (str_starts_with($_SERVER['REQUEST_URI'], '/build/')) { return false; }
@@ -523,7 +547,8 @@ def run(directory, analytics=False):
         });
         $app->handleRequest"""))
     server = subprocess.Popen(["php", "-d", "opcache.enable_cli=1", "-S", address, str(router)], cwd="public",
-                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if manual and os.name == "nt" else 0)
     try:
         if analytics:
             return verify(directory, address, db, password, env)

@@ -9,6 +9,7 @@ use App\Services\CampaignPreview;
 use App\Services\MarketplaceExport;
 use App\Services\ReportFilters;
 use App\Services\SellerFinance;
+use App\Support\AdminPagination;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\RedirectResponse;
@@ -39,10 +40,10 @@ class AdminPortalController extends Controller
             $cutoff = $filters['inactive_before'].' 00:00:00';
             $carts = CampaignPreview::inactiveCarts($cutoff)
                 ->whereIn('user_id', (clone $eligible)->select('users.id'))
-                ->select(['id', 'user_id'])->withSum('items', 'quantity')->withMax('items', 'updated_at')->orderByDesc('id')->paginate(20, ['*'], 'carts')->withQueryString();
+                ->select(['id', 'user_id'])->withSum('items', 'quantity')->withMax('items', 'updated_at')->orderByDesc('id')->paginate(AdminPagination::size(), ['*'], 'carts')->withQueryString();
         }
-        $subscribers = $eligible->orderByDesc('users.id')->paginate(25, ['users.id', 'prefs.updated_at as preference_updated_at'])->withQueryString();
-        $suppressed = User::customerAccounts()->join('notification_preferences as prefs', 'prefs.user_id', '=', 'users.id')->whereNotNull('prefs.marketing_suppressed_at')->orderByDesc('users.id')->paginate(25, ['users.id', 'prefs.marketing_suppressed_at'], 'blocked')->withQueryString();
+        $subscribers = $eligible->orderByDesc('users.id')->paginate(AdminPagination::size(), ['users.id', 'prefs.updated_at as preference_updated_at'])->withQueryString();
+        $suppressed = User::customerAccounts()->join('notification_preferences as prefs', 'prefs.user_id', '=', 'users.id')->whereNotNull('prefs.marketing_suppressed_at')->orderByDesc('users.id')->paginate(AdminPagination::size(), ['users.id', 'prefs.marketing_suppressed_at'], 'blocked')->withQueryString();
         $history = DB::table('notice_deliveries')->where('marketing', true)->where('channel', 'email');
         ReportFilters::period($history, $request);
         $outcomes = $history->selectRaw('status, count(*) as total')->groupBy('status')->orderBy('status')->get();
@@ -71,6 +72,26 @@ class AdminPortalController extends Controller
         return back()->with('status', 'Marketing consent remains off.');
     }
 
+    public function customerGroups(Request $request): View
+    {
+        $search = $request->validate(['search' => 'nullable|string|max:100'])['search'] ?? '';
+        $query = DB::table('customer_groups');
+        if ($search !== '') {
+            $query->where('name', 'like', '%'.$search.'%');
+        }
+        $groups = AdminPagination::listing($query->orderBy('name')->orderBy('id'));
+
+        return view('admin.customer-groups', compact('groups'));
+    }
+
+    public function customerGroupForm(?int $group = null): View
+    {
+        $group = $group === null ? null : DB::table('customer_groups')->where('id', $group)->firstOrFail();
+        $defaultGroup = DB::table('customer_groups')->where('default_slot', true)->value('id') ?? 0;
+
+        return view('admin.customer-group-form', compact('group', 'defaultGroup'));
+    }
+
     public function saveCustomerGroup(Request $request, ?int $group = null): RedirectResponse
     {
         DB::transaction(function () use ($request, $group): void {
@@ -97,7 +118,7 @@ class AdminPortalController extends Controller
             $this->record($request, ['group_id' => $group, 'previous_default' => (int) $default], $data['mode']);
         });
 
-        return back()->with('status', 'Customer group saved.');
+        return to_route('admin.groups.index')->with('status', 'Customer group saved.');
     }
 
     public function assignCustomerGroup(Request $request, int $customer): RedirectResponse
@@ -150,7 +171,7 @@ class AdminPortalController extends Controller
             return app(MarketplaceExport::class)->download(DB::query()->fromSub($summary, 'group_totals'), ['id', 'group_name', 'customers', 'suspended'], 'customer-group-counts', $groupFilter['format']);
         }
 
-        $customers = $accounts->with('addresses:id,user_id,city,state,country_code,postal_code')->latest('id')->paginate(25, ['id', 'name', 'membership.group_id', 'email_verified_at', 'suspended_at', 'created_at'])->withQueryString();
+        $customers = $accounts->with('addresses:id,user_id,city,state,country_code,postal_code')->latest('id')->paginate(AdminPagination::size(), ['id', 'name', 'membership.group_id', 'email_verified_at', 'suspended_at', 'created_at'])->withQueryString();
         $notes = DB::table('admin_notes')->whereIn('customer_id', $customers->getCollection()->modelKeys())->latest('id')->get()->groupBy('customer_id');
 
         return view('admin.portal', compact('customers', 'notes', 'groups', 'defaultGroup'));
@@ -164,7 +185,7 @@ class AdminPortalController extends Controller
         $cases = DB::table('order_adjustments as cases')->join('seller_orders as groups_for_customer', 'groups_for_customer.id', '=', 'cases.seller_order_id')
             ->join('orders', 'orders.id', '=', 'groups_for_customer.order_id')->where('orders.user_id', $customer)
             ->select(['cases.created_at', 'orders.order_number', 'cases.kind', 'cases.status']);
-        $events = DB::query()->fromSub($placed->unionAll($cases), 'customer_events')->orderByDesc('created_at')->orderBy('order_number')->orderBy('kind')->paginate(25);
+        $events = DB::query()->fromSub($placed->unionAll($cases), 'customer_events')->orderByDesc('created_at')->orderBy('order_number')->orderBy('kind')->paginate(AdminPagination::size())->withQueryString();
 
         return view('admin.portal', compact('account', 'events'));
     }
@@ -412,6 +433,6 @@ class AdminPortalController extends Controller
             $query->where('created_at', '<', $request->date('until')->addDay());
         }
 
-        return view('admin.portal', ['audits' => $query->orderByDesc('id')->paginate(25)->withQueryString()]);
+        return view('admin.portal', ['audits' => $query->orderByDesc('id')->paginate(AdminPagination::size())->withQueryString()]);
     }
 }

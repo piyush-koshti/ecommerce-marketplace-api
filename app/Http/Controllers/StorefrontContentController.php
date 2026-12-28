@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\StorefrontContent;
+use App\Support\AdminPagination;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,14 +14,22 @@ use Illuminate\View\View;
 
 class StorefrontContentController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, ?int $content = null): View
     {
-        $request->validate(['edit' => 'nullable|integer|min:1', 'kind' => 'nullable|in:page,faq,banner']);
-        $current = $request->filled('edit') ? DB::table('storefront_content')->where('id', $request->integer('edit'))->firstOrFail() : null;
+        $request->validate(['search' => 'nullable|string|max:160', 'edit' => 'nullable|integer|min:1', 'kind' => 'nullable|in:page,faq,banner']);
+        $content ??= $request->filled('edit') ? $request->integer('edit') : null;
+        $current = $content === null ? null : DB::table('storefront_content')->where('id', $content)->firstOrFail();
         $kind = $current->kind ?? ($request->input('kind') ?: 'page');
-        $records = DB::table('storefront_content')->where('kind', $kind)->orderBy('position')->orderBy('id')->paginate(15)->withQueryString();
+        if ($current || $request->routeIs('admin.content.create')) {
+            return view('admin.content-form', ['current' => $current, 'kind' => $kind, 'pages' => StorefrontContent::PAGES]);
+        }
+        $query = DB::table('storefront_content')->where('kind', $kind);
+        if ($request->filled('search')) {
+            $query->where('title', 'like', '%'.$request->input('search').'%');
+        }
+        $records = AdminPagination::listing($query->orderBy('position')->orderBy('id'), 'title');
 
-        return view('admin.content', ['records' => $records, 'current' => $current, 'kind' => $kind, 'pages' => StorefrontContent::PAGES]);
+        return view('admin.content', compact('records', 'kind'));
     }
 
     public function save(Request $request, ?int $content = null): RedirectResponse

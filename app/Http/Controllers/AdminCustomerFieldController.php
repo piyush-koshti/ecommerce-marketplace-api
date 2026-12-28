@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\CustomerFields;
+use App\Support\AdminPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,9 +13,20 @@ use Illuminate\View\View;
 
 class AdminCustomerFieldController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('admin.customer-fields', ['fields' => DB::table('customer_fields')->orderBy('context')->orderBy('position')->orderBy('id')->paginate(20), 'types' => CustomerFields::TYPES]);
+        $search = $request->validate(['search' => 'nullable|string|max:100'])['search'] ?? '';
+        $query = DB::table('customer_fields');
+        if ($search !== '') {
+            $query->where('label', 'like', '%'.$search.'%');
+        }
+
+        return view('admin.customer-fields', ['fields' => AdminPagination::listing($query->orderBy('context')->orderBy('position')->orderBy('id'), 'label')]);
+    }
+
+    public function form(?int $field = null): View
+    {
+        return view('admin.customer-field-form', ['field' => $field ? DB::table('customer_fields')->where('id', $field)->firstOrFail() : null, 'types' => CustomerFields::TYPES]);
     }
 
     public function save(Request $request, ?int $field = null): RedirectResponse
@@ -48,6 +60,6 @@ class AdminCustomerFieldController extends Controller
             DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => 'admin.customer_fields.save', 'method' => 'POST', 'entities' => json_encode(['field_id' => $id, 'revision' => (int) $data['revision'], 'active' => (bool) $data['active'], 'required' => (bool) $data['required']], JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
         });
 
-        return back()->with('status', 'Customer field saved.');
+        return to_route('admin.fields.index')->with('status', 'Customer field saved.');
     }
 }

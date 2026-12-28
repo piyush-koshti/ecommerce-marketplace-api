@@ -1,5 +1,6 @@
 <x-admin-shell title="Notifications">
     <form class="grid gap-3 sm:grid-cols-2">
+        <x-admin-size :reset="true" />
         <label>Event<select name="topic">
             @foreach(array_keys($topics) as $event)<option @selected($event===$topic)>{{ $event }}</option>@endforeach
         </select></label>
@@ -67,7 +68,7 @@
             @empty
                 <p>No overrides recorded.</p>
             @endforelse
-            {{ $history->links() }}
+            <x-admin-pages :records="$history" />
         </details>
     </section>
     <h2 class="font-semibold">{{ $eventOnly ? ($topic === 'marketing' ? 'Marketing simulations' : ucfirst($family).' deliveries via '.$channel) : 'All '.$channel.' deliveries across events' }}</h2>
@@ -92,5 +93,5 @@
     @empty
         <p>No matching deliveries.</p>
     @endforelse
-    {{ $deliveries->links() }}
+    <x-admin-pages :records="$deliveries" />
 </x-admin-shell>

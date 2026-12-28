@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\OperationalChecks;
 use App\Services\StorefrontContent;
+use App\Support\AdminPagination;
 use App\Support\MarketplaceLabels;
 use App\Support\ProductMeasurements;
 use App\Support\ReturnReasons;
@@ -122,7 +123,15 @@ class AdminSettingsController extends Controller
             $query->where('active', $filters['state'] === 'active');
         }
 
-        return view('admin.locations', ['directory' => $content->settings()['directory'] ?? [], 'locations' => $query->orderBy('name')->orderBy('id')->paginate(20)->withQueryString()]);
+        return view('admin.locations', ['directory' => $content->settings()['directory'] ?? [], 'locations' => AdminPagination::listing($query->orderBy('name')->orderBy('id'))]);
+    }
+
+    public function locationForm(StorefrontContent $content, ?int $location = null): View
+    {
+        return view('admin.location-form', [
+            'directory' => $content->settings()['directory'] ?? [],
+            'location' => $location === null ? null : DB::table('store_locations')->where('id', $location)->firstOrFail(),
+        ]);
     }
 
     public function saveLocation(Request $request, ?int $location = null): RedirectResponse
@@ -161,7 +170,7 @@ class AdminSettingsController extends Controller
             $this->audit($request, ['location_id' => $location, 'revision' => $data['revision'], 'active' => (int) $data['active']]);
         });
 
-        return back()->with('status', 'Location saved.');
+        return to_route('admin.locations')->with('status', 'Location saved.');
     }
 
     public function health(Request $request, StorefrontContent $content): View

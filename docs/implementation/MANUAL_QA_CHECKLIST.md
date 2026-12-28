@@ -1,6 +1,26 @@
+## 28 December 2026 | Storefront owner review
+
+Use the isolated launch steps below. Compare with the 28 synthetic PNGs in %TEMP%\marketplace-premium-28.zip. For automated catalogue coverage use the same QA_OPENSSL and project directory, clear QA_CHECK_LOGINS, set QA_JOURNEY to storefront and run the browser command below. The catalogue fixture uses temporary book covers. Run multi separately for checkout and address separately for address isolation. Restore QA_JOURNEY to manual for interactive review.
+
+- [ ] At 390, 768 and 1440 px check the logo, long names, department hierarchy, menu dismissal, tab order, visible focus, contrast, reduced motion, zoom, touch targets and footer. Repeat with missing images and a large category tree.
+- [ ] Check configured campaigns, pages, FAQ, locations, brand links, filters, sorting, grid/list, pagination and Back. Verify empty results and unavailable products.
+- [ ] Inspect gallery alternatives, specifications, different offers, save, compare, cart quantities and seller totals. Review the four checkout steps, billing choices, coupon removal and retry after an expired quote. Keep live actions disabled.
+- [ ] Check account registration, recovery, verification, profile, preferences, address editing, order history, tracking, documents, eligible after-sales information, notifications and support with synthetic data. Keep mail and other delivery channels isolated.
+- [ ] Complete keyboard and screen-reader review on target devices, review the entire combined diff, repeat dependency advisories in an approved environment and close the manual harness using Enter or Ctrl+C. Retain all outstanding acceptance gates.
+
+## 28 December 2026 | Interface walkthrough
+
+Keep the isolated launcher and shutdown steps below. Finish the Vite build before launching Chromium. A concurrent rebuild briefly removes the manifest. Use only temporary fixture credentials. Do not capture login pages or production data.
+
+- At 390, 768 and 1440 pixels use Tab and Enter to open the menu and groups. Check visible focus, active text, group expansion and no page overflow. Follow Categories through Add, Cancel and Edit. Test parent selection and rejection of a cycle.
+- Search for a partial name, change page size, sort and clear filters. Confirm the expected records, last page recovery and unchanged permissions with a restricted account. Check brands, attributes, content, locations, staff, customer groups and custom fields.
+- Verify the final homepage banner gap and footer links. Contact details should appear only when configured.
+- In isolated checkout check saved and manual addresses, billing choices, invalid and removed coupons, back navigation and seller totals. Check that pending configuration prevents payment. Recheck expiration, stale requests, browser reload and network interruption. Use only the automated synthetic order path. Never submit a real payment or redemption.
+- Confirm the receipt, order link and stock changes in the synthetic journey. Verify Ctrl+C and Enter release the local launcher port. Record owner acceptance separately.
+
 # Manual QA Checklist
 
-## 27 December 2026 · Isolated Windows handover · 57a74de
+## 28 December 2026 | Isolated Windows handover | 8e7632c with local changes
 
 Use a new Laragon Cmder **cmd.exe** tab. Installed tools used here are PHP 8.5 with PDO SQLite, Composer dependencies in vendor, Node with the locked packages in node_modules, Python 3.13 with Playwright and its Chromium, and Git OpenSSL. No Apache, running MySQL, development server, Vite hot server or development login is needed. Stop if a guard prints STOP. Do not clear someone else's configuration or change .env.
 
@@ -11,15 +31,19 @@ php -v
 php -m | findstr /i sqlite
 py -3.13 -B -c "import playwright"
 if exist bootstrap\cache\config.php echo STOP cached Laravel configuration
-if exist public\hot echo STOP active Vite server
+if not exist public\build\manifest.json echo STOP build Vite assets first
 set "QA_OPENSSL=C:\laragon\bin\git\mingw64\bin\openssl.exe"
 "%QA_OPENSSL%" version
-npm run build
+set "QA_CHECK_LOGINS="
 set "QA_JOURNEY=manual"
 py -3.13 -B tests\visit_browser.py
 ```
 
-Choose a fresh 12–64 character ASCII test password at the hidden prompt. Never use an existing password. Wait for the QA ready message and funding reference. The harness creates a temporary SQLite file, migrates it, seeds RolePermissionSeeder, hashes the supplied password, creates synthetic records, and starts PHP on a random loopback port behind a temporary HTTPS proxy. It uses database sessions and queue, array mail and cache, an ephemeral key, enabled test COD and disabled Razorpay. Use only the launched Chromium windows with the pinned test certificate. Use the four fresh contexts in order below. Keep each account in its own window.
+The current local build passed regression. Compare with %TEMP%\marketplace-ui-28-resumed.zip. Set QA_SCREENSHOTS only for an automated synthetic test run, never for personal or production data.
+
+Use the current built assets. Run `npm run build` first if missing or stale. The QA router points Vite at a temporary hot file, so leave any development `public/hot` alone.
+
+Type a fresh 12-64 character printable ASCII password twice at the hidden prompts. Avoid surrounding whitespace and console paste shortcuts. Never reuse a password. Each window starts with its synthetic email filled in. Use the password from this run only. Wait for the QA ready message and funding reference. The harness creates a temporary SQLite file, migrates it, seeds RolePermissionSeeder, hashes the supplied password, creates synthetic records, and starts PHP on a random loopback port behind a temporary HTTPS proxy. It uses database sessions and queue, array mail and cache, an ephemeral key, enabled test COD and disabled Razorpay. Use only the launched Chromium windows with the pinned test certificate. Use the four fresh contexts in order below. Keep each account in its own window.
 
 | Role and synthetic email | Sign in | Destination |
 |---|---|---|
@@ -29,6 +53,18 @@ Choose a fresh 12–64 character ASCII test password at the hidden prompt. Never
 | Finance finance@example.test | https://127.0.0.1:8897/admin/login | https://127.0.0.1:8897/admin/vouchers |
 
 Press **Enter in Cmder** to close Chromium, stop the proxy and PHP and discard the temporary fixture. Close the tab to discard variables. For interruption use Ctrl+C in that same tab. Never kill all PHP or MySQL processes.
+
+### Login regression
+
+In the same tab with the manual settings above, run the following commands. Enter and confirm a fresh temporary password. The check uses the four real browser forms, verifies wrong passwords, dashboards, access denials, secure session cookies and CSRF rejection, checks sessions and tokens in the fixture, then exits automatically. Clear the flag before interactive QA.
+
+```bat
+set "QA_CHECK_LOGINS=1"
+py -3.13 -B tests\visit_browser.py
+set "QA_CHECK_LOGINS="
+```
+
+If credentials fail, check the window and address against the table. Restart with a new password and run the login regression. Record only the failing role and step. Never share passwords, cookies or tokens.
 
 ### Reproducible checks
 

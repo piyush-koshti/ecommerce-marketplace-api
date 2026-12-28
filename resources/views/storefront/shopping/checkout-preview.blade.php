@@ -4,7 +4,12 @@
 <section class="container page-shell">
     <h1>Checkout</h1>
     <div class="shopping-panel" data-checkout>
-        <form class="checkout-form" data-quote-form hidden>
+        <nav data-steps aria-label="Checkout progress" hidden>
+            @foreach(['Address', 'Delivery', 'Review order', 'Payment'] as $index => $label)
+                <button type="button" disabled>{{ $index + 1 }}. {{ $label }}</button>
+            @endforeach
+        </nav>
+        <form class="checkout-form"  data-quote-form hidden>
             <label data-guest-email>Email <input type="email" name="email" maxlength="255" autocomplete="email"></label>
             <h2>Shipping address</h2>
             <label data-saved-address hidden>Saved address <select name="address_id"></select></label>
@@ -14,9 +19,10 @@
             <label data-saved-billing hidden>Saved billing address <select name="billing_address_id"></select></label>
             <fieldset data-address="billing" hidden disabled></fieldset>
             <p>Use one coupon per order. Sign in for customer or group offers. The review shows your eligible discount.</p>
-            <label>Coupon code <input name="coupon_code" maxlength="40" pattern="[A-Za-z0-9_\-]+"></label>
-            <button class="button button-primary">Review order and apply coupon</button>
-            <button type="button" class="button button-secondary" data-remove-coupon>Remove coupon</button>
+            <div class="coupon-entry"><label>Coupon code <input name="coupon_code" maxlength="40" pattern="[A-Za-z0-9_\-]+"></label>
+
+            <button type="button" class="button button-secondary" data-remove-coupon hidden>Remove coupon</button></div>
+            <button class="button button-primary" type="submit">Continue to delivery</button>
         </form>
         <div class="checkout-review" data-quote-result aria-live="polite"><p>Loading checkout…</p></div>
         <template data-checkout-address>
@@ -47,6 +53,8 @@
         </header>
         <div class="space-y-5 p-5 text-sm sm:p-7">
             <dl data-receipt-details class="grid grid-cols-2 gap-3 wrap-anywhere"></dl>
+            <p data-receipt-shipping hidden></p>
+            <a class="underline" data-order-details hidden href="{{ route('storefront.order', ['order'=>'ORDER_NUMBER']) }}">View order details</a>
             <ul data-receipt-items class="divide-y divide-slate-200 border-y border-slate-200"></ul>
             <dl data-receipt-totals class="space-y-2 tabular-nums"></dl>
             <div class="flex flex-col gap-3 sm:flex-row-reverse">

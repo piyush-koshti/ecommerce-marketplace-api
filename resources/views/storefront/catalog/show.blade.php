@@ -18,25 +18,27 @@
 @endpush
 @section('content')
 <section class="container page-shell">
-    <nav class="breadcrumbs"><a href="{{ route('storefront.home') }}">Home</a> / <a href="{{ route('storefront.catalog') }}">Products</a> / {{ $product->name }}</nav>
+    <nav aria-label="Breadcrumb" class="breadcrumbs"><a href="{{ route('storefront.home') }}">Home</a> / <a href="{{ route('storefront.catalog') }}">Products</a> / {{ $product->name }}</nav>
     <div class="product-detail">
-        <div class="detail-gallery">
-            @forelse($product->media as $media)
-                <img src="{{ \Illuminate\Support\Facades\Storage::disk($media->disk)->url($media->path) }}" alt="{{ $media->alt_text ?: $product->name }}" loading="lazy">
-            @empty
+        <section class="detail-gallery" aria-label="Product images">
+            @if($cover = $product->media->first())
+                <img data-gallery-main fetchpriority="high" width="720" height="720" src="{{ Storage::disk($cover->disk)->url($cover->path) }}" alt="{{ $cover->alt_text ?: $product->name }}">
+                @if($product->media->count() > 1)
+                    <div class="gallery-thumbs">
+                        @foreach($product->media as $media)
+                            <button type="button" aria-label="Show image {{ $loop->iteration }}" aria-pressed="{{ $loop->first ? 'true' : 'false' }}" data-gallery-item>
+                                <img width="76" height="76" loading="lazy" src="{{ Storage::disk($media->disk)->url($media->path) }}" alt="{{ $media->alt_text ?: $product->name }}">
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
+            @else
                 <div class="detail-placeholder">{{ mb_strtoupper(mb_substr($product->name,0,1)) }}</div>
-            @endforelse
-        </div>
+            @endif
+        </section>
         <div class="detail-info">
             <p class="eyebrow">{{ $product->brand?->name ?? 'MARKETPLACE PRODUCT' }}</p>
             <h1>{{ $product->name }}</h1><p class="muted">{{ $product->category?->name }}</p>
-            <div class="detail-description">{!! nl2br(e($product->description ?? 'Product description is not available.')) !!}</div>
-            @foreach($stores as $store)
-                <aside class="my-3 break-words">
-                    @if($store['logo'])<img width="56" height="56" loading="lazy" src="{{ $store['logo'] }}" alt="">@endif
-                    <strong>{{ $store['name'] }}</strong><p>{{ $store['description'] }}</p>
-                </aside>
-            @endforeach
             <label class="detail-label" for="offer-select">Choose seller / offer</label>
             @php $stockLabels=\App\Support\MarketplaceLabels::display(true); @endphp
             <select id="offer-select"  data-offer-select>
@@ -52,13 +54,38 @@
             <div class="detail-price" data-detail-price>₹{{ number_format((float)($product->variants->flatMap->offers->min('price') ?? 0),2) }}</div>
             <p class="muted" data-detail-meta>SKU and stock are based on selected offer.</p>
             <div class="quantity-row"><label for="detail-quantity">Quantity</label><input id="detail-quantity" type="number" min="1" max="1000" value="1" data-detail-quantity></div>
-            <button class="button button-primary button-wide" type="button" data-detail-add>Add to bag</button>
+            <button class="button button-primary button-wide" type="button" data-detail-add @disabled($offers->isEmpty())>Add to bag</button>
             <button class="button button-secondary button-wide" type="button" data-wishlist-add data-product-id="{{ $product->id }}">♡ Add to wishlist</button>
             <button class="button button-secondary" type="button" data-compare="{{ $product->id }}">Compare</button>
             <a href="{{ route('storefront.lists') }}">Your lists and recent views</a>
             <p class="fine-print">Final price and stock are revalidated by the marketplace when adding to your cart and at checkout.</p>
         </div>
     </div>
+    <section class="section-block product-overview">
+        <h2>Product details</h2>
+            <div class="detail-description">{!! nl2br(e($product->description ?? 'Product description is not available.')) !!}</div>
+            @foreach($product->variants as $variant)
+                @if($variant->offers->isNotEmpty() && $variant->attribute_values)
+                    <details class="my-4 rounded-xl border border-slate-200 p-4">
+                        <summary class="cursor-pointer font-semibold">Specifications for {{ $variant->name }}</summary>
+                        <dl class="mt-3 grid grid-cols-2 gap-3 break-words">
+                            @foreach($variant->attribute_values as $attribute => $value)
+                                @if(is_scalar($value))
+                                    <dt>{{ ucfirst(str_replace(['-', '_'], ' ', $attribute)) }}</dt>
+                                    <dd>{{ $value }}</dd>
+                                @endif
+                            @endforeach
+                        </dl>
+                    </details>
+                @endif
+            @endforeach
+            @foreach($stores as $store)
+                <aside class="my-3 break-words">
+                    @if($store['logo'])<img width="56" height="56" loading="lazy" src="{{ $store['logo'] }}" alt="">@endif
+                    <strong>{{ $store['name'] }}</strong><p>{{ $store['description'] }}</p>
+                </aside>
+            @endforeach
+    </section>
     <section class="section-block" id="reviews">
         <h2>Verified purchase reviews</h2>
         @if($rating->total)

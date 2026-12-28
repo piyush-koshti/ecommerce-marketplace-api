@@ -4,16 +4,6 @@
     @elseif($type === 'tax')
         <p class="mb-4">Each offer has one GST rule. Saving replaces its current terms. The class identifies the rate in the pricing snapshot. Leave the destination state blank for all supported states. The start is inclusive and the end is exclusive. Outside these limits checkout stays blocked until a matching rule is available. Existing orders keep their recorded terms.</p>
     @endif
-    <form class="mb-5 grid gap-4 sm:grid-cols-3">
-        <label>Exact code<input name="code" value="{{ request('code') }}"></label>
-        @if($type === 'tax')
-            <label>Filter by tax class<input name="tax_class" maxlength="80" value="{{ request('tax_class') }}"></label>
-        @endif
-        <label>Seller ID (0 for marketplace)<input type="number" name="seller" min="0" value="{{ request('seller') }}"></label>
-        <button>Filter rules</button>
-    </form>
-    <details class="rounded-xl bg-white p-5" @if($editing || $source || $errors->any()) open @endif>
-        <summary class="cursor-pointer font-semibold">{{ $editing ? 'Edit marketplace rule' : 'New marketplace rule' }}</summary>
         @php
             $settings = $editing?->settings ?? $source?->settings ?? [];
             $fields = match ($type) {
@@ -29,6 +19,9 @@
                 'coupon'=>['active'=>$boolean,'kind'=>['fixed'=>'Fixed','percentage'=>'Percentage'],'registered_only'=>$boolean,'reduces_taxable_value'=>$boolean],
             };
         @endphp
+    @if($editing || $source || request()->routeIs('admin.checkout.create'))
+        <h2 class="my-4 text-xl font-semibold">{{ $editing ? 'Edit '.$editing->code : 'New marketplace rule' }}</h2>
+        <a class="underline" href="{{ route('admin.checkout',$type) }}">Cancel and return to rules</a>
         @if($source)
             <p>Copied from offer #{{ $source->code }}. Review all terms and enter a new offer ID. Changes to this copy will not affect the source.</p>
         @endif
@@ -64,7 +57,19 @@
             <label>Current password<input type="password" autocomplete="current-password" required name="current_password"></label>
             <button>Save marketplace rule</button>
         </form>
-    </details>
+    @else
+    <form class="mb-5 grid gap-4 sm:grid-cols-3">
+        <x-admin-size />
+        <label>Exact code<input name="code" value="{{ request('code') }}"></label>
+        @if($type === 'tax')
+            <label>Filter by tax class<input name="tax_class" maxlength="80" value="{{ request('tax_class') }}"></label>
+        @endif
+        <label>Seller ID (0 for marketplace)<input type="number" name="seller" min="0" value="{{ request('seller') }}"></label>
+        <button>Filter rules</button>
+        <a class="underline" href="{{ route('admin.checkout',$type) }}">Reset filters</a>
+        <a class="underline" href="{{ route('admin.checkout.create',$type) }}">New marketplace rule</a>
+    </form>
+
     @forelse($rules as $rule)
         <article class="mt-4 rounded-xl bg-white p-5 [overflow-wrap:anywhere]">
             <h2 class="font-semibold">{{ $rule->code }} · {{ $rule->scope ? 'Seller #'.$rule->scope : 'Marketplace' }}</h2>
@@ -76,7 +81,7 @@
                 @endforeach
             </dl>
             @if(!$rule->scope)
-                <a class="underline" href="{{ route('admin.checkout',['type'=>$type,'edit'=>$rule->id]) }}">Edit {{ $rule->code }}</a>
+                <a class="underline" href="{{ route('admin.checkout.edit',[$type,$rule->id]) }}">Edit {{ $rule->code }}</a>
                 @if($type === 'tax' && !empty($rule->settings['tax_class']))
                     <a class="ml-3 underline" href="{{ route('admin.checkout',['type'=>$type,'copy'=>$rule->id]) }}">Reuse class from offer #{{ $rule->code }}</a>
                 @endif
@@ -85,7 +90,7 @@
     @empty
         <p>No rules found.</p>
     @endforelse
-    {{ $rules->links() }}
+    <x-admin-pages :records="$rules" />
     @if($redemptions)
         <h2 class="mt-6 font-semibold">Redemptions for coupons on this page</h2>
         @forelse($redemptions as $usage)
@@ -93,6 +98,7 @@
         @empty
             <p>No recorded redemptions.</p>
         @endforelse
-        {{ $redemptions->links() }}
+        <x-admin-pages :records="$redemptions" />
+    @endif
     @endif
 </x-admin-shell>

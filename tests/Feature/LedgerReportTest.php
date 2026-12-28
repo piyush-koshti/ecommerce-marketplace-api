@@ -126,7 +126,7 @@ class LedgerReportTest extends TestCase
         $this->get('/admin')->assertOk()->assertSee('Totals withheld.')->assertSee('Incomplete ledger')->assertDontSee('Seller earnings 17.25');
         DB::table('seller_ledger')->insert(['seller_account_id' => 1, 'seller_order_id' => 1, 'event_key' => 'manual-tomorrow', 'amount_minor' => 10, 'commission_minor' => 0, 'lines' => '[]', 'created_at' => today()->addDay()]);
         foreach (['earned-commissions' => 850, 'settlements' => 875, 'payouts' => 100, 'discrepancies' => 1000] as $section => $expected) {
-            $path = '/admin/finance/'.$section.'?totals=1'.($section === 'discrepancies' ? '' : '&seller_account_id=1').($section === 'earned-commissions' ? "&from=$date&until=$date&page=2" : '');
+            $path = '/admin/finance/'.$section.'?totals=1'.($section === 'discrepancies' ? '' : '&seller_account_id=1').($section === 'earned-commissions' ? "&from=$date&until=$date&page=3" : '');
             $field = in_array($section, ['payouts', 'discrepancies'], true) ? 'amount_minor' : 'net_minor';
             $screen = $this->get($path)->assertOk();
             $this->assertSame($expected, $screen->viewData('totals')->rows()[0][$field]);

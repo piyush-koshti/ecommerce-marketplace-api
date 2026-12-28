@@ -68,6 +68,7 @@
     @endif
     <p class="mb-3">Dates include both days in {{ $financeTimezone }} and apply to record creation. Exports and other timestamps use {{ config('app.timezone') }}.</p>
     <form class="mb-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <x-admin-size />
         @foreach([...$filters,'from','until'] as $field)
             @if($field === 'currency' && $currencyLabels)
                 <label>Currency<input name="currency" list="currency-options" maxlength="3" value="{{ request('currency') }}"></label>
@@ -214,5 +215,5 @@
             </tbody>
         </table>
     </div>
-    {{ $records->links() }}
+    <x-admin-pages :records="$records" />
 </x-admin-shell>

@@ -73,7 +73,8 @@ class AdminReportTest extends TestCase
                 $this->assertStringContainsString("'=Product21", $csv);
                 $this->assertStringNotContainsString('Product22', $csv);
                 $this->get($path)->assertSee('page=2')->assertSee('category_id=1')->assertDontSee('=Product21');
-                $this->get($path.'&page=2')->assertSee('=Product21')->assertDontSee('=Product20');
+                $this->get($path.'&page=2')->assertSee('=Product20')->assertDontSee('=Product21');
+                $this->get($path.'&page=3')->assertSee('=Product21')->assertDontSee('=Product20');
             }
             $file = tmpfile();
             fwrite($file, $this->get($path.'&format=xlsx')->assertOk()->streamedContent());

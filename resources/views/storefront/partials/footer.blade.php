@@ -16,17 +16,21 @@
         </div>
         <div class="footer-column">
             <h3>Customer care</h3>
+            <a href="{{ route('storefront.orders') }}">My orders</a>
+            <a href="{{ route('tracking.form') }}">Track a guest order</a>
             <a href="{{ route('storefront.support') }}">Support tickets</a>
             @if($hasFaq)<a href="{{ route('storefront.faq') }}">Frequently asked questions</a>@endif
             @foreach($pages as $page)
                 <a href="{{ route('storefront.page',$page->slug) }}">{{ $page->title }}</a>
             @endforeach
         </div>
+        @if(!empty($identity['contact_email']) || !empty($identity['contact_phone']))
         <div class="footer-column">
             <h3>Stay connected</h3>
             @if(!empty($identity['contact_email']))<a href="mailto:{{ $identity['contact_email'] }}">{{ $identity['contact_email'] }}</a>@endif
             @if(!empty($identity['contact_phone']))<p>{{ $identity['contact_phone'] }}</p>@endif
         </div>
+        @endif
     </div>
     <div class="footer-bottom">
         <div class="container footer-bottom-inner">

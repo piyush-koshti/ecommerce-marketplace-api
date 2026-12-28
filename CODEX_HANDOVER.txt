@@ -1,3 +1,53 @@
+28 December 2026 | Premium storefront local verification complete | development 8e7632c
+
+Preserved the previous uncommitted admin and checkout work. Entry 54 modified and 13 untracked. Handover 67 modified and 15 untracked, nothing staged. No Git writes. The owner should review the combined changes before manual commit.
+
+Stable isolated PHPUnit 228/228 with 3,927 assertions in 234.695 s. Focused 8/62 overlaps. Chromium at 390, 768 and 1440 passed catalogue, account, shopping and checkout scenarios plus four synthetic logins. See %TEMP%\premium-full.log and %TEMP%\marketplace-premium-28.zip (28 PNGs). Existing isolated MySQL evidence retained with zero settlement difference. Pint, JS syntax and Vite passed. Offline Composer audit unavailable.
+
+See ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md and PHASE_15_FINAL_QA_REPORT.md. Next complete docs/implementation/MANUAL_QA_CHECKLIST.md including real-device accessibility, long content, recovery, account and after-sales review. Refresh dependency advisories in an approved environment. Original 43/44 and supplementary 359/366 unchanged. No production clearance.
+
+Suggested combined commit message
+Standardize admin management and modernize responsive storefront and quoted checkout
+
+Earlier entries below are historical.
+
+28 Dec | Synthetic Chromium passed multi-seller, address isolation, four logins and catalogue after mobile pagination and header fixes. Variant specifications added. Verify these and freeze for PHPUnit.
+
+28 Dec | Storefront visual batch in progress at 8e7632c. New scoped styles, active department links, home art, product cards, filter controls, gallery and storefront-only cart totals. Preserve the 54 modified and 13 untracked files present on entry. Next finish account styling, verify browser and run frozen regression.
+
+28 December 2026 | Final verified local handover | development 8e7632c
+
+Initial working tree had 4 modified launcher files. All preserved. Final expected state 54 tracked modifications, 13 untracked files, nothing staged. No commits, pushes, merges or deployment. The owner controls Git writes.
+
+Final on stable sources and built assets: 227/227 tests, 3911 assertions, 250.926 s. TEMP market-resume-full.log. Focused 6 tests / 161 assertions counted separately. Chromium 390/768/1440 navigation, catalogue, buyer, seller, finance, four logins, invalid coupon, stale and expired quotes, payment blocking and synthetic INR 272.00 multi-seller COD order with stock isolation passed. Existing isolated MySQL 71 migrations / 96 tables / zero settlement difference remains applicable. Pint, JS syntax, Vite production and whitespace checks passed. 16 PNGs in %TEMP%\marketplace-ui-28-resumed.zip.
+
+See ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md for modules and PHASE_15_FINAL_QA_REPORT.md for exact evidence and limitations. Earlier entries below are historical. Next task is the owner walkthrough starting at docs/implementation/MANUAL_QA_CHECKLIST.md, including large category selection, keyboard navigation, browser history, simulated retry and physical Ctrl+C or Enter. Ready for owner diff review and manual local commit. No approval for production. No acceptance credit added. Original 43/44, supplementary 359/366, phases 13 through 15 remain 10/10, 20/20 and 13/14. Keep live provider, financial redemption, infrastructure and operational sign-off blockers open.
+
+Suggested commit message
+Standardize marketplace administration and add server-quoted four-step checkout
+
+28 Dec | Final source freeze. Focused 6/161 passed. TEMP market-resume-nav, market-resume-catalogue and market-resume-quote2 passed. Network, expiry, ineligible payment, stale reply and live fixture refresh verified. Final Vite build, Pint, JS and whitespace checks passed. Collect TEMP/market-resume-full.log before declaring readiness. No further rebuild while running PHPUnit.
+
+28 Dec | Shared ordering, filter resets, form error association, stale quote checks, eligibility feedback and expiry guards added. Focused admin run passed 6 tests / 159 assertions. Browser rechecks underway. Stable final regression required after build.
+
+28 Dec 2026 | Recovered on development 8e7632c. TEMP market-frozen-suite.log confirms a clean 227/227 with 3900 assertions after the 00:52 build. No overlapping totals added. MySQL 71 migrations, 96 tables, net 12000 minor units and zero difference. Chromium market-nav-frozen, catalogue-final, fields, finance, seller-browser, login and quote passed. Evidence ZIP in TEMP/marketplace-ui-28-evidence.zip. Next finish shared sort, reset, validation and quote edge cases and freeze again before regression. No Git writes.
+
+28 Dec | Customer groups, campaign, voucher draft and seller group create pages separated. Invalid coupon 422, pending tax block, separate billing validation, removal, multi-seller order and stock checks passed. Next collect consolidated results and verify final admin build.
+
+28 Dec | Dedicated staff, locations, content, GST, coupon and shipping rule pages added. Chromium multi order 272 and stock isolation passed, catalogue CRUD passed, four fixture logins passed. Screens in TEMP/marketplace-ui-28. Check full regression and latest focused runs before acceptance.
+
+28 Dec | Customer fields, footer and four checkout steps implemented. MySQL isolated 71 migrations, 96 tables, zero settlement difference. Vite built. Updating pre-split assertions and browser evidence. Full regression underway.
+
+28 Dec 2026 | development 8e7632c | Launcher edits preserved. Shared navigation, admin page sizes and dedicated catalogue forms implemented. Verification pending. Next customer fields and storefront.
+
+27 December 2026 | Manual QA launcher | development 8e7632c
+
+Use docs/implementation/MANUAL_QA_CHECKLIST.md. Type and confirm a new printable ASCII test password. QA_CHECK_LOGINS=1 selects the browser regression and exits after checking the temporary database. Clear it for interactive use.
+
+The original code authenticated all four accounts with a known matching prompt value. The single hidden entry accepted invisible controls and unconfirmed typos. Either could change the shared bcrypt input for all four accounts. The original operator input is unknown. No Laravel guard or role changes. Windows console interrupts could reach child processes before Playwright cleanup. The driver now inherits Ctrl+C isolation and the launcher closes contexts and browser before shutting down the proxy, Playwright and PHP.
+
+Verified locally with synthetic Windows key input through getpass, including invalid and mismatched entries. Chromium passed staff overview, finance vouchers, seller workspace, customer dashboard, wrong passwords, access denials, cookie and CSRF checks. Both web sessions and both API tokens appeared in the fixture SQLite file. Simulated SIGINT and Enter released port 8897 and removed temporary folders. Physical Cmder shortcuts remain for operator verification. Existing built assets used with public/hot left untouched. Prior PHPUnit, MySQL and acceptance totals below are historical. No staging, commit or deployment.
+
 ﻿27 December 2026 | Final local verification | development 57a74de | Piyush Koshti
 
 Development HEAD 57a74de6736d89cfdd1a14ce133acb5927cfa90d matched the local origin/development reference. SQLite 226 tests and 3850 assertions passed once. Focused run 4 tests and 250 assertions. MySQL 71 migrations, 96 restored tables and settlement difference zero. Chromium covered selected admin, seller and buyer workflows at 390, 768 and 1440 px. Voucher recovery, split, full reversal and partial review passed. Fixed missing DELETE forwarding in the local HTTPS harness, verified address ownership, and added isolated manual startup. No application behavior changes. See PHASE_15_FINAL_QA_REPORT.md for journey evidence and limitations.

@@ -82,7 +82,12 @@
         <h1 class="mt-2 text-3xl font-semibold">{{ $title }}</h1>
     </header>
     @if(session('status'))<p role="status" class="mb-4 text-teal-800">{{ session('status') }}</p>@endif
-    @foreach($errors->all() as $error)<p role="alert" class="mb-4 text-red-800">{{ $error }}</p>@endforeach
+    @foreach($errors->getMessages() as $field => $messages)
+        <p role="alert" id="form-error-{{ $loop->index }}" data-error-field="{{ $field }}" class="mb-4 text-sm text-red-800">{{ implode(' ', $messages) }}</p>
+    @endforeach
+    @if(request()->routeIs('admin.*.create','admin.*.edit'))
+        <p class="mb-4 text-sm text-slate-600">Fields marked * are required.</p>
+    @endif
     {{ $slot }}
     <dialog class="m-auto max-w-sm rounded-xl bg-white p-6 shadow-xl backdrop:bg-slate-900/60" aria-labelledby="confirmation-title" id="confirmation">
         <h2 id="confirmation-title" class="text-lg font-semibold">Confirm this change</h2>

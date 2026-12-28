@@ -1,4 +1,20 @@
-﻿# Admin panel guide
+﻿## 28 December 2026 | Reviewing the customer storefront
+
+Use existing catalogue and storefront settings. Check the configured logo, hero text, both action labels, promotions and footer links in the isolated preview. Active root categories and their active children appear in the department menu. Check the full catalogue for categories outside the compact menu. Use readable images that work inside a consistent frame. Missing category art falls back to a symbol and missing product media to an initial.
+
+Publish only approved products with valid seller offers and available stock. A single eligible offer can show Add to bag. Multiple offers lead to product selection. Product specifications use saved variant attributes. Cart totals show merchandise before checkout adjustments. The quoted review and payment steps govern delivery, tax and discounts. Resolve configuration warnings through the approved workflow. Never bypass a payment block.
+
+# Admin panel guide
+
+## 28 December 2026 | Lists and forms
+
+Use Default order to restore the original sequence on staff, customer groups, fields, locations and content. Choose A to Z, Z to A, newest or oldest to override it. Reset filters clears the current search.
+
+Search the list and choose 10, 25, 50 or 100 records where available. A new search starts on the first page. Open Add New or Edit to enter changes. Cancel returns without saving. Required fields carry an asterisk. A confirmation dialog appears for changes that require approval.
+
+Choose a category parent by name or select Root category. Open an existing category to manage mappings and eligible homepage placement. Under Customers, open Manage customer groups for group settings and Configure customer fields. Staff access shows the permissions attached to each role. An administrator cannot use the edit page to change their own access.
+
+Choose a content type before adding pages, questions or banners. Use New marketplace rule for tax, shipping or coupons. Return to the GST list to reuse an existing class. Save a campaign or voucher draft only in authorized simulations. Existing approval rules remain in force.
 
 ## 28 December handover checks for authorized QA fixtures
 

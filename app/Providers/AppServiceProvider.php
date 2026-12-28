@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Category;
 use App\Notifications\EmailOtpNotification;
 use App\Services\CampaignProvider;
 use App\Services\NoticeEmail;
@@ -35,6 +36,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\View::composer('storefront.partials.header', function (View $view): void {
+            $roots = request()->routeIs('storefront.home') ? ($view->getData()['categories'] ?? null) : null;
+            $roots ??= Category::where('is_active', true)->whereNull('parent_id')
+                ->orderBy('sort_order')->orderBy('name')->orderBy('id')->limit(10)->get(['id', 'name', 'slug']);
+            $roots->load(['children' => fn ($children) => $children->where('is_active', true)
+                ->orderBy('name')->orderBy('id')->limit(8)->select(['id', 'parent_id', 'name', 'slug'])]);
+            $view->with('departments', $roots);
+        });
         \Illuminate\Support\Facades\View::composer('storefront.partials.footer', function (View $view): void {
             $content = app(StorefrontContent::class);
             $ready = Schema::hasTable('storefront_content');

@@ -3,22 +3,10 @@
     @php($manage = auth()->user()->hasRole('super_admin') && auth()->user()->hasAdminPermission('finance.reconcile'))
     @php($finance = $simulation && auth()->user()->hasRole('finance_admin') && auth()->user()->hasAdminPermission('finance.reconcile'))
     @if($manage)
-        <details class="my-4 rounded-xl bg-white p-5">
-            <summary>Create voucher draft</summary>
-            <form class="grid gap-4 sm:grid-cols-2" method="post" action="{{ route('admin.vouchers.save') }}">
-                @csrf
-                <input type="hidden" name="request_key" value="{{ Str::uuid() }}">
-                <input type="hidden" name="currency" value="INR">
-                <label>Recipient email<input type="email" maxlength="254" name="recipient" required></label>
-                <label>Value in paise<input type="number" min="1" max="999999999999" name="value_minor" required></label>
-                <label>Planned issue date<input type="date" name="issue_on" required></label>
-                <label>Expiry date (optional)<input type="date" name="expires_on"></label>
-                <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
-                <button>Save draft</button>
-            </form>
-        </details>
+        <a class="my-4 block underline" href="{{ route('admin.vouchers.create') }}">Create voucher draft</a>
     @endif
     <form class="my-4 flex flex-wrap items-end gap-3">
+        <x-admin-size :reset="true" />
         <label>Draft ID<input name="voucher" type="number" min="1" value="{{ request('voucher') }}"></label>
         <label>Draft state<select class="block rounded border p-3" name="state">
             <option value="">All</option>
@@ -123,13 +111,13 @@
     @empty
         <p>No matching drafts.</p>
     @endforelse
-    {{ $vouchers->links() }}
+    <x-admin-pages :records="$vouchers" />
     @if($history)
         @forelse($history as $entry)
             <p>{{ $entry->created_at }} / Amount {{ $entry->amount_minor }} / Remaining {{ $entry->remaining_minor }}</p>
         @empty
             <p>No redemptions recorded.</p>
         @endforelse
-        {{ $history->links() }}
+        <x-admin-pages :records="$history" />
     @endif
 </x-admin-shell>

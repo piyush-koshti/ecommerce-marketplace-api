@@ -8,6 +8,7 @@ use App\Services\CampaignProvider;
 use App\Services\NoticeEmail;
 use App\Services\OrderNotices;
 use App\Services\ReportFilters;
+use App\Support\AdminPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,7 @@ class AdminNoticeController extends Controller
         $draft = isset(self::DRAFTS[$topic]);
         $emailOnly = isset((OrderNotices::EMAIL_EVENTS + NoticeEmail::SECURITY)[$topic]);
         $channel = $draft || $emailOnly ? 'email' : $filters['channel'] ?? 'in_app';
-        $history = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->paginate(10, ['*'], 'history')->withQueryString();
+        $history = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->paginate(AdminPagination::size(), ['*'], 'history')->withQueryString();
         $current = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->first();
         $body = $current->body ?? $topics[$topic];
         $samples = CampaignPreview::SAMPLES;
@@ -79,7 +80,7 @@ class AdminNoticeController extends Controller
             }
         }
         $outcomes = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
-        $deliveries = $query->when($request->filled('status'), fn ($query) => $query->where('status', $filters['status']))->latest('id')->paginate(20, ['id', 'status', 'attempts', 'created_at', 'updated_at'])->withQueryString();
+        $deliveries = $query->when($request->filled('status'), fn ($query) => $query->where('status', $filters['status']))->latest('id')->paginate(AdminPagination::size(), ['id', 'status', 'attempts', 'created_at', 'updated_at'])->withQueryString();
 
         return view('admin.notices', compact('emailOnly', 'draft', 'topics', 'topic', 'family', 'channel', 'channels', 'current', 'body', 'preview', 'history', 'deliveries', 'samples', 'outcomes', 'eventOnly'));
     }
@@ -149,7 +150,7 @@ class AdminNoticeController extends Controller
         $groups = DB::table('customer_groups')->where('active', true)->orderBy('name')->get();
         $campaigns = DB::table('marketing_campaigns as c')->join('notice_templates as t', 'c.template_id', '=', 't.id')->leftJoin('customer_groups as g', 'g.id', '=', 'c.group_id')
             ->when(isset($filters['group']), fn ($query) => $query->where('c.group_id', $filters['group']))
-            ->latest('c.id')->paginate(20, ['c.*', 't.subject', 't.body', 't.topic', 'g.name as audience'])->withQueryString();
+            ->latest('c.id')->paginate(AdminPagination::size(), ['c.*', 't.subject', 't.body', 't.topic', 'g.name as audience'])->withQueryString();
         $samples = CampaignPreview::SAMPLES;
 
         $attempts = DB::table('notice_deliveries')->where('channel', CampaignPreview::CHANNEL)->whereIn('event_key', $campaigns->pluck('id')->map(fn ($id) => (string) $id));
@@ -192,7 +193,7 @@ class AdminNoticeController extends Controller
                 $this->audit($request, 'campaign_id', $id);
             });
 
-            return back()->with('status', 'Campaign draft saved.');
+            return to_route('admin.campaigns')->with('status', 'Campaign draft saved.');
         }
         $mode = $request->validate(['mode' => 'required|in:archive,preview,queue'])['mode'];
         $preview = app(CampaignPreview::class);

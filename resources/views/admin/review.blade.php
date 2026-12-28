@@ -1,14 +1,6 @@
 <x-admin-shell :title="ucfirst($section)">
     @if($section === 'sellers' && auth()->user()->hasAdminPermission('sellers.approve'))
-        <details class="mb-4">
-            <summary>Create seller group</summary>
-            <form method="post" action="{{ route('admin.seller.group') }}" class="grid gap-2">
-                @csrf
-                <label>Group name<input name="name" required maxlength="100"></label>
-                <label>Current password<input type="password" name="current_password" required autocomplete="current-password"></label>
-                <button>Create group</button>
-            </form>
-        </details>
+        <a class="mb-4 block underline" href="{{ route('admin.seller.group.create') }}">Create seller group</a>
     @endif
     @if($section === 'products')
         @if(auth()->user()->hasAdminPermission('reports.view'))
@@ -33,6 +25,7 @@
         <a class="underline" href="{{ route('admin.ratings') }}">Product reviews</a>
     @endif
     <form class="mb-6 grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <x-admin-size />
         @if($section === 'sellers')
             <label>Seller group<select name="group">
                 <option value="">All groups</option>
@@ -369,5 +362,5 @@
     @empty
         <p class="mb-6">No matching {{ $section }}.</p>
     @endforelse
-    {{ $records->links() }}
+    <x-admin-pages :records="$records" />
 </x-admin-shell>

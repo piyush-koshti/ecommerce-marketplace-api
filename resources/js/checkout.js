@@ -17,7 +17,35 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
     const billingSelect = form.elements.billing_address_id;
     const same = form.elements.same_billing;
     const email = form.elements.email;
-    const submit = $('button', form);
+    const submit = $('button[type=submit]', form);
+    const steps = $('[data-steps]', root);
+    const remove = $('[data-remove-coupon]', form);
+    const coupon = form.elements.coupon_code;
+    const progress = [...steps.querySelectorAll('button')];
+
+    function markStep(index) {
+        steps.hidden = false;
+        progress.forEach((button, i) => {
+            button.disabled = i >= index;
+            if (i === index) button.setAttribute('aria-current', 'step');
+            else button.removeAttribute('aria-current');
+        });
+    }
+
+    function editAddress() {
+        window.clearTimeout(expires);
+        formVersion++;
+        result.replaceChildren();
+        form.hidden = false;
+        markStep(0);
+        form.querySelector('input:enabled:not([hidden]), select:enabled')?.focus();
+        steps.scrollIntoView({ block: 'nearest' });
+    }
+
+    function couponState() {
+        remove.hidden = !coupon.value.trim();
+        submit.textContent = remove.hidden ? 'Continue to delivery' : 'Apply coupon and continue';
+    }
     let expires;
     let formVersion = 0;
 
@@ -47,9 +75,20 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         return checkoutScript;
     }
 
-    function showReceipt(order, message) {
+    function showReceipt(order, message, destination) {
         const dialog = document.querySelector('[data-order-success]');
         if (!dialog?.showModal) return;
+        const details = $('[data-order-details]', dialog);
+        if (token() && order.id) {
+            details.href = details.href.replace('ORDER_NUMBER', encodeURIComponent(order.id));
+            details.hidden = false;
+        }
+        const address = destination || order.shipping_address_snapshot;
+        if (address?.city) {
+            const delivery = $('[data-receipt-shipping]', dialog);
+            delivery.textContent = 'Deliver to ' + [address.city, address.state, address.postal_code].filter(Boolean).join(', ');
+            delivery.hidden = false;
+        }
         const date = new Date(order.placed_at).toLocaleDateString('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' });
         $('[data-receipt-payment]', dialog).textContent = order.payment_method === 'cod' ? 'Payment due on delivery' : 'Payment successful';
         const methods = { cod: 'Cash on delivery', upi: 'UPI', emi: 'EMI', netbanking: 'Netbanking', paylater: 'Pay later' };
@@ -80,6 +119,7 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
     }
 
     function renderPayment(id, initial, notice) {
+        steps.hidden = true;
         let confirmed = false;
         const path = '/checkout/' + encodeURIComponent(id);
         window.clearTimeout(expires);
@@ -187,11 +227,43 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         return { launch, refresh: () => run(async () => show(await reconcile())) };
     }
 
+    function clearFieldErrors() {
+        for (const field of form.querySelectorAll('[aria-invalid]')) {
+            field.removeAttribute('aria-invalid');
+            field.removeAttribute('aria-describedby');
+        }
+        form.querySelectorAll('[data-quote-error]').forEach(error => error.remove());
+    }
+
+    function showFieldErrors(fields) {
+        for (const [path, messages] of Object.entries(fields || {})) {
+            const [group, key] = path.split('.');
+            const scope = group === 'billing' ? billing : group === 'shipping' ? shipping : form;
+            const input = scope.elements.namedItem(key || group);
+            if (!(input instanceof HTMLElement) || input.matches(':disabled')) continue;
+            const error = document.createElement('small');
+            error.dataset.quoteError = '';
+            error.id = 'quote-error-' + path;
+            error.textContent = [messages].flat().join(' ');
+            input.setAttribute('aria-invalid', 'true');
+            input.setAttribute('aria-describedby', error.id);
+            input.after(error);
+        }
+    }
+
     function renderQuote(quote) {
+        const deadline = Date.parse(quote.expires_at);
+        function isCurrent() {
+            if (Number.isFinite(deadline) && Date.now() < deadline) return true;
+            editAddress();
+            result.textContent = 'Your quote expired. Review your order again for a new quote.';
+            return false;
+        }
+        if (!isCurrent()) return;
         const snapshot = quote.pricing_snapshot;
         const pending = snapshot.rules_pending.map(esc);
-        const canPlace = quote.payment_methods.includes('cod');
-        const canPay = quote.payment_methods.includes('online');
+        const canPlace = !pending.length && quote.payment_methods.includes('cod');
+        const canPay = !pending.length && quote.payment_methods.includes('online');
         const sellers = new Map();
         const sellerByOffer = new Map(snapshot.lines.map(line => [Number(line.offer_id), line.seller_account_id]));
         for (const item of quote.items) {
@@ -201,15 +273,19 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         }
         const formatAddress = address => [address.recipient_name, address.address_line_1, address.address_line_2, address.city, address.state, address.postal_code].filter(Boolean).map(esc).join(', ');
         result.innerHTML = [
-            '<h2>Order review</h2>',
+            '<div class="shipment-list"><h2 tabindex="-1"></h2>',
+            '<button type="button" data-edit-address>Edit address or coupon</button>',
             '<p><strong>Shipping</strong> · ' + formatAddress(snapshot.shipping_address) + '</p>',
-            '<p><strong>Billing</strong> · ' + formatAddress(snapshot.billing_address) + '</p>',
+            '<p data-billing-review><strong>Billing</strong> · ' + formatAddress(snapshot.billing_address) + '</p>',
             ...Array.from(sellers, ([seller, items]) => '<section><h3>' + esc(items[0].seller_name) + '</h3>' +
-                '<p>Shipping &middot; ' + money(snapshot.deliveries[seller].charge) + '</p>' +
-                items.map(item => '<p>' + esc(item.product_name) + ' · ' + Number(item.quantity) + ' × ' + money(item.unit_price) + ' · ' + money(item.line_total) + '</p>').join('') + '</section>'),
+                '<p>Shipping &middot; ' + (pending.includes('shipping') || snapshot.deliveries[seller]?.charge == null ? 'Pending' : money(snapshot.deliveries[seller].charge)) + '</p>' +
+                items.map(item => '<p class="checkout-product">' +
+                    (item.image_url ? '<img width="56" height="56" alt="" src="' + esc(item.image_url) + '">' :
+                        '<span aria-hidden="true" class="product-initial">' + esc(item.product_name.slice(0, 1)) + '</span>') +
+                    '<strong>' + esc(item.product_name) + '</strong> ' + esc(item.variant_name || '') + ' · ' + Number(item.quantity) + ' × ' + money(item.unit_price) + ' · ' + money(item.line_total) + '</p>').join('') + '</section>'),
             snapshot.coupon ? '<p role="status" class="font-semibold text-emerald-800">Coupon ' + esc(snapshot.coupon.code) + ' applied. You save ' + money(quote.discount_total) + '.</p>' : '',
-            '<dl><dt>Merchandise</dt><dd>' + money(quote.subtotal) + '</dd>',
-            '<dt>Shipping</dt><dd>' + money(quote.shipping_total) + '</dd>',
+            '</div><aside><h3>Order summary</h3><dl><dt>Merchandise</dt><dd>' + money(quote.subtotal) + '</dd>',
+            '<dt>Shipping</dt><dd>' + (pending.includes('shipping') ? 'Pending' : money(quote.shipping_total)) + '</dd>',
             '<dt>Discount</dt><dd>' + money(quote.discount_total) + '</dd>',
             '<dt>GST added to price</dt><dd>' + money(snapshot.exclusive_tax_total) + '</dd>',
             '<dt>Total GST (including embedded GST)</dt><dd>' + money(quote.tax_total) + '</dd>',
@@ -217,24 +293,52 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             '<dt>' + (pending.length ? 'Estimated total' : 'Total') + '</dt><dd><strong>' + money(quote.grand_total) + '</strong></dd></dl>',
             ...(pending.length ? ['<p>Configuration pending for ' + pending.join(' and ') + '.</p>'] : []),
             '<p>Quote expires at ' + esc(new Date(quote.expires_at).toLocaleTimeString()) + '.</p>',
+            '<div data-step-actions><button class="button button-secondary" type="button" data-back>Back</button><button class="button button-primary" type="button" data-next>Continue</button></div>',
+            '<div data-methods hidden>',
             canPay ? '<button type="button" class="button button-primary" data-pay-now>Pay Now with Razorpay · Test Mode</button>' : '',
             canPay ? '<p>UPI, cards, net banking and supported wallets</p>' : '',
             canPlace ? '<button type="button" class="button button-primary" data-place-order>Place cash on delivery order</button>' : '',
+            '</div>',
             !pending.length && !canPay && !canPlace ? (Number(quote.grand_total) === 0
                 ? '<p>This checkout requires a positive total. Remove the coupon or change your cart.</p>'
                 : '<p>No payment method is available for this order.</p>') : '',
-            '<p data-placement-message role="status"></p>',
+            '<p data-placement-message role="status"></p></aside>',
         ].join('');
+        form.hidden = true;
+        let step;
+        const next = $('[data-next]', result);
+        const heading = $('h2', result);
+        function showStep(index) {
+            if (index === 0) return editAddress();
+            if (!isCurrent()) return;
+            if (index > 3 || (index === 3 && !canPay && !canPlace)) return;
+            step = index;
+            markStep(index);
+            $('[data-billing-review]', result).hidden = index === 1;
+            heading.textContent = ['', 'Delivery', 'Order review', 'Payment'][index];
+            for (const control of result.querySelectorAll('[data-methods] button')) control.disabled = index !== 3;
+            next.hidden = index === 3 || (index === 2 && !canPay && !canPlace);
+            next.textContent = index === 1 ? 'Review order' : 'Continue to payment';
+            $('[data-methods]', result).hidden = index !== 3;
+            heading.focus();
+        }
+        progress.forEach((button, i) => {
+            button.onclick = () => { if (i < step) showStep(i); };
+        });
+        $('[data-edit-address]', result).onclick = editAddress;
+        $('[data-back]', result).onclick = () => showStep(step - 1);
+        next.onclick = () => showStep(step + 1);
+        showStep(1);
+
         function scheduleExpiry() {
-            expires = window.setTimeout(() => {
-                result.textContent = 'Your quote expired. Review your order again for a new quote.';
-            }, Math.max(0, Date.parse(quote.expires_at) - Date.now()));
+            expires = window.setTimeout(isCurrent, Math.max(0, deadline - Date.now()));
         }
         scheduleExpiry();
         if (canPay) {
             $('[data-pay-now]', result).addEventListener('click', async () => {
+                if (step !== 3 || !isCurrent()) return;
                 window.clearTimeout(expires);
-                const controls = [...form.elements, ...result.querySelectorAll('button')].filter(element => !element.disabled);
+                const controls = [...form.elements, ...progress, ...result.querySelectorAll('button')].filter(element => !element.disabled);
                 for (const control of controls) control.disabled = true;
                 const message = $('[data-placement-message]', result);
                 message.textContent = 'Starting payment…';
@@ -262,8 +366,9 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             const place = $('[data-place-order]', result);
             const message = $('[data-placement-message]', result);
             place.addEventListener('click', async () => {
+                if (step !== 3 || !isCurrent()) return;
                 window.clearTimeout(expires);
-                const controls = [...form.elements, ...result.querySelectorAll('button')].filter(element => !element.disabled);
+                const controls = [...form.elements, ...progress, ...result.querySelectorAll('button')].filter(element => !element.disabled);
                 for (const control of controls) control.disabled = true;
                 message.textContent = 'Placing your order…';
                 try {
@@ -273,8 +378,9 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
                     });
                     window.clearTimeout(expires);
                     form.hidden = true;
+                    steps.hidden = true;
                     result.textContent = 'Order ' + order.order_number + ' confirmed. Pay ' + money(order.grand_total) + ' on delivery.';
-                    showReceipt({ ...order, items: quote.items }, result);
+                    showReceipt({ ...order, items: quote.items }, result, snapshot.shipping_address);
                     refreshCartCount();
                 } catch (error) {
                     message.textContent = errorMessage(error);
@@ -324,9 +430,16 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             billingSelect.value = addresses.find(address => address.is_default_billing)?.id ?? '';
         }
         syncAddresses();
+        markStep(0);
+        couponState();
         form.hidden = false;
         result.textContent = '';
+        window.addEventListener('pageshow', event => {
+            if (event.persisted && !steps.hidden) editAddress();
+        });
         form.addEventListener('input', () => {
+            clearFieldErrors();
+            couponState();
             formVersion++;
             window.clearTimeout(expires);
             result.textContent = '';
@@ -340,6 +453,7 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         form.addEventListener('submit', async event => {
             event.preventDefault();
             if (submit.disabled) return;
+            clearFieldErrors();
             const data = { coupon_code: form.elements.coupon_code.value.trim() || null };
             const inline = fieldset => ({
                 country_code: 'IN',
@@ -354,15 +468,22 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             }
             const version = formVersion;
             window.clearTimeout(expires);
-            submit.disabled = true;
+            remove.disabled = submit.disabled = true;
             result.textContent = 'Calculating…';
             try {
                 const quote = await api('/checkout/quote', { method: 'POST', body: JSON.stringify(data) });
                 if (version === formVersion) renderQuote(quote);
             } catch (error) {
-                if (version === formVersion) result.textContent = errorMessage(error);
+                if (version === formVersion) {
+                    showFieldErrors(error.fields);
+                    result.textContent = error.status >= 500
+                        ? 'Checkout is temporarily unavailable. Try again shortly.'
+                        : error instanceof TypeError
+                            ? 'Unable to get a quote. Check your connection and retry.'
+                            : errorMessage(error);
+                }
             } finally {
-                submit.disabled = false;
+                remove.disabled = submit.disabled = false;
             }
         });
     } catch (error) {

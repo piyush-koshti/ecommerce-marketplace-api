@@ -1,3 +1,13 @@
+for (const error of document.querySelectorAll('[data-error-field]')) {
+    const name = error.dataset.errorField.replace(/\.([^.]+)/g, '[$1]');
+    const inputs = document.querySelectorAll('#main form[method="post"] [name="' + CSS.escape(name) + '"]:not([type=hidden])');
+    if (inputs.length !== 1) continue;
+    const input = inputs[0];
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), error.id].filter(Boolean).join(' '));
+    (input.closest('label') || input).after(error);
+}
+
 const confirmation = document.querySelector('#confirmation');
 let confirmedForm;
 
@@ -10,11 +20,19 @@ if (navigation) {
         Operations: ['orders', 'customers', 'sellers', 'support', 'checkout'],
         Finance: ['finance', 'balances', 'settlements'],
     };
-    for (const link of [...navigation.querySelectorAll('a')]) {
+    const links = [...navigation.querySelectorAll('a')];
+    const parent = {
+        'customer-fields': 'customers', 'customer-groups': 'customers', locations: 'settings', campaigns: 'marketing',
+        vouchers: 'finance/ledger', finance: 'finance/ledger', balances: 'finance/ledger',
+        settlements: 'finance/ledger', ratings: 'products',
+    }[location.pathname.split('/')[2]];
+    const current = links.map(link => new URL(link.href).pathname)
+        .filter(path => path === location.pathname || (path !== '/admin' && location.pathname.startsWith(path + '/')))
+        .sort((a, b) => b.length - a.length)[0] ?? (parent && '/admin/' + parent);
+    for (const link of links) {
         const path = new URL(link.href).pathname;
-        if (path === location.pathname) {
+        if (path === current) {
             link.setAttribute('aria-current', 'page');
-            link.classList.add('bg-white', 'text-teal-900', 'font-semibold');
         }
         if (path === '/admin') continue;
         const key = path.split('/')[2];

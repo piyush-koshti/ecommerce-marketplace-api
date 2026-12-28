@@ -7,13 +7,24 @@
     @if(request()->except(['page','category_id']) || $products->isEmpty())<meta name="robots" content="noindex,follow">@endif
 @endpush
 @section('content')
-<div class="container"><a class="text-button" href="{{ route('storefront.lists') }}">Compare and view recent products</a></div>
 <section class="page-shell container">
-    <div class="page-heading"><div><p class="eyebrow">THE MARKETPLACE</p><h1>{{ $listing?->name ?? 'Discover products' }}</h1><p class="muted">Explore available products from approved marketplace sellers.</p></div><span class="result-count">{{ $products->total() }} products</span></div>
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="{{ route('storefront.home') }}">Home</a> / <a href="{{ route('storefront.catalog') }}">Products</a>
+        @if($listing) / {{ $listing->name }} @endif
+    </nav>
+    <div class="page-heading">
+        <div>
+            <h1>{{ !empty($filters['q']) ? 'Results for '.$filters['q'] : ($listing?->name ?? 'Discover products') }}</h1>
+            <span class="muted">{{ $products->total() }} {{ Str::plural('product',$products->total()) }}</span>
+        </div>
+        <a class="text-button" href="{{ route('storefront.lists') }}">Compare and view recent products</a>
+    </div>
     <div class="catalog-layout">
         <aside class="filter-panel">
+            <details class="catalog-filters" open>
+                <summary>Filters and sorting</summary>
             <form method="GET" action="{{ route('storefront.catalog') }}" class="filter-form">
-                <h2>Filters</h2>
+                <input type="hidden" name="view" value="{{ $viewMode }}">
                 <label>Search<input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Product name"></label>
                 <label>Category<select name="category_id"><option value="">All categories</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(($filters['category_id'] ?? '')==$category->id)>{{ $category->name }}</option>@endforeach</select></label>
                 <label>Brand<select name="brand_id"><option value="">All brands</option>@foreach($brands as $brand)<option value="{{ $brand->id }}" @selected(($filters['brand_id'] ?? '')==$brand->id)>{{ $brand->name }}</option>@endforeach</select></label>
@@ -21,6 +32,7 @@
                 <label>Sort by<select name="sort"><option value="latest" @selected(($filters['sort']??'latest')==='latest')>Latest</option><option value="price_asc" @selected(($filters['sort']??'')==='price_asc')>Price: Low to high</option><option value="price_desc" @selected(($filters['sort']??'')==='price_desc')>Price: High to low</option><option value="name_asc" @selected(($filters['sort']??'')==='name_asc')>Name: A to Z</option><option value="name_desc" @selected(($filters['sort']??'')==='name_desc')>Name: Z to A</option></select></label>
                 <button class="button button-primary" type="submit">Apply filters</button><a class="button button-secondary" href="{{ route('storefront.catalog') }}">Clear all</a>
             </form>
+            </details>
         </aside>
         <div class="catalog-results">
             <div class="catalog-toolbar"><span>{{ $products->firstItem() ?? 0 }}–{{ $products->lastItem() ?? 0 }} of {{ $products->total() }}</span><div class="view-switch"><a href="{{ request()->fullUrlWithQuery(['view'=>'grid']) }}" class="{{ $viewMode==='grid'?'active':'' }}">Grid</a><a href="{{ request()->fullUrlWithQuery(['view'=>'list']) }}" class="{{ $viewMode==='list'?'active':'' }}">List</a></div></div>

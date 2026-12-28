@@ -46,15 +46,51 @@ menuToggle?.addEventListener('click', () => {
     menuToggle.setAttribute('aria-expanded', String(Boolean(open)));
 });
 
+const departments = $('.departments');
+document.addEventListener('click', event => {
+    if (departments && !departments.contains(event.target)) departments.open = false;
+});
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (departments?.open) {
+        departments.open = false;
+        $('summary', departments).focus();
+    } else if (mobileNav?.classList.contains('is-open')) {
+        menuToggle.click();
+        menuToggle.focus();
+    }
+});
+
+const filtersPanel = $('.catalog-filters');
+if (filtersPanel) {
+    const compact = matchMedia('(max-width: 900px)');
+    filtersPanel.open = !compact.matches;
+    compact.addEventListener('change', event => { filtersPanel.open = !event.matches; });
+}
+
+const gallery = $('[data-gallery-main]');
+document.querySelectorAll('[data-gallery-item]').forEach(button => {
+    button.addEventListener('click', () => {
+        const image = $('img', button);
+        gallery.src = image.src;
+        gallery.alt = image.alt;
+        document.querySelectorAll('[data-gallery-item]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    });
+});
+
 let cartRequest = 0;
 async function refreshCartCount() {
     const request = ++cartRequest;
     try {
-        const cart = await api('/cart');
+        const cart = await api('/cart?presentation=storefront');
         if (request !== cartRequest) return;
         const count = (cart?.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
         document.querySelectorAll('[data-cart-count]').forEach(el => el.textContent = count); renderMiniCart(cart);
-    } catch { /* Header remains usable if cart is unavailable. */ }
+        renderCartPage(cart);
+    } catch (error) {
+        const page = $('[data-cart-page]');
+        if (page && request === cartRequest) page.innerHTML = `<p role="alert">${esc(error.message)}</p>`;
+    }
 }
 function setAuth(data) {
     if (data?.access_token) sessionStorage.setItem(tokenKey, data.access_token);
@@ -164,6 +200,7 @@ document.querySelectorAll('[data-add-cart], [data-detail-add]').forEach(button =
     let quantity = 1;
     if (button.hasAttribute('data-detail-add')) {
         const select = $('[data-offer-select]');
+        if (!$('[data-detail-quantity]').reportValidity()) return;
         offerId = select?.value;
         quantity = Number($('[data-detail-quantity]')?.value || 1);
     }
@@ -174,7 +211,6 @@ document.querySelectorAll('[data-add-cart], [data-detail-add]').forEach(button =
         showToast('Added to your bag.');
         await refreshCartCount();
         openPanel('cart',true);
-        await loadCartPage();
     } catch (error) { showToast(error.message, 'error'); }
     finally { button.disabled = false; }
 }));
@@ -186,7 +222,7 @@ function updateOfferMeta() {
     const stockText = [option.dataset.stockLabel, option.dataset.stockDescription].filter(Boolean).join(' / ');
     $('[data-detail-meta]').textContent = `${option.dataset.sku ? `SKU: ${option.dataset.sku} · ` : ''}${option.dataset.seller} · ${option.dataset.stock} available / ${stockText}`;
     const qty = $('[data-detail-quantity]');
-    if (qty) qty.max = Math.max(1, Number(option.dataset.stock || 1));
+    if (qty) qty.max = Math.min(1000, Math.max(1, Number(option.dataset.stock || 1)));
 }
 offerSelect?.addEventListener('change', updateOfferMeta);
 updateOfferMeta();
@@ -241,51 +277,115 @@ async function loadAccountPage() {
         });
     } catch(error) { root.innerHTML = `<div class="empty-state"><p>${esc(error.message)}</p><a class="button button-secondary" href="/account/login">Sign in</a></div>`; }
 }
-async function loadCartPage() {
+function productVisual(product, className) {
+    const name = product?.name || 'Product';
+    return product?.image_url
+        ? `<img class="${className}" width="180" height="180" loading="lazy" src="${esc(product.image_url)}" alt="${esc(name)}">`
+        : `<span aria-hidden="true" class="${className} product-image-placeholder"><span class="placeholder-letter">${esc(name.charAt(0))}</span></span>`;
+}
+
+function renderCartPage(cart) {
     const root = $('[data-cart-page]');
     if (!root) return;
-    try {
-        const cart = await api('/cart');
-        const items = cart?.items || [];
-        if (!items.length) { root.innerHTML = '<div class="empty-state"><h2>Your bag is empty</h2><p>Discover products and add something you love.</p><a class="button button-primary" href="/products">Browse products</a></div>'; return; }
-        root.innerHTML = `<div class="cart-lines">${items.map(item => {
-            const offer = item.offer || {}; const product = offer.variant?.product || {};
-            const price = Number(offer.price || 0); const qty = Number(item.quantity || 1);
-            return `<article class="cart-line" data-cart-item="${item.id}"><div><strong>${esc(product.name || 'Marketplace product')}</strong><p class="muted">${esc(offer.seller_account?.display_name || offer.seller_account?.slug || 'Seller offer')} · ${esc(offer.seller_sku || '')}</p><span>${money(price)} each</span></div><div class="cart-line-actions"><input type="number" min="1" max="1000" value="${qty}" aria-label="Quantity for ${esc(product.name)} from ${esc(offer.seller_account?.display_name || offer.seller_account?.slug || offer.seller_sku)}" data-cart-quantity><strong>${money(price * qty)}</strong><button class="text-button" data-cart-save>Save for later</button><button class="text-button" data-cart-remove>Remove</button></div></article>`;
-        }).join('')}</div><div class="cart-summary"><strong>Items subtotal (offer prices)</strong><strong>${money(items.reduce((sum,item)=>sum + Number(item.offer?.price || 0)*Number(item.quantity || 0),0))}</strong><p class="fine-print">Shipping, tax and final payable total are calculated by the server during checkout.</p><a class="button button-primary" href="/checkout">Continue to checkout</a></div>`;
-        root.querySelectorAll('[data-cart-item]').forEach(line => {
-            const id = line.dataset.cartItem;
-            $('[data-cart-quantity]', line)?.addEventListener('change', async e => {
-                try { await api(`/cart/items/${id}`, { method:'PATCH', body:JSON.stringify({ quantity:Number(e.target.value) }) }); await loadCartPage(); await refreshCartCount(); }
-                catch(error) { showToast(error.message,'error'); }
-            });
-            $('[data-cart-save]', line)?.addEventListener('click', async event => {
-                const button = event.currentTarget;
-                button.disabled = true;
-                try {
-                    await api('/cart/items/' + id + '/save', {method:'POST'});
-                    await loadCartPage();
-                    await refreshCartCount();
-                    showToast('Saved to your lists.');
-                } catch (error) { button.disabled = false; showToast(error.message,'error'); }
-            });
-            $('[data-cart-remove]', line)?.addEventListener('click', async () => {
-                try { await api(`/cart/items/${id}`, { method:'DELETE' }); await loadCartPage(); await refreshCartCount(); }
-                catch(error) { showToast(error.message,'error'); }
-            });
+    const items = cart?.items || [];
+    if (!items.length) {
+        root.innerHTML = '<div class="empty-state"><h2>Your bag is empty</h2><p>Discover products and add something you love.</p><a class="button button-primary" href="/products">Browse products</a></div>';
+        return;
+    }
+    const sellers = new Map();
+    for (const item of items) {
+        const seller = item.offer?.seller_account;
+        const key = seller?.id ?? item.offer?.seller_account_id;
+        if (!sellers.has(key)) sellers.set(key, { name: seller?.display_name || seller?.slug || 'Seller offer', lines: [] });
+        sellers.get(key).lines.push(item);
+    }
+    const ready = items.every(item => item.available) && cart.items_subtotal != null;
+    const lines = Array.from(sellers.values(), seller => `
+        <section class="cart-group">
+            <h2>Sold by ${esc(seller.name)}</h2>
+            ${seller.lines.map(item => {
+                const offer = item.offer || {};
+                const product = offer.variant?.product;
+                const name = esc(product?.name || 'Unavailable product');
+                return `<article class="cart-line" data-cart-item="${Number(item.id)}">
+                    ${productVisual(product, 'cart-photo')}
+                    <div>
+                        <strong>${product?.slug ? `<a href="/products/${encodeURIComponent(product.slug)}">${name}</a>` : name}</strong>
+                        <p class="muted">${esc(offer.variant?.name)} &middot; ${esc(offer.seller_sku)}</p>
+                        <span>${offer.price == null ? 'Price unavailable' : money(offer.price) + ' each'}</span>
+                        ${item.available ? '' : '<p class="error-message">Offer or quantity unavailable. Update your bag to continue.</p>'}
+                    </div>
+                    <div class="cart-line-actions">
+                        <input type="number" min="1" max="1000" required value="${Number(item.quantity)}" aria-label="Quantity for ${name} from ${esc(seller.name)}" data-cart-quantity>
+                        <strong>${item.line_subtotal == null ? 'Unavailable' : money(item.line_subtotal)}</strong>
+                        <button class="text-button" data-cart-save>Save for later</button>
+                        <button class="text-button" data-cart-remove>Remove</button>
+                    </div>
+                </article>`;
+            }).join('')}
+        </section>`).join('');
+    root.innerHTML = `<div class="cart-lines">${lines}</div>
+        <aside class="cart-summary">
+            <h2>Order summary</h2>
+            <div><span>Items subtotal (offer prices)</span><strong>${cart.items_subtotal == null ? 'Unavailable' : money(cart.items_subtotal)}</strong></div>
+            <p class="fine-print">Apply a coupon at checkout. Shipping, tax and the final payable amount depend on your quote.</p>
+            ${ready ? '<a class="button button-primary" href="/checkout">Continue to checkout</a>' : ''}
+            <a class="button button-secondary" href="/products">Continue shopping</a>
+        </aside>`;
+    root.querySelectorAll('[data-cart-item]').forEach(line => {
+        const id = line.dataset.cartItem;
+        $('[data-cart-quantity]', line)?.addEventListener('change', async e => {
+            if (!e.target.reportValidity()) {
+                e.target.value = e.target.defaultValue;
+                return;
+            }
+            e.target.disabled = true;
+            try { await api(`/cart/items/${id}`, { method:'PATCH', body:JSON.stringify({ quantity:Number(e.target.value) }) }); await refreshCartCount(); }
+            catch(error) { e.target.disabled = false; e.target.value = e.target.defaultValue; showToast(error.message,'error'); }
         });
-    } catch(error) { root.innerHTML = `<p class="error-message">${esc(error.message)}</p>`; }
+        $('[data-cart-save]', line)?.addEventListener('click', async event => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+                await api('/cart/items/' + id + '/save', {method:'POST'});
+                await refreshCartCount();
+                showToast('Saved to your lists.');
+            } catch (error) { button.disabled = false; showToast(error.message,'error'); }
+        });
+        $('[data-cart-remove]', line)?.addEventListener('click', async () => {
+            try { await api(`/cart/items/${id}`, { method:'DELETE' }); await refreshCartCount(); }
+            catch(error) { showToast(error.message,'error'); }
+        });
+    });
 }
 async function loadWishlistPage() {
     const root = $('[data-wishlist-page]');
     if (!root) return;
     if (!token()) { root.innerHTML = '<div class="empty-state"><h2>Sign in to view your wishlist</h2><a class="button button-primary" href="/account/login">Sign in</a></div>'; return; }
     try {
-        const wishlist = await api('/wishlist');
+        const wishlist = await api('/wishlist?presentation=storefront');
         const items = wishlist?.items || [];
         if (!items.length) { root.innerHTML = '<div class="empty-state"><h2>Your wishlist is empty</h2><a class="button button-primary" href="/products">Explore products</a></div>'; return; }
-        root.innerHTML = `<div class="product-grid">${items.map(item => `<article class="product-card"><a class="product-card-link" href="/products/${encodeURIComponent(item.product?.slug || '')}"><div class="product-image-wrap"><span class="product-image-placeholder"><span class="placeholder-letter">${esc((item.product?.name || 'P').charAt(0))}</span></span></div><div class="product-card-content"><h3>${esc(item.product?.name)}</h3></div></a><button class="button button-secondary" data-wishlist-remove="${item.id}">Remove</button></article>`).join('')}</div>`;
-        root.querySelectorAll('[data-wishlist-remove]').forEach(btn => btn.addEventListener('click', async () => { await api(`/wishlist/items/${btn.dataset.wishlistRemove}`,{method:'DELETE'}); loadWishlistPage(); }));
+        root.innerHTML = `<div class="product-grid">${items.map(item => {
+            const product = item.product;
+            const available = product?.status === 'approved' && product.slug;
+            const content = `<div class="product-image-wrap">${productVisual(product,'wish-photo')}</div>
+                <div class="product-card-content"><h3 class="product-name">${esc(product?.name || 'Unavailable product')}</h3></div>`;
+            return `<article class="product-card">
+                ${available ? `<a class="product-card-link" href="/products/${encodeURIComponent(product.slug)}">${content}</a>` : content}
+                <div class="card-actions"><button class="button button-secondary" data-wishlist-remove="${Number(item.id)}">Remove</button></div>
+            </article>`;
+        }).join('')}</div>`;
+        root.querySelectorAll('[data-wishlist-remove]').forEach(btn => btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            try {
+                await api(`/wishlist/items/${btn.dataset.wishlistRemove}`, {method:'DELETE'});
+                await loadWishlistPage();
+            } catch (error) {
+                btn.disabled = false;
+                showToast(error.message, 'error');
+            }
+        }));
     } catch(error) { root.innerHTML = `<p class="error-message">${esc(error.message)}</p>`; }
 }
 
@@ -336,15 +436,14 @@ document.addEventListener('click',e=>{if(!e.target.closest('[data-header-panel]'
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const w=panels.find(w=>!$('[data-panel]',w).hidden);closePanels();$('[data-panel-toggle]',w||document)?.focus();}});
 function renderMiniCart(cart){
  const root=$('[data-mini-items]');if(!root)return;const items=cart?.items||[];
- root.innerHTML=items.map(item=>{const product=item.offer?.variant?.product||{};const qty=Number(item.quantity);const price=Number(item.offer?.price||0);return `<article class="mini-line" data-mini-id="${Number(item.id)}"><div><a href="/products/${encodeURIComponent(product.slug||'')}"><strong>${esc(product.name||'Product')}</strong></a><small>${money(price)} each</small><div class="mini-controls"><button type="button" data-mini-qty="${qty-1}" ${qty<=1?'disabled':''} aria-label="Decrease quantity">−</button><span>${qty}</span><button type="button" data-mini-qty="${qty+1}" aria-label="Increase quantity" ${qty>=1000?'disabled':''}>+</button><button type="button" data-mini-remove aria-label="Remove ${esc(product.name)}">Remove</button></div></div><strong>${money(price*qty)}</strong></article>`;}).join('')||'<p>Your cart is empty.</p>';
- $('[data-mini-total]').textContent=money(items.reduce((sum,i)=>sum+Number(i.offer?.price||0)*Number(i.quantity),0));
+ root.innerHTML=items.map(item=>{const product=item.offer?.variant?.product||{};const qty=Number(item.quantity);const price=Number(item.offer?.price||0);return `<article class="mini-line" data-mini-id="${Number(item.id)}"><div><a href="/products/${encodeURIComponent(product.slug||'')}"><strong>${esc(product.name||'Product')}</strong></a><small>${money(price)} each</small><div class="mini-controls"><button type="button" data-mini-qty="${qty-1}" ${qty<=1?'disabled':''} aria-label="Decrease quantity">−</button><span>${qty}</span><button type="button" data-mini-qty="${qty+1}" aria-label="Increase quantity" ${qty>=1000?'disabled':''}>+</button><button type="button" data-mini-remove aria-label="Remove ${esc(product.name)}">Remove</button></div></div><strong>${item.line_subtotal == null ? 'Unavailable' : money(item.line_subtotal)}</strong></article>`;}).join('')||'<p>Your cart is empty.</p>';
+ $('[data-mini-total]').textContent=items.length && cart.items_subtotal == null ? 'Unavailable' : money(cart?.items_subtotal);
 }
-$('[data-mini-items]')?.addEventListener('click',async e=>{const b=e.target.closest('button');const line=b?.closest('[data-mini-id]');if(!line||b.disabled)return;const root=$('[data-mini-items]');if(root.dataset.busy)return;root.dataset.busy='1';root.querySelectorAll('button').forEach(x=>x.disabled=true);try{await api('/cart/items/'+line.dataset.miniId,b.hasAttribute('data-mini-remove')?{method:'DELETE'}:{method:'PATCH',body:JSON.stringify({quantity:Number(b.dataset.miniQty)})});await refreshCartCount();await loadCartPage();}catch(error){showToast(error.message,'error');await refreshCartCount();}finally{delete root.dataset.busy;}});
+$('[data-mini-items]')?.addEventListener('click',async e=>{const b=e.target.closest('button');const line=b?.closest('[data-mini-id]');if(!line||b.disabled)return;const root=$('[data-mini-items]');if(root.dataset.busy)return;root.dataset.busy='1';root.querySelectorAll('button').forEach(x=>x.disabled=true);try{await api('/cart/items/'+line.dataset.miniId,b.hasAttribute('data-mini-remove')?{method:'DELETE'}:{method:'PATCH',body:JSON.stringify({quantity:Number(b.dataset.miniQty)})});await refreshCartCount();}catch(error){showToast(error.message,'error');await refreshCartCount();}finally{delete root.dataset.busy;}});
 async function refreshAccountMenu(){const root=$('[data-account-menu]');if(!root||!token())return;try{const user=await api('/user');root.innerHTML=`<strong>Welcome, ${esc(user.name)}</strong><a href="/account">My account</a><a href="/seller">Seller workspace</a><a href="/account/notifications">Notifications</a>${user.workspaces?.operations?'<a href="/seller/review">Seller applications</a><a href="/account/moderation">Moderation</a><a href="/account/cancellations">Order requests</a>':''}${user.workspaces?.finance?'<a href="/seller/finance-review">Financial review</a>':''}${user.workspaces?.audit?'<a href="/account/audit">Audit history</a>':''}<a href="/account/profile">My profile</a><a href="/account/orders">My orders</a><a href="/account/addresses">Address book</a><a href="/account/security">Account security</a><a href="/wishlist">Wishlist</a><button type="button" data-header-logout>Sign out</button>`; $('[data-header-logout]',root).onclick=async()=>{try{await api('/auth/logout',{method:'POST'});sessionStorage.removeItem(tokenKey);location.href='/';}catch(e){showToast(e.message,'error');}};}catch(e){if(e.status!==401)showToast(e.message,'error');}}
 refreshAccountMenu();
 
 refreshCartCount();
-loadCartPage();
 loadWishlistPage();
 
 loadAccountPage();
@@ -925,7 +1024,7 @@ async function loadLists() {
             `<div class="overflow-x-auto" tabindex="0"><table class="w-full text-left"><tbody>
             ${Object.entries(specs).map(([label,render])=>`<tr class="border-b"><th scope="row" class="p-3">${label}</th>
             ${compare.map(item=>`<td class="min-w-48 max-w-80 break-words p-3 align-top">${render(item)}</td>`).join('')}</tr>`).join('')}
-            </tbody></table></div>` : '<p>Add products from the catalogue to compare them.</p>');
+            </tbody></table></div>` : '<p>Add products from the catalogue to compare them.</p><a class="button button-secondary" href="/products">Browse products</a>');
         for (const [kind,label] of [['saved','Saved for later'],['recent','Recently viewed']]) {
             const items = entries.filter(item => item.kind === kind);
             root.insertAdjacentHTML('beforeend',`<h2 class="mt-6">${label}</h2>

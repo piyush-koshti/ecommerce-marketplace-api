@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Models\Attribute;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Support\AdminPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,10 +51,26 @@ class AdminTaxonomyController extends Controller
             default => $query->orderBy('name')->orderBy('id'),
         };
         if ($section === 'categories') {
-            $query->with(['parent:id,name', 'attributes:id,name']);
+            $query->with('parent:id,name');
         }
 
-        return view('admin.taxonomy', ['section' => $section, 'records' => $query->paginate(20)->withQueryString(), 'canCreate' => $request->user()->hasAdminPermission($section.'.create'), 'canUpdate' => $request->user()->hasAdminPermission($section.'.update')]);
+        return view('admin.taxonomy', ['section' => $section, 'records' => $query->paginate(AdminPagination::size())->withQueryString(), 'canCreate' => $request->user()->hasAdminPermission($section.'.create'), 'canUpdate' => $request->user()->hasAdminPermission($section.'.update')]);
+    }
+
+    public function form(Request $request, string $section, ?int $record = null): View
+    {
+        $permission = $record === null ? 'create' : 'update';
+        abort_unless($request->user()->hasAdminPermission($section.'.view') && $request->user()->hasAdminPermission($section.'.'.$permission), 403);
+        $model = self::SECTIONS[$section][0];
+        $record = $record === null ? null : $model::findOrFail($record);
+        $parents = [];
+        if ($section === 'categories') {
+            $record?->load('attributes:id,name');
+            $parents = Category::query()->when($record, fn ($query) => $query->whereKeyNot($record->id))
+                ->orderBy('name')->orderBy('id')->select(['id', 'name'])->cursor();
+        }
+
+        return view('admin.taxonomy-form', compact('section', 'record', 'parents'));
     }
 
     public function mapAttribute(Request $request, int $category): RedirectResponse
@@ -103,6 +120,6 @@ class AdminTaxonomyController extends Controller
             DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => 'admin.'.$section.'.'.$action, 'method' => 'POST', 'entities' => json_encode(['record_id' => $payload['data']['id']], JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
         });
 
-        return back()->with('status', 'Catalogue changes saved.');
+        return to_route('admin.taxonomy', $section)->with('status', 'Catalogue changes saved.');
     }
 }

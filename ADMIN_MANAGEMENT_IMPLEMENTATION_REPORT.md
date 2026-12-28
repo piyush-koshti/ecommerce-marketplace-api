@@ -1,3 +1,67 @@
+## 28 December 2026 | Customer storefront implementation
+
+The development branch still points at 8e7632c. The prior admin and checkout batch remains in the working tree. The reference PNGs were absent from Windows TEMP. The storefront uses the approved navy and orange palette and original local vector art alongside the existing identity and configured content.
+
+| Customer surface | Work delivered |
+| --- | --- |
+| Home, header, department menu and footer | Shared search, account, wishlist and cart actions, active root and child links, keyboard controls, responsive navigation, configured hero copy, category photos with fallbacks, product collections and promotions. |
+| Products, category and brand slug pages, search | Shared breadcrumbs, count, native filter disclosure, supported sorting and price filters, grid/list controls, query-preserving pagination and empty state. |
+| Product detail | Main image and thumbnails, offer selector, price and inventory status, quantity, seller information, description, available variant attributes, reviews and related products. Product cards support quick add for a single available offer and direct shoppers to detail for choices. |
+| Wishlist and lists | Product imagery, saved items, comparison, recent views and removal controls. Existing customer and session rules apply. |
+| Cart | Seller groups, variant, quantity, removal, availability, line and merchandise totals. The optional storefront presentation on cart and wishlist reads supplies display fields without changing default requests. The checkout quote controls payable amounts. |
+| Checkout and confirmation | Shared styling for Address, Delivery, Review order and Payment, billing, shipments, GST, coupon, eligibility and confirmation. Existing quote and order code remains authoritative. |
+| Login, registration, forgot/reset password, email and OTP verification | Shared form cards, controls, labels, focus and validation styles. |
+| Account dashboard, profile, security, addresses, create and edit | Responsive navigation, forms and cards. |
+| Orders, order detail, cancellations, guest and signed tracking, notifications and support | Shared layout, status, cards and responsive content. Returns, replacements, refunds and documents retain their existing order workflows. No standalone voucher or credit-note management page was introduced. |
+| Locations, published pages and FAQ | Shared typography, layout, navigation and footer. |
+
+Reusable pieces include resources/css/storefront.css, header and footer partials, the hero illustration, product-card Blade partial and shared shopping image renderer. Print invoices retain their document layout. Seller, moderation, audit, checkout rule administration and finance screens retain their existing workflows. No schema or dependency changes were needed.
+
+See PHASE_15_FINAL_QA_REPORT.md for evidence and docs/implementation/MANUAL_QA_CHECKLIST.md for the owner walkthrough.
+
+## 28 December 2026 | Local integration verified
+
+Initial state was development at 8e7632c with four existing modifications in CODEX_HANDOVER.txt, docs/implementation/MANUAL_QA_CHECKLIST.md and both browser harnesses. The earlier launcher changes remain in place. No Git writes, migrations against development, dependency changes, workbook edits or deployment.
+
+Final full regression passed 227 tests and 3,911 assertions. See PHASE_15_FINAL_QA_REPORT.md for browser, financial and inventory evidence. The shared empty state distinguishes filtered searches from unconfigured lists.
+
+### Module checklist
+
+| Class | Module | Work and remaining checks |
+| --- | --- | --- |
+| A | Categories | Dedicated list, create and edit. Parent selector, mapping and placement retained. Large parent selectors still need usability review. |
+| A | Brands | Dedicated list, create and edit with image and search metadata. |
+| A | Attributes and allowed choices | Dedicated list, create and edit with group and type filters. |
+| A | Pages, FAQ, banners | Separate forms and title search. Legacy edit query still works. |
+| A | Customer groups | Dedicated list, create and edit. Assignment stays with customers. |
+| A | Customer fields | Dedicated list, create and edit. Existing choices stay immutable. |
+| A | Store locations | Separate add and edit pages. Existing seller and status filters remain. |
+| A | Staff access | Dedicated add and access change pages. Role permissions remain read-only. Self and mixed-role editing blocked. |
+| E | Shipping rules, GST rules, coupons | Dedicated form routes and compatibility with edit and tax class copy queries. Existing scope, password and revision checks remain. |
+| B | Campaigns, gift voucher drafts | Separate creation pages. Delivery, approval, history and recovery remain specialized. No live issuance. |
+| B | Products, variants, offers, options and reviews | Product approval, metadata, placement and rating moderation retained. Page sizing changed. No independent admin variant CRUD discovered. |
+| B | Customers and seller approvals | Existing review, history, assignment and access actions retained. Seller group creation has a separate page. Membership stays on the seller record. |
+| B | Orders, returns, replacements, refunds, credit notes, payments | Existing review, evidence, documents and transitions retained. No generic record editing. |
+| B | Inventory, support | Stock movements and conversations retain scoped histories. |
+| B | Commissions, balances, settlements, payouts | Existing reconciliation and approval workflows. Secondary seller chooser remains bounded. |
+| E | Marketing, consent, notification templates and deliveries | Existing filters and version workflows retained. Template editor and simulation actions still specialized. |
+| C | Sales reports, finance reports, ledgers, activity, customer history | Pagination changes with existing filters and exports. |
+| D | Overview, profile, settings, health | Shared navigation only. Existing singleton settings cover directory values, units, display labels and return reasons. No separate master data CRUD added. |
+
+### Shared controls and exceptions
+
+Primary admin lists use ten rows by default. The size selector offers 10, 25, 50 and 100. Unsupported sizes fall back to ten. Staff, customer groups, customer fields, locations and storefront content support deterministic alphabetical, newest and oldest ordering as well as their previous default order. Catalogue retains its own sort and state controls. The new reset links on support, inventory, reviews, customer and activity lists, campaign simulations, notices, vouchers and marketing clear query filters. The public API pagination contract is unchanged.
+
+The shared shell retains the error summary when an input is ambiguous. JavaScript associates errors with unique form controls for keyboard and screen-reader users. Each CRUD module uses the same form for Add and Edit where both operations are supported. Unavailable actions are omitted. Category parents are streamed from the database, but large trees still produce long selector lists. A future search-as-you-type selector would improve usability for very large catalogues.
+
+Notification settings are versioned by topic and channel. The editor retains its preview, active revision check, version history and test-only workflow. It does not overwrite historical versions. Product metadata import, seller membership, template versioning, payment approvals and ledger histories remain specialized. Secondary seller balances use bounded simple pagination. Out-of-range numbered lists provide a last-page recovery link.
+
+### Checkout integration
+
+The client uses the current checkout quote and placement endpoints. Delivery groups use server seller references internally. The UI shows seller names, charges, items, tax and discount totals. Pending shipping is labelled pending. Missing or unmatched destination rules produce rules_pending in CheckoutPricing and block CheckoutPlacement. An invalid coupon returned 422 in the fixture. No evidence identifies the exact request behind the owner's original browser failure. No rates, payment methods or server-side business policies were added. Navigating back within checkout retains inputs. Refresh starts fresh address entry unless an existing pending payment needs reconciliation. No new browser storage of addresses or payment credentials.
+
+For manual review, test keyboard navigation through the notification preview, browser Back and reload, secondary transaction histories and retry after an interrupted payment using local test controls only. Automated evidence and remaining limitations are recorded in PHASE_15_FINAL_QA_REPORT.md.
+
 ﻿## 27 December 2026 | Accelerated local QA | development 91bde2a
 
 Piyush Koshti approved A1-A7, B1-B5 and C1-C8 for isolated local development. The target for local handover is 28 December 2026 EOD. No authorization for production access, live financial activity, provider delivery or deployment.

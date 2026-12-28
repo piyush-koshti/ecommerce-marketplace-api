@@ -37,32 +37,15 @@
     @empty
         <p>No order activity.</p>
     @endforelse
-    {{ $events->links() }}
+    <x-admin-pages :records="$events" />
 @elseif(isset($customers))
     <p>Only accounts without staff or seller access appear here.</p>
     <p>Matching customers {{ $customers->total() }}. Unassigned accounts follow the current default. Inactive groups retain existing assignments. Groups do not change prices.</p>
     @if(auth()->user()->hasRole('super_admin'))
-        <details class="my-4 rounded-lg bg-white p-4">
-            <summary>Manage customer groups</summary>
-            <a class="underline" href="{{ route('admin.fields.index') }}">Configure customer fields</a>
-            @foreach([null,...$groups->values()] as $group)
-                <form method="post" action="{{ route('admin.groups.save', $group?->id) }}" class="my-4 grid gap-3 border-t pt-3 sm:grid-cols-2">
-                    @csrf
-                    <input type="hidden" name="revision" value="{{ $group?->revision ?? 0 }}">
-                    <input type="hidden" name="previous_default" value="{{ $defaultGroup }}">
-                    <label>Group name<input name="name" required maxlength="100" value="{{ $group?->name }}"></label>
-                    <label>Description<input name="description" maxlength="500" value="{{ $group?->description }}"></label>
-                    <label>Group status<select name="mode" class="block rounded border p-3">
-                        <option value="inactive">Inactive</option>
-                        <option value="active" @selected($group?->active && !$group?->default_slot)>Active</option>
-                        <option value="default" @selected($group?->default_slot)>Active and default</option>
-                    </select></label>
-                    <button>{{ $group ? 'Save '.$group->name : 'Create group' }}</button>
-                </form>
-            @endforeach
-        </details>
+        <a class="my-4 block underline" href="{{ route('admin.groups.index') }}">Manage customer groups</a>
     @endif
     <form class="my-5 flex flex-wrap items-end gap-4">
+        <x-admin-size :reset="true" />
         <label>Customer group<select name="group" class="block rounded border bg-white p-3">
             <option value="">All groups</option>
             <option value="0" @selected(request('group')==='0')>No group</option>
@@ -130,9 +113,10 @@
     @empty
         <p>No matching customers.</p>
     @endforelse
-    {{ $customers->links() }}
+    <x-admin-pages :records="$customers" />
 @elseif(isset($audits))
     <form class="mb-6 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <x-admin-size :reset="true" />
         @foreach(['actor_id'=>'number','action'=>'text','module'=>'text','from'=>'date','until'=>'date'] as $key=>$type)
             <label>{{ str($key)->headline() }}<input type="{{ $type }}" name="{{ $key }}" value="{{ is_string(request($key)) ? request($key) : '' }}"></label>
         @endforeach
@@ -154,10 +138,11 @@
             </tbody>
         </table>
     </div>
-    {{ $audits->links() }}
+    <x-admin-pages :records="$audits" />
 @else
     @if(isset($metrics['Orders']) || $finance)
         <form class="mb-6 flex flex-wrap items-end gap-4">
+        <x-admin-size />
             <label>Orders created from<input type="date" name="from" value="{{ request('from') }}"></label>
             <label>Through<input type="date" name="until" value="{{ request('until') }}"></label>
             <label>Seller account ID<input type="number" min="1" name="seller_account_id" value="{{ request('seller_account_id') }}"></label>

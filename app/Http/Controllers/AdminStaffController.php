@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Role;
 use App\Models\User;
+use App\Support\AdminPagination;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,9 +18,28 @@ class AdminStaffController extends Controller
     public function index(Request $request): View
     {
         $roles = Role::whereIn('name', User::ADMIN_ROLES)->with('permissions')->orderBy('name')->get();
-        $accounts = User::whereHas('roles', fn (Builder $query) => $query->whereIn('roles.name', User::ADMIN_ROLES))->with('roles')->latest('id')->paginate(20);
+        $search = $request->validate(['search' => 'nullable|string|max:255'])['search'] ?? '';
+        $query = $this->staff();
+        if ($search !== '') {
+            $query->where(fn (Builder $matches) => $matches->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%'));
+        }
+        $accounts = AdminPagination::listing($query->latest('id'));
 
         return view('admin.staff', ['roles' => $roles, 'accounts' => $accounts, 'canManage' => $request->user()->hasAdminPermission('roles.manage')]);
+    }
+
+    private function staff(): Builder
+    {
+        return User::whereHas('roles', fn (Builder $query) => $query->whereIn('roles.name', User::ADMIN_ROLES))->with('roles');
+    }
+
+    public function form(Request $request, ?int $account = null): View
+    {
+        $account = $account === null ? null : $this->staff()->findOrFail($account);
+        abort_if($account && ($account->is($request->user()) || $account->roles->count() !== 1), 403);
+        $roles = Role::whereIn('name', User::ADMIN_ROLES)->orderBy('name')->get();
+
+        return view('admin.staff-form', compact('roles', 'account'));
     }
 
     public function save(Request $request, ?int $account = null): RedirectResponse
@@ -55,6 +75,6 @@ class AdminStaffController extends Controller
             DB::table('marketplace_audits')->insert(['actor_id' => $actor->id, 'method' => 'POST', 'action' => $account === null ? 'admin.staff.created' : 'admin.staff.updated', 'entities' => json_encode($references, JSON_THROW_ON_ERROR), 'transition' => $data['status'], 'response_status' => 302, 'created_at' => now()]);
         });
 
-        return back()->with('status', $account === null ? 'Staff account created. Password recovery and email verification are required.' : 'Staff access updated.');
+        return to_route('admin.staff')->with('status', $account === null ? 'Staff account created. Password recovery and email verification are required.' : 'Staff access updated.');
     }
 }

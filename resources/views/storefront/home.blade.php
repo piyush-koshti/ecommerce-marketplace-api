@@ -5,18 +5,8 @@
 @section('meta_description', $identity['meta_description'] ?? 'Discover products from approved marketplace sellers.')
 
 @section('content')
-    @foreach($banners as $banner)
-        <a class="container block [overflow-wrap:anywhere]" href="{{ $banner->destination }}">
-            <picture>
-                <source media="(max-width: 640px)" srcset="{{ Storage::disk('public')->url($banner->mobile) }}">
-                <img class="w-full" alt="" loading="{{ $loop->first?'eager':'lazy' }}" src="{{ Storage::disk('public')->url($banner->desktop) }}">
-            </picture>
-            <strong>{{ $banner->title }}</strong>
-            <p>{{ $banner->body }}</p>
-        </a>
-    @endforeach
-    <section class="hero-section">
-        <div class="container hero-grid">
+    <section class="hero-section container">
+        <div class="hero-grid">
             <div class="hero-copy">
                 <span class="eyebrow"><span class="eyebrow-dot"></span>{{ $hero['eyebrow'] }}</span>
                 <h1>{{ $hero['title'] }}</h1>
@@ -25,29 +15,15 @@
                     <a class="button button-primary" href="#featured">{{ $hero['primary_label'] }} <span aria-hidden="true">→</span></a>
                     <a class="button button-secondary" href="#categories">{{ $hero['secondary_label'] }}</a>
                 </div>
-                <div class="hero-trust">
-                    <span class="trust-icon">✓</span>
-                    <span>Browse active offers from approved sellers</span>
-                </div>
             </div>
-            <div class="hero-art" aria-label="Marketplace collection illustration">
-                <div class="hero-art-glow"></div>
-                <div class="hero-art-card hero-art-card-back">
-                    <span class="art-spark">✳</span>
-                    <span class="art-back-label">DISCOVER</span>
-                </div>
-                <div class="hero-art-card hero-art-card-front">
-                    <div class="art-orb art-orb-one"></div>
-                    <div class="art-orb art-orb-two"></div>
-                    <div class="art-center-symbol">m</div>
-                    <span class="art-front-caption">GOOD FINDS, ALL IN ONE PLACE</span>
-                </div>
-                <span class="floating-note floating-note-one">Curated discovery <b>✦</b></span>
-                <span class="floating-note floating-note-two"><b>✓</b> Approved sellers</span>
-            </div>
+            @include('storefront.components.hero-art')
         </div>
-        <div class="hero-bottom-line"></div>
     </section>
+    <nav class="container service-links" aria-label="Shopping tools">
+        <a href="{{ route('storefront.lists') }}"><span aria-hidden="true">&#8644;</span> Compare products</a>
+        <a href="{{ route('storefront.wishlist') }}"><span aria-hidden="true">&#9825;</span> Your wishlist</a>
+        <a href="{{ route('storefront.orders') }}"><span aria-hidden="true">&#8599;</span> Track your orders</a>
+    </nav>
 
     <section class="container category-section section-spacing" id="categories">
         <div class="section-heading">
@@ -61,14 +37,14 @@
         @if($categories->isNotEmpty())
             <div class="category-grid">
                 @foreach($categories as $index => $category)
-                    <a class="category-tile category-tone-{{ $index % 6 }}" href="{{ route('storefront.catalog', ['category_id' => $category->id]) }}">
+                    <a class="category-tile category-tone-{{ $index % 6 }}" href="{{ route('storefront.category', $category->slug) }}">
                         @if($category->image_path)
-                            <img loading="lazy" class="size-16 object-contain" alt="" src="{{ Storage::disk('public')->url($category->image_path) }}">
+                            <img loading="lazy" class="category-photo" width="220" height="176" alt="" src="{{ Storage::disk('public')->url($category->image_path) }}">
                         @else
                             <span class="category-art" aria-hidden="true">{{ ['✳','◈','✦','⬡','✧','◉'][$index % 6] }}</span>
                         @endif
                         <span class="category-tile-name">{{ $category->name }}</span>
-                        <span class="category-tile-meta">{{ $category->children_count }} subcategories</span>
+                        @if($category->children_count)<span class="category-tile-meta">{{ $category->children_count }} {{ Str::plural('subcategory',$category->children_count) }}</span>@endif
                         <span class="category-tile-arrow" aria-hidden="true">↗</span>
                     </a>
                 @endforeach
@@ -94,7 +70,7 @@
                         @elseif($selectedCategoryId)
                             Browse currently available products in your selected category.
                         @else
-                            Discover products with active offers and available inventory.
+                            Explore available offers across the marketplace.
                         @endif
                     </p>
                 </div>
@@ -122,6 +98,16 @@
         </div>
     </section>
 
+    @foreach($banners as $banner)
+        <a class="container campaign-banner block [overflow-wrap:anywhere]" href="{{ $banner->destination }}">
+            <picture>
+                <source media="(max-width: 640px)" srcset="{{ Storage::disk('public')->url($banner->mobile) }}">
+                <img class="w-full" alt="" loading="{{ $loop->first?'eager':'lazy' }}" src="{{ Storage::disk('public')->url($banner->desktop) }}">
+            </picture>
+            <strong>{{ $banner->title }}</strong>
+            <p>{{ $banner->body }}</p>
+        </a>
+    @endforeach
     @if($promotions)
         <section class="container promotion-section section-spacing" aria-label="Marketplace highlights">
             @foreach($promotions as $promotion)
@@ -142,7 +128,7 @@
             <div>
                 <span class="eyebrow">FRESHLY APPROVED</span>
                 <h2>New arrivals</h2>
-                <p>Recently approved products with active, available offers.</p>
+                <p>The latest additions to the marketplace.</p>
             </div>
         </div>
         @if($newArrivals->isNotEmpty())

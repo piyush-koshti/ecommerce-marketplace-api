@@ -1,5 +1,6 @@
 <x-admin-shell title="Support">
     <form class="grid gap-3 sm:grid-cols-3">
+        <x-admin-size :reset="true" />
         @foreach(['category'=>$categories,'status'=>['open','resolved'],'priority'=>$priorities] as $field=>$values)
             <label>{{ ucfirst($field) }}<select name="{{ $field }}">
                 <option value="">All</option>
@@ -53,11 +54,11 @@
                     </p>
                     <p class="whitespace-pre-wrap">{{ $message->body }}</p>
                 @endforeach
-                {{ $messages->links() }}
+                <x-admin-pages :records="$messages" />
             @endif
         </article>
     @empty
         <p>No matching tickets.</p>
     @endforelse
-    {{ $tickets->links() }}
+    <x-admin-pages :records="$tickets" />
 </x-admin-shell>

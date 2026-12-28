@@ -4,19 +4,21 @@
     @foreach(['marketing','abandoned_cart'] as $topic)
         <a class="mr-4 underline" href="{{ route('admin.notices',['topic'=>$topic]) }}">Edit {{ str($topic)->headline() }} template</a>
     @endforeach
+    @if(request()->routeIs('admin.campaigns.create'))
+    <a class="underline" href="{{ route('admin.campaigns') }}">Cancel and return to drafts</a>
     @if($templates->isNotEmpty())
         <form method="post" action="{{ route('admin.campaigns.save') }}" class="my-4 grid gap-4 rounded bg-white p-4">
             @csrf
-            <label>Campaign name<input required name="name" maxlength="100"></label>
+            <label>Campaign name<input required name="name" value="{{ old('name') }}" maxlength="100"></label>
             <label>Template version<select required name="template_id" class="block w-full rounded border p-2">
                 @foreach($templates as $template)
-                    <option value="{{ $template->id }}">{{ $template->template_name }} #{{ $template->id }}</option>
+                    <option value="{{ $template->id }}" @selected(old('template_id') == $template->id)>{{ $template->template_name }} #{{ $template->id }}</option>
                 @endforeach
             </select></label>
             <label>Target group<select name="group_id" class="block w-full rounded border p-2">
                 <option value="">All eligible subscribers</option>
                 @foreach($groups as $group)
-                    <option value="{{ $group->id }}">{{ $group->name }}</option>
+                    <option value="{{ $group->id }}" @selected(old('group_id') == $group->id)>{{ $group->name }}</option>
                 @endforeach
             </select></label>
             <label>Current password<input type="password" name="current_password" required autocomplete="current-password"></label>
@@ -25,7 +27,14 @@
     @else
         <p>Save a marketing or abandoned cart template with a name and subject first.</p>
     @endif
+    @else
+    @if($templates->isNotEmpty())
+        <a class="my-4 block underline" href="{{ route('admin.campaigns.create') }}">Add New campaign draft</a>
+    @else
+        <p>Save a marketing or abandoned cart template with a name and subject first.</p>
+    @endif
     <form class="my-4 grid gap-3 sm:grid-cols-2">
+        <x-admin-size :reset="true" />
         <h2 class="col-span-full font-semibold">Simulation results by draft</h2>
         <p class="col-span-full">Dates filter simulation creation in {{ config('app.timezone') }}. Counts show current outcomes, including suppressed tests. They do not measure provider delivery.</p>
         <label>Draft target group<select class="block w-full" name="group">
@@ -93,5 +102,6 @@
     @empty
         <p>No campaign drafts.</p>
     @endforelse
-    {{ $campaigns->links() }}
+    <x-admin-pages :records="$campaigns" />
+    @endif
 </x-admin-shell>

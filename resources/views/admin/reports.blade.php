@@ -6,6 +6,7 @@
         <p>Registered customers only. Unassigned customers use the active default group when available.</p>
     @endif
     <form class="my-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" method="get">
+        <x-admin-size />
         <label>Group by
             <select name="report">
                 @foreach(array_keys($groups) as $key)
@@ -80,5 +81,5 @@
             </tbody>
         </table>
     </div>
-    {{ $rows->links() }}
+    <x-admin-pages :records="$rows" />
 </x-admin-shell>

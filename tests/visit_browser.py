@@ -13,11 +13,194 @@ import sqlite3
 import subprocess
 import tempfile
 import threading
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+
+def capture(page, name):
+    if os.getenv("QA_SCREENSHOTS"):
+        page.screenshot(path=Path(os.environ["QA_SCREENSHOTS"]) / (name+".png"), full_page=True)
+
+def storefront_checks(browser, buyer, data, directory, origin, responsive):
+    # Book covers and sample catalogue entries exist only in this temporary QA fixture.
+    art = browser.new_page(viewport={"width":480, "height":480})
+    covers = Path(directory, "storage/app/public/homepage")
+    covers.mkdir(parents=True, exist_ok=True)
+    titles = ["The Quiet Coast", "Field Notes", "City by Night", "The Orchard", "Open Roads", "Paper Boats",
+              "Wild Gardens", "Summer Letters", "Sea Glass", "Light & Shadow", "Atlas of Clouds", "The Green Door", "North Wind"]
+    palette = ["#16465a","#ad4923","#33325e","#3b5946","#186d77","#9d4055"]
+    with data:
+        for index, title in enumerate(titles):
+            art.set_content(f'''<body style="margin:0;display:grid;place-items:center;background:#f2f4f7">
+                <div style="width:210px;height:320px;padding:24px;background:{palette[index%6]};color:#fff3d9;
+                font:32px Georgia;box-shadow:inset 8px 0 #0002,8px 18px 24px #15213435;transform:rotate(-6deg)">
+                <small style="font:12px Arial;letter-spacing:4px">TEST EDITION</small>
+                <div style="height:90px;margin-top:18px">{title}</div>
+                <div style="margin:20px auto;width:140px;height:140px;background:#ffd18c;border-radius:50%;
+                border:10px double {palette[index%6]}"></div></div></body>''')
+            path = covers / f"book{index}.png"
+            art.screenshot(path=path)
+            product = data.execute("insert into products(category_id,created_by,name,slug,status,approved_at) values(1,2,?,?,'approved',CURRENT_TIMESTAMP)",
+                                   (title, f"edition-{index}")).lastrowid
+            variant = data.execute("insert into product_variants(product_id,name,attribute_values) values(?,'Paperback',?)",(product, json.dumps({'binding':'Soft cover'}))).lastrowid
+            offer = data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,?,?,?,'active')",
+                                 (variant, f"qa-edition-{index}", 120+index*15)).lastrowid
+            data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand) values(?,6)",(offer,))
+            data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text) values(?,?,'image/png',?,?)",
+                         (product, "homepage/"+path.name, path.stat().st_size, title))
+        data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text,sort_order) values(?,?,'image/png',?,'Second cover',2)",
+                     (product, "homepage/book0.png", (covers/"book0.png").stat().st_size))
+        data.execute("update categories set image_path='homepage/book1.png' where id=1")
+        data.execute("insert into categories(name,slug,parent_id,is_active) values('Fiction','fiction',1,1),('Hidden QA','hidden-qa',1,0)")
+    art.close()
+
+    def snapshots(name):
+        responsive(buyer)
+        capture(buyer, name)
+        buyer.set_viewport_size({"width":390,"height":850})
+        capture(buyer, "mobile-"+name)
+        buyer.set_viewport_size({"width":1440,"height":850})
+
+    guest = browser.new_page()
+    for path in ("login", "register", "forgot-password", "reset-password", "verify-email", "verify-otp"):
+        assert guest.goto(origin+"/account/"+path).ok
+        responsive(guest)
+        if path in ("login","register"):
+            capture(guest, path)
+    guest.close()
+    buyer.goto(origin+"/account")
+    expect(buyer.locator(".account-layout")).to_be_visible()
+    snapshots("account")
+    buyer.goto(origin)
+    snapshots("homepage")
+    buyer.locator(".departments summary").press("Enter")
+    expect(buyer.locator(".department-links")).to_contain_text("Fiction")
+    expect(buyer.locator(".department-links")).not_to_contain_text("Hidden QA")
+    capture(buyer, "navigation")
+    buyer.locator(".department-links a").first.click()
+    expect(buyer.locator(".product-card")).to_have_count(12)
+    snapshots("catalogue")
+    buyer.set_viewport_size({"width":390,"height":850})
+    expect(buyer.locator("[data-cart-count]")).to_be_visible()
+    buyer.locator("[data-mobile-menu-toggle]").click()
+    expect(buyer.locator("[data-mobile-nav]")).to_be_visible()
+    buyer.keyboard.press("Escape")
+    expect(buyer.locator("[data-mobile-nav]")).to_be_hidden()
+    buyer.locator(".catalog-filters summary").click()
+    buyer.locator(".filter-form [name=sort]").select_option("price_asc")
+    buyer.locator(".filter-form [name=min_price]").fill("110")
+    buyer.locator(".filter-form button").click()
+    expect(buyer.locator(".product-card")).to_have_count(12)
+    buyer.locator(".pagination-wrap a[href*='page=2']:visible").first.click()
+    assert "sort=price_asc" in buyer.url and "min_price=110" in buyer.url
+    expect(buyer.locator(".product-card")).to_have_count(1)
+    buyer.locator("#store-search").fill("North Wind")
+    buyer.locator(".search-submit").click()
+    expect(buyer.locator(".product-card")).to_have_count(1)
+    snapshots("search")
+    buyer.locator(".product-card-link").first.click()
+    expect(buyer.locator("[data-gallery-main]")).to_be_visible()
+    buyer.get_by_text("Specifications for Paperback").click()
+    expect(buyer.get_by_text("Soft cover")).to_be_visible()
+    snapshots("product")
+    buyer.locator("[data-gallery-item]").last.click()
+    expect(buyer.locator("[data-gallery-main]")).to_have_attribute("alt","Second cover")
+    buyer.locator(".detail-info [data-compare]").click()
+    expect(buyer.locator("[data-lists] table")).to_contain_text("North Wind")
+    snapshots("compare")
+    buyer.locator("[data-lists] table [data-remove]").click()
+    expect(buyer.locator("[data-lists] table")).to_have_count(0)
+    buyer.goto(origin+"/products?q=Browser")
+    expect(buyer.locator(".product-card [data-add-cart]")).to_have_count(0)
+    buyer.locator(".product-card-link").first.click()
+    buyer.locator("[data-offer-select]").select_option("2")
+    with buyer.expect_response("**/wishlist/items"):
+        buyer.locator(".detail-info [data-wishlist-add]").click()
+    buyer.goto(origin+"/wishlist")
+    expect(buyer.locator("[data-wishlist-remove]")).to_be_visible()
+    snapshots("wishlist")
+    buyer.locator("[data-wishlist-remove]").click()
+    expect(buyer.locator("[data-wishlist-page]")).to_contain_text("Your wishlist is empty")
+    buyer.goto(origin+"/products?q=North")
+    with buyer.expect_response("**/cart/items"):
+        buyer.locator("[data-add-cart]").first.click()
+    buyer.goto(origin+"/cart")
+    qty = buyer.locator("[data-cart-quantity]")
+    expect(qty).to_have_value("1")
+    qty.fill("2")
+    qty.press("Tab")
+    expect(buyer.locator(".cart-summary")).to_contain_text("600.00")
+    snapshots("cart")
+    buyer.locator("[data-cart-remove]").click()
+    expect(buyer.locator("[data-cart-page]")).to_contain_text("Your bag is empty")
+    print("Storefront responsive navigation, auth, account, catalogue, filters, pagination, gallery, comparison, wishlist and cart passed")
+
+
+
+
 from playwright.sync_api import expect, sync_playwright
+
+
+@contextmanager
+def browser_engine(manual):
+    # Windows broadcasts Ctrl+C to console children. Let the driver inherit
+    # the ignore flag, then restore normal console handling for this launcher.
+    with ExitStack() as stack:
+        if manual and os.name == "nt":
+            import ctypes
+            console_handler = ctypes.windll.kernel32.SetConsoleCtrlHandler
+            if not console_handler(None, True):
+                raise ctypes.WinError()
+            try:
+                engine = stack.enter_context(sync_playwright())
+            finally:
+                if not console_handler(None, False):
+                    raise ctypes.WinError()
+        else:
+            engine = stack.enter_context(sync_playwright())
+        yield engine
+
+
+def check_manual_login(page, origin, name, password):
+    email = name + "@example.test"
+    if name in ("staff", "finance"):
+        assert any(c["secure"] and c["httpOnly"] and c["sameSite"] == "Lax"
+                   for c in page.context.cookies() if c["name"] != "market_visit")
+        assert page.locator("input[name=_token]").first.input_value()
+        assert page.request.post(origin + "/admin/login", ignore_https_errors=True).status == 419
+        for attempt in (password + "!", password):
+            page.get_by_label("Email").fill(email)
+            page.get_by_label("Password", exact=True).fill(attempt)
+            page.get_by_role("button", name="Sign in").click()
+            if attempt != password:
+                expect(page.get_by_text("Unable to sign in with these credentials.")).to_be_visible()
+        expect(page).to_have_url(origin + "/admin")
+        expect(page.get_by_role("heading", name="Overview")).to_be_visible()
+        if name == "finance":
+            assert page.goto(origin + "/admin/vouchers").ok
+            assert page.goto(origin + "/admin/staff").status == 403
+    else:
+        form = page.locator('[data-auth-form="login"]')
+        for attempt in (password + "!", password):
+            form.locator("[name=login]").fill(email)
+            form.locator("[name=password]").fill(attempt)
+            form.locator("[name=password]").press("Enter")
+            if attempt != password:
+                expect(page.get_by_text("The provided credentials are incorrect.")).to_be_visible()
+        expect(page).to_have_url(origin + "/")
+        if name == "owner":
+            page.goto(origin + "/seller")
+            expect(page.locator("[data-workspace]")).to_contain_text("Order activity")
+        else:
+            page.goto(origin + "/account")
+            expect(page.locator("[data-account-page]")).to_contain_text("Dashboard")
+            assert page.evaluate("""async () => (await fetch('/api/v1/seller/accounts/1/orders', {
+                headers: {Accept:'application/json', Authorization:'Bearer '+sessionStorage.marketplace_access_token}
+            })).status""") in (403, 404)
+        page.goto(origin + "/admin")
+        expect(page).to_have_url(origin + "/admin/login")
+    print(name, "login, dashboard and rejection checks passed", flush=True)
 
 
 def verify(directory, address, db, password, fixture_env):
@@ -32,7 +215,7 @@ def verify(directory, address, db, password, fixture_env):
                 self.close_connection = True
 
         def forward(self):
-            if re.fullmatch(r"/storage/homepage/[A-Za-z0-9]+\.png", self.path) and os.getenv("QA_JOURNEY") == "multi":
+            if re.fullmatch(r"/storage/homepage/[A-Za-z0-9]+\.png", self.path) and os.getenv("QA_JOURNEY") in ("multi", "storefront"):
                 image = Path(directory, "storage/app/public/homepage", Path(self.path).name).read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png")
@@ -67,12 +250,14 @@ def verify(directory, address, db, password, fixture_env):
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
     manual = os.getenv("QA_JOURNEY") == "manual"
-    with ThreadingHTTPServer(("127.0.0.1", 8897 if manual else 0), Proxy) as proxy, closing(sqlite3.connect(db)) as data, sync_playwright() as engine, ExitStack() as cleanup:
+    with ThreadingHTTPServer(("127.0.0.1", 8897 if manual else 0), Proxy) as proxy, closing(sqlite3.connect(db)) as data, browser_engine(manual) as engine, ExitStack() as cleanup:
         proxy.socket = tls.wrap_socket(proxy.socket, server_side=True)
-        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        thread = threading.Thread(target=proxy.serve_forever, daemon=True)
+        thread.start()
+        cleanup.callback(thread.join)
         cleanup.callback(proxy.shutdown)
         origin = f"https://127.0.0.1:{proxy.server_port}"
-        browser = engine.chromium.launch(headless=not manual, args=["--ignore-certificate-errors-spki-list=" + pin])
+        browser = engine.chromium.launch(headless=not manual, handle_sigint=not manual, args=["--ignore-certificate-errors-spki-list=" + pin])
         if os.getenv("QA_JOURNEY"):
             with data:
                 data.execute("update products set status='approved', approved_at=CURRENT_TIMESTAMP, approved_by=1, moderation_note='Staff review only' where id=1")
@@ -83,17 +268,34 @@ def verify(directory, address, db, password, fixture_env):
                 data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(3,1,'owner','active')")
                 data.execute("insert into user_roles(user_id,role_id) select 3,id from roles where name='seller_owner'")
             if manual:
+                cleanup.callback(browser.close)
                 with data:
                     import uuid
                     reference = str(uuid.uuid4())
                     data.execute("insert into voucher_funding_references(reference,amount_minor,currency,source,synthetic,approved_at) values(?,1000,'INR','marketplace',1,CURRENT_TIMESTAMP)", (reference,))
                     finance = data.execute("insert into users(name,email,email_verified_at,password) select 'Finance','finance@example.test',CURRENT_TIMESTAMP,password from users where id=2")
                     data.execute("insert into user_roles(user_id,role_id) select ?,id from roles where name='finance_admin'", (finance.lastrowid,))
-                for path in ("/admin/login", "/account/login", "/account/login", "/admin/login"):
-                    assert browser.new_page().goto(origin + path).ok
+                for name in ("staff", "owner", "author", "finance"):
+                    path = "/admin/login" if name in ("staff", "finance") else "/account/login"
+                    context = browser.new_context()
+                    cleanup.callback(context.close)
+                    page = context.new_page()
+                    if not page.goto(origin + path).ok:
+                        raise RuntimeError("Failed to load " + path)
+                    page.locator("input[type=email], input[name=login]").first.fill(name + "@example.test")
+                    if os.getenv("QA_CHECK_LOGINS") == "1":
+                        check_manual_login(page, origin, name, password)
+                if os.getenv("QA_CHECK_LOGINS") == "1":
+                    assert {row[0] for row in data.execute("select user_id from sessions where user_id is not null")} == {1, finance.lastrowid}
+                    assert {row[0] for row in data.execute("select tokenable_id from personal_access_tokens")} == {2, 3}
+                    print("Verified web sessions and API tokens in the temporary SQLite fixture.")
+                    return
                 print("Synthetic INR funding reference for 1000 minor units", reference)
-                input("QA ready at " + origin + ". Press Enter here to end the session. ")
-                browser.close()
+                try:
+                    input("QA ready at " + origin + ". Press Enter or Ctrl+C here to end the session. ")
+                except (KeyboardInterrupt, EOFError):
+                    print()
+                print("Closing isolated QA session.")
                 return
 
 
@@ -179,6 +381,9 @@ def verify(directory, address, db, password, fixture_env):
                 assert not page.locator("[role=alert]").count(), page.locator("[role=alert]").all_text_contents()
 
             print("Authenticated")
+            if os.getenv("QA_JOURNEY") == "storefront":
+                storefront_checks(browser, buyer, data, directory, origin, responsive)
+                return
             if os.getenv("QA_JOURNEY") == "address":
                 with data:
                     address_id = data.execute("insert into addresses(user_id,recipient_name,mobile,address_line_1,city,state,postal_code) values(2,'Author','9876543210','Private Lane','Ahmedabad','Gujarat','380001')").lastrowid
@@ -371,7 +576,7 @@ def verify(directory, address, db, password, fixture_env):
             expect(buyer.locator("[data-detail-meta]")).to_contain_text("sample-books")
             responsive(buyer)
             with buyer.expect_response("**/wishlist/items") as added:
-                buyer.locator("[data-wishlist-add]").click()
+                buyer.locator(".detail-info [data-wishlist-add]").click()
             assert added.value.ok
             check_public_product(added.value.json()["data"]["product"])
             buyer.goto(origin+"/wishlist")
@@ -394,6 +599,7 @@ def verify(directory, address, db, password, fixture_env):
                 second = login("second")
                 request(second,"PUT","seller/accounts/2/checkout-rules/seller_gst/profile",
                         dict(gstin="27ABCDE1234F1Z5",state_code="27",legal_name="Other Books"))
+                page.get_by_role("link", name="Cancel and return to rules").click()
                 page.get_by_role("link", name="Reuse class from offer #2").click()
                 expect(form.locator("[name=code]")).to_have_value("")
                 expect(form.locator("[name=rate]")).to_have_value("5")
@@ -415,24 +621,110 @@ def verify(directory, address, db, password, fixture_env):
                 for line in cart["items"]:
                     check_public_product(line["offer"]["variant"]["product"])
             responsive(buyer)
+            capture(buyer, "seller-cart")
             print("Cart ready")
+            buyer.goto(origin)
+            footer = buyer.locator(".site-footer")
+            expect(footer).to_be_visible()
+            for width in (390, 768, 1440):
+                buyer.set_viewport_size({"width": width, "height": 850})
+                assert footer.evaluate("el => parseFloat(getComputedStyle(el).marginTop)") >= (48 if width == 1440 else 24)
+                assert buyer.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            capture(buyer, "home")
             buyer.goto(origin+"/checkout")
             shipping = buyer.locator("[data-address=shipping]")
             for key,value in dict(recipient_name="Test buyer",mobile="9876543210",address_line_1="Checkout Road",
                                   city="Ahmedabad",postal_code="380001").items():
                 shipping.locator(f"[name={key}]").fill(value)
             shipping.locator("[name=state]").select_option("24")
+            if multi:
+                submit_quote = buyer.locator("[data-quote-form] button[type=submit]")
+                output = buyer.locator("[data-quote-result]")
+                expect(buyer.locator("[data-steps] button").last).to_be_disabled()
+                buyer.locator("[name=same_billing]").uncheck()
+                expect(buyer.locator("[data-address=billing]")).to_be_visible()
+                assert not buyer.locator("[data-quote-form]").evaluate("f => f.checkValidity()")
+                buyer.locator("[name=same_billing]").check()
+                buyer.locator("[name=coupon_code]").fill("UNKNOWN")
+                with buyer.expect_response("**/checkout/quote") as rejected:
+                    submit_quote.click()
+                assert rejected.value.status == 422
+                expect(output).not_to_be_empty()
+                shipping.locator("[name=state]").select_option("27")
+                buyer.locator("[data-remove-coupon]").click()
+                expect(output).to_contain_text("Configuration pending for tax")
+                expect(buyer.locator("[data-place-order]")).to_have_count(0)
+                buyer.locator("[data-back]").click()
+                expect(shipping.locator("[name=city]")).to_have_value("Ahmedabad")
+                expect(buyer.locator("[name=coupon_code]")).to_have_value("")
+                shipping.locator("[name=state]").select_option("24")
+                print("Invalid coupon, removal, separate billing validation and pending tax passed")
             buyer.locator("[name=coupon_code]").fill("JOURNEY")
+            capture(buyer, "address")
             with buyer.expect_response("**/checkout/quote") as quote:
-                buyer.get_by_text("Review order and apply coupon").click()
+                buyer.get_by_text("Apply coupon and continue").click()
             assert quote.value.ok, quote.value.text()[:400]
             expect(buyer.locator("[data-quote-result]")).to_contain_text("sample-books")
+            if multi:
+                payload = quote.value.json()
+                buyer.locator("[data-back]").click()
+                endpoint = "**/checkout/quote"
+                def quote_response(route):
+                    if scenario == "offline":
+                        return route.abort()
+                    if scenario == "stale":
+                        shipping.locator("[name=city]").fill("Changed")
+                    data_copy = dict(payload["data"])
+                    if scenario == "expired":
+                        data_copy["expires_at"] = "2000-01-01T00:00:00Z"
+                    if scenario == "ineligible":
+                        data_copy["payment_methods"] = []
+                    route.fulfill(status=200, json={"data": data_copy})
+
+                scenario = "offline"
+                buyer.route(endpoint, quote_response)
+                submit_quote.click()
+                expect(output).to_contain_text("Check your connection")
+                scenario = "expired"
+                submit_quote.click()
+                expect(output).to_contain_text("Your quote expired")
+                expect(buyer.locator("[data-place-order]")).to_have_count(0)
+                scenario = "ineligible"
+                submit_quote.click()
+                expect(output).to_contain_text("No payment method is available")
+                buyer.locator("[data-next]").click()
+                expect(buyer.locator("[data-next]")).to_be_hidden()
+                buyer.locator("[data-edit-address]").click()
+                scenario = "stale"
+                submit_quote.click()
+                expect(submit_quote).to_be_enabled()
+                expect(output).to_be_empty()
+                shipping.locator("[name=city]").fill("Ahmedabad")
+                buyer.unroute(endpoint, quote_response)
+                with buyer.expect_response(endpoint) as refreshed:
+                    submit_quote.click()
+                assert refreshed.value.ok
+                expect(output).to_contain_text("sample-books")
+                print("Network failure, expired quote, unavailable payment, stale response and refresh passed")
             responsive(buyer)
+            expect(buyer.locator("[data-place-order]")).to_be_hidden()
+            capture(buyer, "delivery")
+            buyer.set_viewport_size({"width":390,"height":850})
+            capture(buyer, "mobile")
+            buyer.locator("[data-next]").click()
+            expect(buyer.locator("[aria-current=step]")).to_contain_text("Review order")
+            capture(buyer, "review")
+            buyer.locator("[data-back]").click()
+            buyer.locator("[data-next]").click()
+            buyer.locator("[data-next]").click()
+            responsive(buyer)
+            capture(buyer, "payment")
             with buyer.expect_response("**/place") as placed:
                 buyer.locator("[data-place-order]").click()
             assert placed.value.ok, placed.value.text()[:400]
             receipt = placed.value.json()["data"]
             expect(buyer.locator("[data-order-success]")).to_be_visible()
+            capture(buyer, "confirmation")
             print("Order",receipt["id"],receipt["grand_total"])
             if multi:
                 assert float(receipt["grand_total"])==272 and len(receipt["seller_orders"])==2
@@ -444,6 +736,7 @@ def verify(directory, address, db, password, fixture_env):
                 assert data.execute("select quantity_on_hand from inventory_items where seller_offer_id in (2,3) order by seller_offer_id").fetchall()==[(3,),(7,)]
                 buyer.goto(origin+f"/account/orders/{receipt['id']}")
                 expect(buyer.locator("[data-document][data-group]")).to_have_count(2)
+                capture(buyer, "order")
                 responsive(buyer)
                 for index,token in enumerate((owner,second)):
                     own,foreign = groups[index], groups[1-index]
@@ -488,7 +781,7 @@ def verify(directory, address, db, password, fixture_env):
                 page.get_by_role("button", name="Import metadata").click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
                 expect(page.get_by_text("Product metadata saved.", exact=True)).to_be_visible()
-                assert page.goto(origin+"/admin/content?kind=banner").ok
+                assert page.goto(origin+"/admin/content/create?kind=banner").ok
                 for field, value in {"slug":"weekly-books", "title":"Featured books", "body":"Read this week",
                                      "destination":"/products/browser-fixture", "position":"1"}.items():
                     page.locator(f"[name={field}]").fill(value)
@@ -769,6 +1062,7 @@ def verify(directory, address, db, password, fixture_env):
             expect(page.get_by_role("status").filter(has_text="captured in memory")).to_be_visible()
             responsive(page)
             assert page.goto(origin + "/admin/campaigns").ok
+            page.get_by_role("link", name="Add New campaign draft").click()
             page.get_by_label("Campaign name").fill("Scheduled test")
             page.get_by_label("Current password").first.fill(password)
             page.get_by_role("button", name="Save draft", exact=True).click()
@@ -860,14 +1154,18 @@ def verify(directory, address, db, password, fixture_env):
             for path, name in [("/admin/catalogue/categories","Books"),("/admin/products","Browser fixture")]:
                 assert page.goto(origin + path).ok
                 summary = page.locator("summary").filter(has_text=name).first
-                summary.click()
+                if path.endswith("categories"):
+                    page.locator("tbody tr").filter(has_text=name).first.get_by_role("link").click()
+                else:
+                    summary.click()
                 form = page.locator("form[action$='/feature']").first
                 form.locator("[name=featured_position]").fill("1")
                 check_widths()
                 form.get_by_text("Save homepage placement").click()
                 page.get_by_role("button",name="Confirm",exact=True).click()
                 expect(page.get_by_role("status")).to_contain_text("placement updated",timeout=30000)
-                summary.click()
+                if path.endswith("products"):
+                    summary.click()
                 expect(form).to_contain_text("Active priority 1")
                 print("Placement passed",name)
             assert page.goto(origin).ok
@@ -895,7 +1193,7 @@ def verify(directory, address, db, password, fixture_env):
         if os.getenv("QA_COUPON_ONLY") == "1":
             assert page.goto(origin + "/admin/checkout/coupon").ok
             page.get_by_text("New marketplace rule", exact=True).click()
-            form = page.locator("details[open] form")
+            form = page.locator("main form").filter(has_text="Save marketplace rule")
             for field, value in {"code":"SAVE","value":"15","customer_ids":"2","product_ids":"1","usage_limit":"3",
                                  "starts_at":"2025-01-01T00:00:00+00:00","ends_at":"2099-01-01T00:00:00+00:00",
                                  "current_password":password}.items():
@@ -961,7 +1259,7 @@ def verify(directory, address, db, password, fixture_env):
                 data.execute("insert into shipments(seller_order_id,carrier_name,tracking_number,status) values(3,'Postal','GUEST-TRACK','in_transit')")
             assert page.goto(origin + "/admin/checkout/shipping").ok
             page.get_by_text("New marketplace rule", exact=True).click()
-            form = page.locator("details[open] form")
+            form = page.locator("main form").filter(has_text="Save marketplace rule")
             for field, value in [("code","380001"),("charge","30"),("free_above","200"),("gst_rate","0"),("current_password",password)]:
                 form.locator(f"input[name={field}]").fill(value)
             form.locator("[name=serviceable]").select_option("1")
@@ -1028,7 +1326,7 @@ def verify(directory, address, db, password, fixture_env):
             page.get_by_label("Value in paise").fill(str(width))
             page.get_by_label("Planned issue date").fill("2030-01-10")
             page.get_by_label("Expiry date (optional)").fill("2030-02-10")
-            page.locator("details[open] input[name=current_password]").fill(password)
+            page.locator("main input[name=current_password]").fill(password)
             page.get_by_role("button", name="Save draft", exact=True).click()
             page.get_by_role("button", name="Confirm", exact=True).click()
             expect(page.get_by_role("status")).to_have_text("Voucher draft saved. Redemption remains disabled.")
@@ -1071,7 +1369,12 @@ def verify(directory, address, db, password, fixture_env):
             print("Customer filter passed")
             for section,name in [("attributes","Binding"),("categories","Editions"),("brands","Press")]:
                 page.goto(origin+"/admin/catalogue/"+section)
-                main.locator("summary").filter(has_text="Create ").first.click()
+                active = page.locator("#administration [aria-current=page]")
+                expect(active).to_have_text(section.capitalize())
+                assert active.evaluate("a => getComputedStyle(a).color === 'rgb(19, 78, 74)' && getComputedStyle(a).backgroundColor === 'rgb(255, 255, 255)'")
+                capture(page, section)
+                main.get_by_role("link", name="Add New", exact=False).click()
+                capture(page, section+"-create")
                 form = main.locator(f"form[action$='/catalogue/{section}']")
                 form.locator("[name=name]").fill(name)
                 form.locator("[name=slug]").fill(name.lower())
@@ -1084,26 +1387,27 @@ def verify(directory, address, db, password, fixture_env):
                 responsive(page)
                 confirm(form)
                 page.goto(origin+"/admin/catalogue/"+section+"?search="+name)
-                main.locator("summary").filter(has_text=name).first.click()
+                if section == "attributes":
+                    expect(main).to_contain_text("[Books]")
+                main.locator("tbody tr").filter(has_text=name).get_by_role("link").click()
+                capture(page, section+"-edit")
                 if section=="categories":
                     mapping = main.locator("form[action$='/mapping']")
                     mapping.locator("[name=attribute_id]").fill("1")
                     mapping.locator("[name=is_required]").select_option("1")
                     confirm(mapping)
                     expect(main).to_contain_text("Binding")
-                    main.locator("summary").filter(has_text=name).first.click()
                 if section!="attributes":
-                    edit = main.locator("details[open] form").first
+                    edit = main.locator("form[enctype]").first
                     edit.locator("[name=is_active]").select_option("0")
                     confirm(edit)
-                    expect(main.locator("summary").filter(has_text=name)).to_contain_text("Inactive")
+                    expect(main.locator("tbody tr").filter(has_text=name)).to_contain_text("Inactive")
                 else:
-                    expect(main).to_contain_text("[Books]")
                     expect(main.locator("[name=choices]").last).to_have_value("Hardback\nPaperback")
                 print(section,"passed")
             page.goto(origin+"/admin/catalogue/brands?search=Print&sort=reverse")
-            expect(main.locator("summary").filter(has_text="Print ").first).to_contain_text("Print 21")
-            main.locator("a[href*='page=2']:visible").first.click()
+            expect(main.locator("tbody tr").filter(has_text="Print ").first).to_contain_text("Print 21")
+            main.locator("a[href*='page=3']:visible").first.click()
             expect(main).to_contain_text("Print 00")
             assert "sort=reverse" in page.url and "search=Print" in page.url
             responsive(page)
@@ -1142,7 +1446,7 @@ def verify(directory, address, db, password, fixture_env):
             expect(agent.locator("#administration")).not_to_contain_text("Staff access")
             assert agent.goto(origin+"/admin/activity").status==403
             page.goto(origin+"/admin/staff")
-            main.locator("summary").filter(has_text="Desk Agent").click()
+            main.locator("tbody tr").filter(has_text="Desk Agent").get_by_role("link", name="Edit").click()
             form = main.locator("form[action$='/staff/3']")
             form.locator("[name=role]").select_option("warehouse_fulfilment")
             form.locator("[name=current_password]").fill(password)
@@ -1520,8 +1824,8 @@ def verify(directory, address, db, password, fixture_env):
         for width, active in [(390, False), (768, True), (1440, True)]:
             page.set_viewport_size({"width": width, "height": 850})
             user.set_viewport_size({"width": width, "height": 850})
-            box = page.locator("main details").filter(has_text="Reading preference")
-            box.locator("summary").click()
+            page.locator("tbody tr").filter(has_text="Reading preference").get_by_role("link").click()
+            box = page.locator("main")
             box.get_by_label("Display order").fill("0")
             box.locator("select[name=required]").select_option("1")
             box.locator("select[name=active]").select_option("1" if active else "0")
@@ -1633,13 +1937,13 @@ def verify(directory, address, db, password, fixture_env):
                 page.get_by_text("New location", exact=True).click()
                 for name, value in {"code":"branch","name":"Seller branch","seller_account_id":"1","address":"Test Street",
                                     "hours":"Weekdays","contact":"desk@example.test","current_password":password}.items():
-                    page.locator(f'details[open] input[name="{name}"]').fill(value)
-                page.locator("details[open] select[name=active]").select_option("1")
+                    page.locator(f'main input[name="{name}"]').fill(value)
+                page.locator("main select[name=active]").select_option("1")
                 page.get_by_role("button", name="Save location").click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
                 expect(page.get_by_role("status")).to_have_text("Location saved.")
             page.goto(origin + "/admin/locations?seller=1")
-            page.get_by_text("Seller branch / branch / Active").click()
+            page.locator("tbody tr").filter(has_text="Seller branch / branch / Active").get_by_role("link").click()
             expect(page.get_by_text("Seller #1", exact=True)).to_be_visible()
             page.goto(origin + "/locations")
             expect(page.get_by_role("heading", name="Seller branch")).to_be_visible()
@@ -1715,4 +2019,7 @@ def verify(directory, address, db, password, fixture_env):
 if __name__ == "__main__":
     from admin_browser import run
     with tempfile.TemporaryDirectory(prefix="visit-qa-") as folder:
-        run(folder, analytics=True)
+        try:
+            run(folder, analytics=True)
+        except KeyboardInterrupt:
+            print("QA interrupted.")

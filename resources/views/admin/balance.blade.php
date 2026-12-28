@@ -32,7 +32,7 @@
         @empty
             <p>No payout requests.</p>
         @endforelse
-        {{ $payouts->links() }}
+        <x-admin-pages :records="$payouts" />
     @endif
     <h2 class="mb-3 text-xl font-semibold">Seller-specific commission history</h2>
     @forelse($rules as $rule)
@@ -40,7 +40,7 @@
     @empty
         <p>No seller-specific rules recorded.</p>
     @endforelse
-    {{ $rules->links() }}
+    <x-admin-pages :records="$rules" />
     @if(auth()->user()->hasAdminPermission('finance.reconcile'))
         <details class="mt-6 rounded-xl bg-white p-5">
             <summary class="cursor-pointer font-semibold">Add commission rule for seller #{{ $seller->id }}</summary>

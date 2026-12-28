@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\V1\Shopping;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\Wishlist;
+use App\Services\StorefrontContent;
 use App\Support\Api\ApiResponse;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,7 +17,12 @@ class WishlistController extends Controller
     {
         $wishlist = Wishlist::firstOrCreate(['user_id' => $request->user()->id, 'name' => 'My Wishlist']);
 
-        return ApiResponse::success($wishlist->load('items.product:'.implode(',', Product::CUSTOMER_COLUMNS)));
+        $wishlist->load('items.product:'.implode(',', Product::CUSTOMER_COLUMNS));
+        if ($request->query('presentation') === 'storefront') {
+            app(StorefrontContent::class)->attachProductImages(new Collection($wishlist->items->pluck('product')->filter()->all()));
+        }
+
+        return ApiResponse::success($wishlist);
     }
 
     public function add(Request $request): JsonResponse

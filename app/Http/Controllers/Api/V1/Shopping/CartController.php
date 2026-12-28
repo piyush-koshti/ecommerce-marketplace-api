@@ -9,7 +9,10 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\SellerOffer;
 use App\Models\User;
+use App\Services\Checkout\CheckoutPricing;
+use App\Services\StorefrontContent;
 use App\Support\Api\ApiResponse;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +24,25 @@ class CartController extends Controller
     {
         $cart = $this->resolveCart($request, $request->user() !== null);
         $payload = $cart?->load(['items.offer.variant.product:'.implode(',', Product::CUSTOMER_COLUMNS), 'items.offer.sellerAccount:id,display_name,slug,status', 'items.offer.inventory']);
+        if ($cart && $request->query('presentation') === 'storefront') {
+            $subtotal = 0;
+            $products = new Collection;
+            foreach ($cart->items as $item) {
+                $offer = $item->offer;
+                $stock = $offer?->inventory;
+                $available = $offer && $this->offerIsPurchasable($offer) && $stock
+                    && $stock->quantity_on_hand - $stock->quantity_reserved - $stock->quantity_damaged >= $item->quantity;
+                $line = $offer ? CheckoutPricing::minor((string) $offer->price) * $item->quantity : null;
+                $item->setAttribute('available', $available);
+                $item->setAttribute('line_subtotal', $line === null ? null : CheckoutPricing::decimal($line));
+                $subtotal = $subtotal !== null && $line !== null ? $subtotal + $line : null;
+                if ($product = $offer?->variant?->product) {
+                    $products->push($product);
+                }
+            }
+            $cart->setAttribute('items_subtotal', $subtotal === null ? null : CheckoutPricing::decimal($subtotal));
+            app(StorefrontContent::class)->attachProductImages($products);
+        }
         if ($payload === null && ($request->user() || $request->hasHeader('X-Guest-Cart-Token'))) {
             $payload = ['items' => []];
         }

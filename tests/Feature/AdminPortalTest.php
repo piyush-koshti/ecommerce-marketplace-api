@@ -52,7 +52,7 @@ class AdminPortalTest extends TestCase
         $tax = '/admin/checkout/tax';
         $shipping = '/admin/checkout/shipping';
         $this->actingAs($this->account('support_agent'))->get($coupon)->assertForbidden();
-        $this->actingAs($this->account('finance_admin'))->get($tax)->assertOk()->assertSee('HSN');
+        $this->actingAs($this->account('finance_admin'))->get($tax.'/create')->assertOk()->assertSee('HSN');
         $this->post($shipping)->assertForbidden();
         $this->actingAs($this->account('operations_admin'))->post($tax)->assertForbidden();
         $this->get($coupon)->assertOk();
@@ -62,6 +62,7 @@ class AdminPortalTest extends TestCase
         $this->post($coupon, $data)->assertSessionHas('status');
         $this->post($coupon, $data)->assertConflict();
         $id = DB::table('checkout_rules')->where('code', 'TESTCODE')->sole()->id;
+        $this->get($coupon.'/'.$id.'/edit')->assertOk()->assertSee('Edit TESTCODE');
         $edit = $this->get($coupon.'?edit='.$id)->assertOk()->assertSee('Edit TESTCODE');
         $update = ['revision' => $edit->viewData('revision'), 'active' => '0'] + $data;
         $this->post($coupon, $update)->assertSessionHas('status');
@@ -112,10 +113,12 @@ class AdminPortalTest extends TestCase
         $seller = SellerAccount::create(['legal_business_name' => 'One Store', 'slug' => 'one-store', 'status' => 'approved']);
         SellerAccount::create(['legal_business_name' => 'Other Store', 'slug' => 'other-store', 'status' => 'approved']);
         $url = '/admin/seller-groups';
+        $this->actingAs($this->account('support_agent'))->get('/admin/sellers/groups/create')->assertForbidden();
         $data = ['name' => 'Books', 'current_password' => 'password'];
         $this->actingAs($this->account('finance_admin'))->post($url, $data)->assertForbidden();
         $this->actingAs($this->account('super_admin'))->post($url, $data)->assertSessionHas('status');
         $this->post($url, $data)->assertSessionHasErrors('name');
+        $this->get('/admin/sellers/groups/create')->assertOk()->assertSee('Group name');
         $id = DB::table('seller_groups')->sole()->id;
         $path = $url.'/'.$seller->id;
         $assign = ['group_id' => $id, 'revision' => 0] + $data;
@@ -138,6 +141,7 @@ class AdminPortalTest extends TestCase
         $password = ['current_password' => 'password'];
         $this->post('/admin/notices', $password + ['template_name' => 'Readers', 'subject' => 'Hi :name', 'topic' => 'marketing', 'active' => 0, 'channel' => 'email', 'revision' => 0, 'body' => 'Hello :name. Preferences :link'])->assertSessionHas('status');
         $version = DB::table('notice_templates')->sole()->id;
+        $this->get('/admin/campaigns/create')->assertOk()->assertSee('Campaign name');
         $this->post('/admin/campaigns', $password + ['template_id' => $version, 'name' => 'Scheduled'])->assertSessionHas('status');
         DB::table('notification_preferences')->insert(['user_id' => $buyer->id, 'email' => true, 'marketing' => true, 'updated_at' => now()]);
         $path = '/admin/campaigns/'.DB::table('marketing_campaigns')->sole()->id;
@@ -507,6 +511,9 @@ class AdminPortalTest extends TestCase
         $this->get('/pages/about-us')->assertNotFound();
         $this->get('/sitemap.xml')->assertOk()->assertStreamed();
         $this->get($url.'?edit=1')->assertOk()->assertSee('Sample about');
+        $this->get($url.'/create?kind=banner')->assertOk()->assertSee('Desktop image');
+        $this->get($url.'/1/edit')->assertOk()->assertSee('Sample about');
+        $this->get($url.'?search=absent')->assertDontSee('Sample about');
         $this->post($url.'/1', ['active' => 1, 'version' => 1] + $data)->assertSessionHas('status');
         $this->get('/pages/about-us')->assertOk()->assertSee($data['body'])->assertDontSee($data['body'], false);
         $this->post($url, ['kind' => 'faq', 'slug' => 'demo-question', 'active' => 1, 'title' => 'Sample question'] + $data)->assertSessionHas('status');
@@ -632,7 +639,7 @@ class AdminPortalTest extends TestCase
         $data['directory'] = ['country' => 'India', 'region_state' => 'Kerala', 'zone' => 'Central', 'service_language' => 'Malayalam'];
         $data['display_labels'] = ['return_accepted' => ['label' => 'Awaiting parcel', 'position' => 3, 'active' => 1], 'refund_completed' => ['label' => 'Refund recorded', 'position' => 2, 'active' => 1], 'confirmed' => ['label' => 'Accepted <test>', 'position' => 0, 'active' => 1, 'description' => 'Recorded'], 'cancelled' => ['label' => 'Do not show', 'position' => 1, 'active' => 0]];
         $this->post('/admin/settings', $data)->assertSessionHas('status');
-        $this->get('/admin/locations')->assertOk()->assertSee('Kerala')->assertSee('Central')->assertSee('Malayalam');
+        $this->get('/admin/locations/create')->assertOk()->assertSee('Kerala')->assertSee('Central')->assertSee('Malayalam');
         $this->get('/account/cancellations')->assertOk()->assertSee('Awaiting parcel')->assertSee('Refund recorded')->assertSee('Complete')->assertSee('Pending')->assertSee('Replacement sent')->assertSee('Credit issued');
         $this->get('/account/orders')->assertOk()->assertSee('Accepted &lt;test&gt;', false)->assertDontSee('Do not show')->assertSee('value="confirmed"', false);
 
@@ -714,6 +721,7 @@ class AdminPortalTest extends TestCase
         $data = ['request_key' => (string) Str::uuid(), 'value_minor' => 1000, 'currency' => 'INR', 'recipient' => 'voucher@example.test', 'issue_on' => today()->toDateString(), 'expires_on' => today()->addDay()->toDateString(), 'current_password' => 'password'];
         $this->actingAs($this->account('support_agent'))->get($url)->assertForbidden();
         $this->actingAs($this->account('finance_admin'))->get($url)->assertOk()->assertDontSee('Create voucher draft');
+        $this->get('/admin/vouchers/create')->assertForbidden();
         $this->post($url, $data)->assertForbidden();
         $this->actingAs($this->account('super_admin'))->post($url, ['value_minor' => 0, 'currency' => 'USD', 'expires_on' => '2000-01-01'] + $data)->assertSessionHasErrors(['value_minor', 'currency', 'expires_on']);
         $this->post($url, $data)->assertSessionHas('status');
@@ -866,6 +874,8 @@ Two'])->assertSessionHas('status');
         $this->post($path, $data + ['choices' => 'One'])->assertSessionHasErrors('label');
         $this->get($path)->assertOk()->assertSee('Reader &lt;script&gt;', false)->assertSee('One, Two');
         $field = DB::table('customer_fields')->sole();
+        $this->get($path.'/create')->assertOk()->assertSee('Create field');
+        $this->get($path.'/'.$field->id.'/edit')->assertOk()->assertSee('One, Two')->assertSee('Update field');
         $edit = ['active' => 0, 'required' => 0, 'position' => 2, 'revision' => 1];
         $this->post($path.'/'.$field->id, $edit + ['kind' => 'text'])->assertSessionHasErrors('kind');
         $this->post($path.'/'.$field->id, $edit)->assertSessionHas('status');
@@ -913,6 +923,12 @@ Two'])->assertSessionHas('status');
         $this->actingAs($staff)->post($path, $create)->assertForbidden();
         $this->actingAs($admin)->post($path, $create)->assertSessionHas('status');
         $id = DB::table('customer_groups')->value('id');
+        $this->get($path)->assertOk()->assertSee('Readers')->assertDontSee('name="description"', false);
+        $this->getJson($path.'?sort=invalid')->assertUnprocessable()->assertJsonValidationErrors('sort');
+        $this->get($path.'/create')->assertOk()->assertSee('Create group');
+        $this->get($path.'/'.$id.'/edit')->assertOk()->assertSee('Save Readers');
+        $this->actingAs($staff)->get($path.'/'.$id.'/edit')->assertForbidden();
+        $this->actingAs($admin);
         $this->get('/admin/customers?group='.$id)->assertOk()->assertSee($customer->name)->assertSee('Readers (automatic)')->assertDontSee('<script>bad()', false);
         $report = '/admin/customers?group='.$id.'&status=active&format=';
         $csv = $this->get($report.'csv')->assertOk()->streamedContent();
@@ -926,6 +942,10 @@ Two'])->assertSessionHas('status');
         $this->post($path, ['name' => 'Other', 'previous_default' => $id] + $create)->assertSessionHas('status');
         $default = DB::table('customer_groups')->where('default_slot', true)->sole();
         $this->assertSame('Other', $default->name);
+        $this->get($path.'?sort=reverse')->assertOk()->assertSeeInOrder(['Readers', 'Other']);
+        $this->get($path.'?sort=name')->assertOk()->assertSeeInOrder(['Other', 'Readers']);
+        $this->get($path.'?sort=newest')->assertViewHas('groups', fn ($groups): bool => $groups->first()->id === $default->id);
+        $this->get($path.'?sort=oldest')->assertViewHas('groups', fn ($groups): bool => $groups->first()->id === $id);
         $assign = ['previous' => 0, 'group_id' => $id];
         $this->actingAs($staff)->patch('/admin/customers/'.$admin->id.'/membership', $assign)->assertNotFound();
         $this->patch($membership, $assign)->assertSessionHas('status');
@@ -1044,6 +1064,9 @@ Two'])->assertSessionHas('status');
         $data = ['role' => 'super_admin', 'status' => 'active', 'version' => 0, 'current_password' => 'password'];
         $this->actingAs($operator)->post('/admin/staff/'.$operator->id, $data)->assertForbidden();
         $this->actingAs($super)->get('/admin/staff')->assertOk()->assertSee('Roles and permissions');
+        $this->get('/admin/staff/create')->assertOk()->assertSee('Work email');
+        $this->get('/admin/staff/'.$super->id.'/edit')->assertForbidden();
+        $this->get('/admin/staff/'.$operator->id.'/edit')->assertOk()->assertSee('Confirm access change');
         $this->post('/admin/staff/'.$super->id, ['status' => 'suspended'] + $data)->assertForbidden();
         $this->post('/admin/staff', ['name' => 'New staff', 'email' => 'new@example.test', 'role' => 'support_agent'] + $data)->assertSessionHas('status');
         $new = User::where('email', 'new@example.test')->firstOrFail();
@@ -1068,11 +1091,30 @@ Two'])->assertSessionHas('status');
         }
         $url = '/admin/catalogue/categories?state=yes&sort=reverse&search=books';
         $this->get($url)->assertOk()->assertSeeInOrder(['books-21', 'books-20'])->assertDontSee('books-22')->assertDontSee('books-01')->assertSee('page=2');
-        $this->get($url.'&page=2')->assertOk()->assertSee('books-01')->assertDontSee('books-21');
+        $this->get($url.'&page=2')->assertOk()->assertSee('books-11')->assertDontSee('books-01');
+        $this->get($url.'&page=3')->assertOk()->assertSee('books-01')->assertDontSee('books-21');
         $this->get('/admin/catalogue/categories?state=no')->assertOk()->assertSee('books-22')->assertDontSee('books-21');
         $this->get('/admin/catalogue/brands?sort=newest')->assertOk();
         $this->get('/admin/catalogue/attributes?state=no')->assertOk()->assertSee('Filterable');
         $this->getJson('/admin/catalogue/categories?sort=invalid&state=invalid')->assertUnprocessable()->assertJsonValidationErrors(['sort', 'state']);
+    }
+
+    public function test_catalogue_forms_and_filtered_pages(): void
+    {
+        $url = '/admin/catalogue/categories';
+        $this->actingAs($this->account('support_agent'))->get($url.'/create')->assertForbidden();
+        $this->get($url.'/1/edit')->assertForbidden();
+        $this->actingAs($this->account('operations_admin'));
+        $this->get($url)->assertOk()->assertSee('No categories saved yet.');
+        foreach (range(1, 12) as $number) {
+            $category = Category::create(['name' => 'Sample '.$number, 'slug' => 'sample-'.$number]);
+        }
+        $this->get($url.'?search=Sample&per_page=10')->assertOk()->assertSee('Add New Category')->assertDontSee('name="slug"', false)->assertSee('page=2')->assertSee('search=Sample');
+        $this->get($url.'?per_page=11')->assertViewHas('records', fn ($records): bool => $records->perPage() === 10);
+        $this->get($url.'?per_page=25')->assertViewHas('records', fn ($records): bool => $records->count() === 12);
+        $this->get($url.'/create')->assertOk()->assertSee('Root category');
+        $this->get($url.'/'.$category->id.'/edit')->assertOk()->assertSee('value="sample-12"', false);
+        $this->get($url.'?search=absent')->assertSee('No matching categories');
     }
 
     public function test_taxonomy_permissions_unique_slugs_and_parent_cycles(): void
@@ -1105,7 +1147,7 @@ Two'])->assertSessionHas('status');
         $this->post($mapping, $values)->assertSessionHas('status');
         $this->post($mapping, ['sort_order' => 3] + $values)->assertSessionHas('status');
         $this->assertDatabaseCount('category_attributes', 1);
-        $this->get($url)->assertOk()->assertSee('Position 3');
+        $this->get($url.'/'.$parent->id.'/edit')->assertOk()->assertSee('Position 3');
     }
 
     public function test_private_notes_escape_content_and_exclude_warehouse_staff(): void

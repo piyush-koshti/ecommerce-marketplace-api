@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './storefront.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
@@ -142,7 +143,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .brand-strip-heading h2 { margin-top: 7px; font-size: 22px; }
 .brand-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 21px; }
 .brand-pill { padding: 9px 17px; border: 1px solid #e0e7df; border-radius: 99px; background: #fff; color: #607066; font-size: 10px; }
-.site-footer { margin-top: 0; background: #193c2e; color: #dce7df; }
+.site-footer { margin-top: clamp(28px, 4vw, 60px); background: #193c2e; color: #dce7df; }
 .footer-main { display: grid; grid-template-columns: 1.5fr 1fr 1.2fr 1fr; gap: 45px; padding-block: 55px 48px; }
 .footer-brand .brand-mark { background: #dce9df; color: #14213d; }
 .footer-brand .brand-name { color: white; }
@@ -330,3 +331,54 @@ button, a { -webkit-tap-highlight-color: transparent; }
 [data-portal] aside a:hover { text-decoration: underline }
 [data-portal] h2 { margin: 1rem 0; font-size: 1.4rem; font-weight: 650 }
 [data-portal] h3 { font-size: 1.05rem; font-weight: 600 }
+
+#administration a { color: white; overflow-wrap: anywhere; }
+#administration a:hover { background: #115e59; }
+#administration a[aria-current] { color: #134e4a; background: white; box-shadow: inset 4px 0 #14b8a6; font-weight: 700; }
+aside.bg-brand :focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+
+.site-footer :is(.footer-column a, .footer-column span, p, .footer-bottom-inner) { font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.footer-column h3 { font-size: 1rem; }
+@media (max-width: 480px) {
+    .footer-main { grid-template-columns: 1fr; }
+}
+
+[data-checkout] { overflow-wrap: anywhere; }
+[data-checkout] [hidden] { display: none; }
+[data-steps]:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); margin-bottom: 2rem; }
+[data-steps] button { border-bottom: 3px solid #cbd5e1; padding: .75rem .25rem; color: #475569; font-weight: 600; }
+[data-steps] button:enabled { color: #115e59; border-color: #115e59; cursor: pointer; }
+[data-steps] [aria-current] { border-color: #ea580c; background: #fff7ed; color: #14213d; }
+[data-checkout] :focus-visible { outline: 3px solid #0369a1; outline-offset: 2px; }
+[data-edit-address] { text-decoration: underline; color: #9a3412; }
+.coupon-entry, [data-step-actions], [data-methods] { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; }
+.coupon-entry label { flex: 1 1 16rem; }
+.checkout-review:has(.shipment-list) { display: grid; gap: 1.5rem; align-items: start; }
+.shipment-list, .checkout-review aside { display: grid; gap: 1rem; min-width: 0; }
+.shipment-list section, .checkout-review aside { border: 1px solid #cbd5e1; border-radius: 1rem; padding: 1.25rem; background: #f8fafc; }
+.checkout-review h3 { font-weight: 700; font-size: 1.125rem; }
+.checkout-product { padding-top: .75rem; margin-top: .75rem; border-top: 1px solid #cbd5e1; }
+.checkout-review dd { text-align: right; font-variant-numeric: tabular-nums; }
+@media (min-width: 960px) {
+    .checkout-review:has(.shipment-list) { grid-template-columns: minmax(0, 1fr) minmax(340px, 36%); }
+}
+@media (max-width: 480px) {
+    [data-steps] button { font-size: .8rem; }
+    [data-checkout] .button { width: 100%; white-space: normal; }
+}
+
+#main label:has(:required)::before, .checkout-form label:has(:required)::before { content: '* '; color: #9f1239; }
+#main :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+#main :focus-visible { outline: 3px solid #0f766e; outline-offset: 3px; }
+
+@media (min-width: 961px) {
+    .footer-main:has(> :nth-child(3):last-child) { grid-template-columns: 1.5fr 1fr 1fr; }
+}
+
+#main a.underline { text-decoration: underline; text-underline-offset: .2em; }
+#main a.bg-teal-800 { color: white; }
+#main a.bg-teal-800:hover { background-color: #134e4a; }
+
+[data-quote-error] { display: block; margin-top: .25rem; color: #991b1b; }
+:is(#main, [data-checkout]) [aria-invalid="true"] { border-color: #b91c1c; }
+.checkout-product .product-initial { display: inline-grid; place-items: center; width: 2rem; height: 2rem; margin-right: .5rem; border-radius: .5rem; color: #14213d; background: #e2e8f0; }

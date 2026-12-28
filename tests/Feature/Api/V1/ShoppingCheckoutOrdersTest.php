@@ -222,7 +222,15 @@ class ShoppingCheckoutOrdersTest extends TestCase
             ->assertOk()->assertJsonPath('data.items.0.quantity', 2)
             ->assertJsonPath('data.items.0.offer.seller_account.display_name', 'Cart Seller')
             ->assertJsonMissingPath('data.items.0.offer.seller_account.contact_email')
-            ->assertJsonMissingPath('data.items.0.offer.seller_account.reviewer_note');
+            ->assertJsonMissingPath('data.items.0.offer.seller_account.reviewer_note')
+            ->assertJsonMissingPath('data.items_subtotal');
+        $this->getJson('/api/v1/cart?presentation=storefront')->assertOk()
+            ->assertJsonPath('data.items_subtotal', '251.00')
+            ->assertJsonPath('data.items.0.line_subtotal', '251.00')
+            ->assertJsonPath('data.items.0.available', true)
+            ->assertJsonMissingPath('data.items.0.offer.variant.product.media');
+        $offer->update(['status' => 'inactive']);
+        $this->getJson('/api/v1/cart?presentation=storefront')->assertOk()->assertJsonPath('data.items.0.available', false);
 
         $this->withHeader('X-Guest-Cart-Token', str_repeat('x', 48))->getJson('/api/v1/cart')
             ->assertOk()->assertJsonPath('data.items', []);
@@ -235,6 +243,8 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $offer->id, 'quantity' => 1])->assertCreated();
         $this->getJson('/api/v1/cart')->assertOk()->assertJsonPath('data.items.0.quantity', 1);
         $this->postJson('/api/v1/wishlist/items', ['product_id' => $product->id])->assertCreated();
+        $this->getJson('/api/v1/wishlist?presentation=storefront')->assertOk()
+            ->assertJsonPath('data.items.0.product.id', $product->id)->assertJsonMissingPath('data.items.0.product.media');
 
         $other = User::factory()->create();
         Sanctum::actingAs($other);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Api\V1\Checkout\CheckoutConfigurationController;
 use App\Models\CheckoutRule;
+use App\Support\AdminPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,9 +19,12 @@ class AdminCheckoutController extends Controller
         abort_unless($user->hasAdminPermission($type === 'tax' ? 'finance.reconcile' : 'orders.manage'), 403);
     }
 
-    public function index(Request $request, string $type): View
+    public function index(Request $request, string $type, ?int $rule = null): View
     {
         $this->authorizeRule($request, $type);
+        if ($rule !== null) {
+            $request->merge(['edit' => $rule]);
+        }
         $request->validate(['code' => 'nullable|string|max:64', 'seller' => 'nullable|integer|min:0', 'edit' => 'nullable|integer|min:1']);
         $query = CheckoutRule::where('type', $type);
         $source = null;
@@ -40,12 +44,12 @@ class AdminCheckoutController extends Controller
         if ($request->filled('code')) {
             $query->where('code', $type === 'coupon' ? strtoupper($request->input('code')) : $request->input('code'));
         }
-        $rules = $query->latest('id')->paginate(15)->withQueryString();
+        $rules = $query->latest('id')->paginate(AdminPagination::size())->withQueryString();
         $revision = $editing ? $this->revision($editing) : 'new';
         $redemptions = null;
         if ($type === 'coupon') {
             $redemptions = DB::table('coupon_redemptions as r')->join('checkout_rules as c', 'c.id', '=', 'r.checkout_rule_id')
-                ->whereIn('c.id', $rules->pluck('id'))->orderByDesc('r.id')->paginate(20, ['c.code', 'r.order_id', 'r.created_at'], 'usage')->withQueryString();
+                ->whereIn('c.id', $rules->pluck('id'))->orderByDesc('r.id')->paginate(AdminPagination::size(), ['c.code', 'r.order_id', 'r.created_at'], 'usage')->withQueryString();
         }
 
         return view('admin.checkout', compact('rules', 'editing', 'type', 'revision', 'redemptions', 'source'));

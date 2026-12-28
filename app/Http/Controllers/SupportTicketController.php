@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\User;
+use App\Support\AdminPagination;
 use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -83,10 +84,10 @@ class SupportTicketController extends Controller
         foreach (array_filter($filters) as $key => $value) {
             $query->where($key === 'ticket' ? 'id' : $key, $value);
         }
-        $tickets = $query->latest('updated_at')->latest('id')->paginate(20)->withQueryString();
+        $tickets = $query->latest('updated_at')->latest('id')->paginate(AdminPagination::size())->withQueryString();
         $messages = null;
         if (isset($filters['ticket']) && $tickets->isNotEmpty()) {
-            $messages = DB::table('support_messages')->where('support_ticket_id', $filters['ticket'])->latest('id')->paginate(30, ['*'], 'conversation')->withQueryString();
+            $messages = DB::table('support_messages')->where('support_ticket_id', $filters['ticket'])->latest('id')->paginate(AdminPagination::size(), ['*'], 'conversation')->withQueryString();
         }
 
         return view('admin.support', ['tickets' => $tickets, 'messages' => $messages, 'categories' => self::CATEGORIES, 'priorities' => self::PRIORITIES]);

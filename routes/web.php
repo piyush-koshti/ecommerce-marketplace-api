@@ -36,6 +36,8 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         Route::get('activity', 'audits')->middleware('permission:audit_logs.view')->name('activity');
         Route::middleware(['role:super_admin', 'permission:roles.manage'])->controller(AdminSettingsController::class)->group(function (): void {
             Route::get('locations', 'locations')->name('locations');
+            Route::get('locations/create', 'locationForm')->name('locations.create');
+            Route::get('locations/{location}/edit', 'locationForm')->whereNumber('location')->name('locations.edit');
             Route::post('locations/{location?}', 'saveLocation')->whereNumber('location')->middleware('throttle:10,1,locations')->name('locations.save');
             Route::get('settings', 'index')->name('settings');
             Route::post('settings', 'save')->middleware('throttle:5,1,marketplace-settings')->name('settings.save');
@@ -43,6 +45,8 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         });
         Route::middleware(['role:super_admin,operations_admin', 'permission:categories.update'])->controller(StorefrontContentController::class)->group(function (): void {
             Route::get('content', 'index')->name('content');
+            Route::get('content/create', 'index')->name('content.create');
+            Route::get('content/{content}/edit', 'index')->whereNumber('content')->name('content.edit');
             Route::post('content/{content?}', 'save')->whereNumber('content')->middleware('throttle:15,1,content')->name('content.save');
         });
         Route::middleware(['role:super_admin', 'permission:roles.manage'])->controller(AdminNoticeController::class)->group(function (): void {
@@ -50,6 +54,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
             Route::get('marketing', [AdminPortalController::class, 'marketing'])->middleware(['permission:customers.view', 'permission:reports.view'])->name('marketing');
             Route::post('campaigns/deliveries/{delivery}/reconcile', 'reconcileCampaign')->whereNumber('delivery')->middleware(['role:super_admin', 'permission:roles.manage', 'permission:customers.view', 'permission:reports.view', 'throttle:10,1,campaign-reconcile'])->name('campaigns.reconcile');
             Route::get('campaigns', 'campaigns')->middleware(['permission:customers.view', 'permission:reports.view'])->name('campaigns');
+            Route::get('campaigns/create', 'campaigns')->middleware(['permission:customers.view', 'permission:reports.view'])->name('campaigns.create');
             Route::post('campaigns/{campaign?}', 'campaign')->whereNumber('campaign')->middleware(['permission:customers.view', 'permission:reports.view', 'throttle:10,1,campaigns'])->name('campaigns.save');
             Route::get('notices', 'index')->name('notices');
             Route::post('notices', 'save')->middleware('throttle:10,1,notice-settings')->name('notices.save');
@@ -64,10 +69,13 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         Route::post('inventory/{offer}', [AdminInventoryController::class, 'adjust'])->middleware(['role:super_admin,warehouse_fulfilment', 'permission:inventory.view', 'permission:inventory.manage', 'throttle:10,1,inventory-corrections'])->name('inventory.adjust');
         Route::middleware('role:super_admin,operations_admin,finance_admin')->controller(AdminCheckoutController::class)->group(function (): void {
             Route::get('checkout/{type}', 'index')->whereIn('type', ['shipping', 'coupon', 'tax'])->name('checkout');
+            Route::get('checkout/{type}/create', 'index')->whereIn('type', ['shipping', 'coupon', 'tax'])->name('checkout.create');
+            Route::get('checkout/{type}/{rule}/edit', 'index')->whereIn('type', ['shipping', 'coupon', 'tax'])->whereNumber('rule')->name('checkout.edit');
             Route::post('checkout/{type}', 'save')->whereIn('type', ['shipping', 'coupon', 'tax'])->middleware('throttle:10,1,checkout-admin')->name('checkout.save');
         });
         Route::middleware(['role:super_admin,finance_admin', 'permission:finance.view'])->controller(AdminFinanceController::class)->group(function (): void {
             Route::get('vouchers', [AdminVoucherController::class, 'index'])->name('vouchers');
+            Route::get('vouchers/create', [AdminVoucherController::class, 'create'])->middleware(['role:super_admin', 'permission:finance.reconcile'])->name('vouchers.create');
             Route::post('voucher-entries/{entry}/restore', [AdminVoucherController::class, 'restore'])->whereNumber('entry')->middleware(['role:finance_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-restore'])->name('vouchers.restore');
             Route::post('vouchers/{voucher}/{decision}', [AdminVoucherController::class, 'decide'])->whereNumber('voucher')->whereIn('decision', ['approve', 'cancel', 'recover'])->middleware(['role:finance_admin', 'permission:finance.reconcile', 'throttle:10,1,voucher-finance'])->name('vouchers.decide');
             Route::post('vouchers/{voucher}/preview', [AdminVoucherController::class, 'preview'])->whereNumber('voucher')->middleware(['role:super_admin', 'permission:finance.reconcile', 'permission:roles.manage', 'throttle:10,1,voucher-preview'])->name('vouchers.preview');
@@ -88,6 +96,8 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         });
         Route::middleware(['role:super_admin', 'permission:roles.view,permissions.view'])->group(function (): void {
             Route::get('staff', [AdminStaffController::class, 'index'])->name('staff');
+            Route::get('staff/create', [AdminStaffController::class, 'form'])->middleware('permission:roles.manage')->name('staff.create');
+            Route::get('staff/{account}/edit', [AdminStaffController::class, 'form'])->whereNumber('account')->middleware('permission:roles.manage')->name('staff.edit');
             Route::post('staff/{account?}', [AdminStaffController::class, 'save'])->whereNumber('account')
                 ->middleware(['permission:roles.manage', 'throttle:5,1,staff-access'])->name('staff.save');
         });
@@ -114,7 +124,10 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
             Route::post('categories/{category}/mapping', [AdminTaxonomyController::class, 'mapAttribute'])->whereNumber('category')->middleware('permission:categories.update,attributes.view')->name('taxonomy.map');
             Route::post('orders/{order}/document', [InvoiceController::class, 'download'])->middleware(['permission:orders.view,orders.manage', 'throttle:15,1,admin-documents'])->name('document');
             Route::get('catalogue/{section}', [AdminTaxonomyController::class, 'index'])->whereIn('section', ['categories', 'brands', 'attributes'])->name('taxonomy');
+            Route::get('catalogue/{section}/create', [AdminTaxonomyController::class, 'form'])->whereIn('section', ['categories', 'brands', 'attributes'])->name('taxonomy.create');
+            Route::get('catalogue/{section}/{record}/edit', [AdminTaxonomyController::class, 'form'])->whereIn('section', ['categories', 'brands', 'attributes'])->whereNumber('record')->name('taxonomy.edit');
             Route::post('catalogue/{section}/{record?}', [AdminTaxonomyController::class, 'save'])->whereIn('section', ['categories', 'brands', 'attributes'])->whereNumber('record')->name('taxonomy.save');
+            Route::view('sellers/groups/create', 'admin.seller-group-form')->middleware(['permission:sellers.view', 'permission:sellers.approve'])->name('seller.group.create');
             Route::post('seller-groups/{seller?}', [AdminReviewController::class, 'sellerGroup'])->whereNumber('seller')->middleware(['permission:sellers.view', 'permission:sellers.approve', 'throttle:10,1,seller-groups'])->name('seller.group');
             Route::get('sellers', [AdminReviewController::class, 'sellers'])->middleware('permission:sellers.view')->name('sellers');
             Route::get('products', [AdminReviewController::class, 'products'])->middleware('permission:products.view')->name('products');
@@ -124,7 +137,12 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
             Route::post('products/{product}/review', [AdminReviewController::class, 'reviewProduct'])->whereNumber('product')->middleware('permission:products.approve')->name('product.review');
         });
         Route::middleware(['role:super_admin', 'permission:customers.view,customers.update'])->group(function (): void {
+            Route::get('customer-groups', 'customerGroups')->name('groups.index');
+            Route::get('customer-groups/create', 'customerGroupForm')->name('groups.create');
+            Route::get('customer-groups/{group}/edit', 'customerGroupForm')->whereNumber('group')->name('groups.edit');
             Route::get('customer-fields', [AdminCustomerFieldController::class, 'index'])->name('fields.index');
+            Route::get('customer-fields/create', [AdminCustomerFieldController::class, 'form'])->name('fields.create');
+            Route::get('customer-fields/{field}/edit', [AdminCustomerFieldController::class, 'form'])->whereNumber('field')->name('fields.edit');
             Route::post('customer-fields/{field?}', [AdminCustomerFieldController::class, 'save'])->whereNumber('field')->middleware('throttle:20,1')->name('fields.save');
         });
         Route::post('customer-groups/{group?}', 'saveCustomerGroup')->whereNumber('group')->middleware(['role:super_admin', 'permission:customers.view,customers.update', 'throttle:20,1'])->name('groups.save');

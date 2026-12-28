@@ -1,5 +1,6 @@
 <x-admin-shell title="Inventory">
     <form class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <x-admin-size :reset="true" />
         <label>Stock updated from (UTC)<input type="date" name="from" value="{{ request('from') }}"></label>
         <label>Through (UTC)<input type="date" name="until" value="{{ request('until') }}"></label>
         <label>Category ID including descendants<input type="number" min="1" name="category_id" value="{{ request('category_id') }}"></label>
@@ -45,7 +46,7 @@
     @empty
         <p>No matching stock.</p>
     @endforelse
-    {{ $items->links() }}
+    <x-admin-pages :records="$items" />
     @if($movements)
         @if($version !== null && auth()->user()->hasAdminPermission('inventory.manage'))
             <details class="my-4 rounded-xl bg-white p-5">
@@ -71,6 +72,6 @@
         @empty
             <p>No stock movements recorded.</p>
         @endforelse
-        {{ $movements->links() }}
+        <x-admin-pages :records="$movements" />
     @endif
 </x-admin-shell>

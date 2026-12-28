@@ -1,3 +1,22 @@
+## 28 December 2026 | Premium storefront local verification complete | development 8e7632c
+
+Preserved the previous uncommitted admin and checkout work. Entry 54 modified and 13 untracked. Handover 67 modified and 15 untracked, nothing staged. No Git writes. The owner should review the combined changes before manual commit.
+
+Stable isolated PHPUnit 228/228 with 3,927 assertions in 234.695 s. Focused 8/62 overlaps. Chromium at 390, 768 and 1440 passed catalogue, account, shopping and checkout scenarios plus four synthetic logins. See %TEMP%\premium-full.log and %TEMP%\marketplace-premium-28.zip (28 PNGs). Existing isolated MySQL evidence retained with zero settlement difference. Pint, JS syntax and Vite passed. Offline Composer audit unavailable.
+
+See ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md and PHASE_15_FINAL_QA_REPORT.md. Next complete docs/implementation/MANUAL_QA_CHECKLIST.md including real-device accessibility, long content, recovery, account and after-sales review. Refresh dependency advisories in an approved environment. Original 43/44 and supplementary 359/366 unchanged. No production clearance.
+
+Suggested combined commit message
+Standardize admin management and modernize responsive storefront and quoted checkout
+
+Earlier entries below are historical.
+
+## 28 December 2026 | Administration and storefront integration
+
+Recovered development at 8e7632c and preserved the four earlier launcher edits. Dedicated administration pages, shared filtering and pagination, accessible active navigation, conditional contact footer and a four-step server-quoted checkout are implemented. The module inventory and workflow exceptions are in ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md.
+
+Final stable SQLite regression passed 227 tests and 3,911 assertions. Focused admin verification separately passed 6 tests and 161 assertions. Isolated MySQL verified 71 migrations, 96 tables and zero settlement difference. Chromium passed admin, customer, seller and finance scenarios. See PHASE_15_FINAL_QA_REPORT.md for limitations and evidence. Next owner action is the isolated walkthrough in docs/implementation/MANUAL_QA_CHECKLIST.md. No Git writes or deployment.
+
 ## 27 December 2026 | Final local verification | development 57a74de
 
 Development HEAD 57a74de6736d89cfdd1a14ce133acb5927cfa90d matched the local origin/development reference. SQLite 226 tests and 3850 assertions passed once. Focused run 4 tests and 250 assertions. MySQL 71 migrations, 96 restored tables and settlement difference zero. Chromium covered selected admin, seller and buyer workflows at 390, 768 and 1440 px. Voucher recovery, split, full reversal and partial review passed. Fixed missing DELETE forwarding in the local HTTPS harness, verified address ownership, and added isolated manual startup. No application behavior changes. See PHASE_15_FINAL_QA_REPORT.md for journey evidence and limitations.

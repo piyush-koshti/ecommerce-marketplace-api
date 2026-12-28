@@ -6,6 +6,7 @@ use App\Models\InventoryItem;
 use App\Models\SellerOffer;
 use App\Services\MarketplaceExport;
 use App\Services\ReportFilters;
+use App\Support\AdminPagination;
 use App\Support\MarketplaceLabels;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -66,12 +67,12 @@ class AdminInventoryController extends Controller
 
             return app(MarketplaceExport::class)->download($query, ['id', 'seller_account_id', 'product_id', 'product_variant_id', 'seller_offer_id', 'seller_sku', 'quantity_on_hand', 'quantity_reserved', 'quantity_damaged', 'low_stock_threshold', 'active_holds', 'last_count', 'available', 'discrepancy'], 'inventory', $filters['format']);
         }
-        $items = $query->latest('id')->paginate(20)->withQueryString();
+        $items = $query->latest('id')->paginate(AdminPagination::size())->withQueryString();
         $movements = null;
         $version = null;
         if (isset($filters['seller_offer_id']) && $items->isNotEmpty()) {
             $version = InventoryItem::whereKey($items->first()->id)->where('quantity_on_hand', $items->first()->quantity_on_hand)->value('lock_version');
-            $movements = DB::table('stock_movements')->where('inventory_item_id', $items->first()->id)->latest('id')->paginate(25, ['created_at', 'movement_type', 'quantity_before', 'quantity_after'], 'history')->withQueryString();
+            $movements = DB::table('stock_movements')->where('inventory_item_id', $items->first()->id)->latest('id')->paginate(AdminPagination::size(), ['created_at', 'movement_type', 'quantity_before', 'quantity_after'], 'history')->withQueryString();
         }
 
         $stockLabels = MarketplaceLabels::display(true);

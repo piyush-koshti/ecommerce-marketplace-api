@@ -1,3 +1,55 @@
+## 28 December 2026 | Premium storefront regression
+
+The final consolidated PHPUnit run passed **228/228 tests with 3,927 assertions** in 234.695 seconds on isolated in-memory SQLite. Exit code 0. No files in app, resources, tests, routes, config or public/build changed during the run. This includes backup verification. The focused development run passed 8 tests with 62 assertions and overlaps the suite. Logs in Windows TEMP are premium-full.log and premium-focused.log.
+
+| Chromium evidence in Windows TEMP | Result |
+| --- | --- |
+| premium-storefront.log | Passed home, keyboard departments, mobile menu, auth page rendering, dashboard, category, search, price filter, sort, page two, gallery, specifications, option selection, comparison, wishlist and cart add, update and remove. |
+| premium-address.log | Passed synthetic address ownership, dismissal and confirmed removal. |
+| premium-multi.log | Passed separate billing validation, invalid coupon, removal, missing tax, network failure, expired and stale quotes, unavailable payment, refreshed quote, synthetic INR 272.00 order, order detail and seller stock isolation. |
+| premium-login.log | Passed staff, finance, seller and customer login, dashboard and rejection checks with temporary sessions and tokens. |
+
+Responsive checks exercised 390, 768 and 1440 px. Fixed legacy rules hiding mobile cart actions and mobile pagination, clipping category art and wrapping Compare. The catalogue run passed again after adding variant specifications. Browser checks sample key journeys. They do not certify every route, assistive technology, browser or device.
+
+**Visual evidence** is in %TEMP%\marketplace-premium-28 and %TEMP%\marketplace-premium-28.zip, 28 synthetic PNGs. Desktop examples include homepage.png, navigation.png, catalogue.png, search.png, product.png, cart.png, address.png, delivery.png, payment.png, confirmation.png, login.png, account.png and order.png. Mobile examples include mobile-homepage.png, mobile-catalogue.png, mobile-product.png, mobile-cart.png, mobile.png (delivery) and review.png.
+
+Pint dirty, JavaScript syntax and Vite production passed. The optional fontaine warning remains. The offline npm check printed zero vulnerabilities. Offline Composer audit could not complete. Neither lockfile changed. Retain the preceding audit evidence and refresh advisories before release. The existing isolated market-mysql.log confirms 71 migrations, 96 tables, contention checks and settlement net 12,000 minor units with zero difference. No schema or transaction changes required replay. No production or development data audit was performed.
+
+Acceptance remains 43/44 original and 359/366 supplementary. Owner walkthrough and all external production gates remain open.
+
+## 28 December 2026 | Consolidated local verification
+
+**Passed on development at 8e7632c with uncommitted changes.** The final in-memory SQLite PHPUnit run passed 227 of 227 tests with 3,911 assertions in 250.926 seconds. The process exited successfully. The log is in %TEMP%\market-resume-full.log. The focused admin run in market-resume-focused.log passed 6 tests with 161 assertions. These tests overlap the suite and are excluded from its count.
+
+### Regression investigation
+
+The earlier 226/227 run failed during encrypted application backup. That command hashes application sources, adds them to the ZIP and checks the archive against those hashes. Simultaneous edits or rebuilding public/build can invalidate or remove an input. The archive command suppressed the original exception, so the precise failing file is unknown. The standalone backup test passed with 13 assertions. The recovered frozen build then passed 227 tests with 3,900 assertions. After the final changes, Pint and Vite ran before the last full run. No files in app, resources, routes, tests, config or public/build had modification times newer than the start of that run. No archive checks were relaxed.
+
+### Browser and integration evidence
+
+All log names below are in Windows TEMP. These are synthetic local checks.
+
+| Evidence | Observed result |
+| --- | --- |
+| market-resume-nav.log | Chromium session, menu, active text and background checks passed at 390, 768 and 1440 px. Admin forms and confirmation dialogs exercised. |
+| market-resume-catalogue.log | Customer filters, attributes, categories, brands, pagination, moderation, voucher history, staff permissions and activity passed. |
+| market-resume-quote2.log | Header and footer responsive checks, billing validation, invalid coupon 422, removal, unmatched tax block and address preservation passed. Network outage, expired quote, empty payment methods and delayed response were simulated in Chromium. An actual local quote refresh followed. Two sellers, INR 272.00 COD order, confirmation and stock isolation passed. |
+| market-login.log | Four synthetic contexts authenticated. Rejection checks, web sessions and API tokens verified in the temporary SQLite fixture. |
+| market-fields.log | Custom field retirement and preservation, order and return display settings, seller GST reconciliation, export and PDFs passed. |
+| market-seller-browser.log | Profile review, seller orders, inventory, staff, finance and reports passed. |
+| market-finance.log | Masked exports, scoped statements, rejection workflows, synthetic partial refund and commission reversal passed. |
+| market-mysql.log | Isolated MySQL 8.4.13 instance qa-mysql-71ac4320a0b4 verified 71 migrations, 96 tables, keys, indexes, contention, backup replay and reconciliation. Settlement net 12,000 minor units, difference zero. Synthetic voucher containment left 400 minor units. No relevant schema or accounting changes followed. |
+
+The failed first browser expiry simulation was a test interception issue. A single handler now selects the fixture scenario and is detached before submitting a fresh quote. An earlier Vite manifest error occurred during a concurrent asset rebuild. The subsequent completed-build browser runs passed. The owner's original failed browser request cannot be attributed to a specific cause without that request. Missing applicable tax or shipping rules legitimately block placement.
+
+Pint, JavaScript syntax checks for admin.js and checkout.js, production Vite build, Git whitespace check and additional untracked-file whitespace scan passed. Vite warned that optional font optimization was unavailable. No dependency changes. Authorization, password confirmation, session isolation, masked finance exports and CSRF rejection were exercised. No live gateway, real voucher redemption, courier, external messaging or production acceptance was attempted.
+
+### Evidence and decision
+
+The 16 screenshots are in %TEMP%\marketplace-ui-28 and %TEMP%\marketplace-ui-28-resumed.zip. Categories, brands and attributes each have list, create and edit PNGs. The other files are home.png, address.png, delivery.png, mobile.png, review.png, payment.png and confirmation.png. The payment screenshot shows the synthetic COD path. No live payment evidence is implied.
+
+The working tree is ready for owner review and manual local commit after checking the diff and including the new files. No approval for release. Start the remaining owner walkthrough in docs/implementation/MANUAL_QA_CHECKLIST.md. Check very large category trees, browser history and reload, keyboard and screen-reader behavior, and physical launcher shutdown. The responsive tests sample real workflows and do not certify every control or browser. Existing external blockers and acceptance totals remain unchanged.
+
 ## 27 December 2026 | Final local verification | development 57a74de
 
 Baseline 57a74de6736d89cfdd1a14ce133acb5927cfa90d matched origin/development locally. Two pre-existing .pyc files remain untracked in tests/__pycache__/. No staging, commits, deployment, development database or workbook edits. See docs/implementation/MANUAL_QA_CHECKLIST.md for setup, routes, synthetic accounts and owner procedures. All passes below are local automation. Owner acceptance is pending throughout.

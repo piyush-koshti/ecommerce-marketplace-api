@@ -1,5 +1,6 @@
 <x-admin-shell title="Product reviews">
     <form class="grid gap-4 sm:grid-cols-2">
+        <x-admin-size :reset="true" />
         <label>Product ID<input type="number" min="1" name="product_id" value="{{ request('product_id') }}"></label>
         <label>Customer ID<input type="number" min="1" name="user_id" value="{{ request('user_id') }}"></label>
         <label>Status<select name="status">
@@ -39,5 +40,5 @@
     @empty
         <p>No matching reviews.</p>
     @endforelse
-    {{ $reviews->links() }}
+    <x-admin-pages :records="$reviews" />
 </x-admin-shell>

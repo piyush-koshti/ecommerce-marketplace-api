@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Product;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class StorefrontContent
 {
@@ -20,6 +23,18 @@ class StorefrontContent
         }
 
         return $attributes->get('marketplace_preferences');
+    }
+
+    /** @param Collection<int, Product> $products */
+    public function attachProductImages(Collection $products): void
+    {
+        $visible = $products->where('status', 'approved');
+        $visible->load(['media' => fn ($query) => $query->where('disk', 'public')->orderBy('id')->limit(1)]);
+        foreach ($visible as $product) {
+            $image = $product->media->first();
+            $product->setAttribute('image_url', $image ? Storage::disk('public')->url($image->path) : null);
+            $product->unsetRelation('media');
+        }
     }
 
     public function published(string $kind): Builder
