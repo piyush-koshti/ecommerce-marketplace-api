@@ -267,6 +267,115 @@ def verify(directory, address, db, password, fixture_env):
                 data.execute("insert into users(name,email,email_verified_at,password) select 'Owner','owner@example.test',CURRENT_TIMESTAMP,password from users where id=2")
                 data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(3,1,'owner','active')")
                 data.execute("insert into user_roles(user_id,role_id) select 3,id from roles where name='seller_owner'")
+            if os.getenv("QA_JOURNEY") == "catalogue":
+                cleanup.callback(browser.close)
+                page = browser.new_page()
+                page.set_default_timeout(10000)
+                page.goto(origin + "/admin/login")
+                page.get_by_label("Email").fill("staff@example.test")
+                page.get_by_label("Password", exact=True).fill(password)
+                page.get_by_role("button", name="Sign in").click()
+                page.wait_for_url(origin + "/admin*")
+                art = browser.new_page(viewport={"width":320,"height":200})
+                files = []
+                for colour, title in [("#123054","Books"),("#ae4814","Reading")]:
+                    art.set_content(f'<body style="background:{colour};color:white;text-align:center;font:36px Georgia;padding:60px">{title}</body>')
+                    files.append(dict(name=title+".png",mimeType="image/png",buffer=art.screenshot()))
+                art.close()
+
+                def visit(path):
+                    response = page.goto(origin + path)
+                    assert response.ok, (path,response.status)
+
+                def shot(name):
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
+                    capture(page, name + "-" + str(width))
+
+                def loaded(selector):
+                    photo = page.locator(selector).first
+                    photo.scroll_into_view_if_needed()
+                    photo.evaluate("img => img.decode()")
+                    assert photo.evaluate("img => img.naturalWidth > 0")
+
+                for width in (390,768,1440):
+                    page.set_viewport_size({"width":width,"height":900})
+                    visit("/admin/catalogue/categories/1/edit")
+                    page.locator('[name=image]').set_input_files(files[0])
+                    page.get_by_role("button", name="Update category",exact=True).click()
+                    page.get_by_role("button",name="Confirm",exact=True).click()
+                    page.wait_for_url("**/admin/catalogue/categories", timeout=30000)
+                    visit("/admin/catalogue/categories/1/edit")
+                    page.reload()
+                    loaded('img[src*="catalogue/categories"]')
+                    shot("category-admin")
+                    visit("/")
+                    page.reload()
+                    loaded(".category-photo")
+                    shot("category-home")
+                    visit("/admin/products/create")
+                    shot("add-product")
+                    visit("/admin/products/1/edit")
+                    shot("edit-product")
+                    page.get_by_role("button",name="Images",exact=True).click()
+                    if width == 390:
+                        page.locator('[name="photos[]"]').set_input_files(files)
+                        loaded("[data-previews] img")
+                        page.get_by_role("button",name="Save",exact=True).click()
+                        page.get_by_role("button",name="Confirm",exact=True).click()
+                        page.wait_for_url("**/admin/products")
+                        visit("/admin/products/1/edit")
+                        page.get_by_role("button",name="Images",exact=True).click()
+                    loaded("[data-catalogue] img")
+                    assert page.locator("[data-catalogue] img").count() == 2
+                    shot("images")
+                    visit("/admin/products")
+                    loaded("tbody img")
+                    shot("products")
+                    page.locator('[data-filter-toggle]').click()
+                    shot("products-filter")
+                    for path,name in [("","statuses"),("/create","add-status"),("/confirmed/edit","edit-status")]:
+                        visit("/admin/order-statuses"+path)
+                        shot(name)
+                    visit("/admin/orders")
+                    page.locator('[data-filter-toggle]').click()
+                    page.locator('select[name=status]').select_option("confirmed")
+                    shot("order-filter")
+                    print("Catalogue passed",width,flush=True)
+                page = browser.new_page()
+                page.set_default_timeout(15000)
+                visit("/")
+                page.evaluate("""async password => {
+                    const response = await fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({login:'author@example.test',password})})
+                    if (!response.ok) throw new Error('QA login ' + response.status)
+                    sessionStorage.setItem('marketplace_access_token',(await response.json()).data.access_token)
+                }""",password)
+                for width in (390,768,1440):
+                    page.set_viewport_size({"width":width,"height":900})
+                    visit("/")
+                    loaded(".product-card img")
+                    visit("/products?q=Browser")
+                    loaded(".product-card img")
+                    visit("/products/browser-fixture")
+                    loaded("[data-gallery-main]")
+                    page.locator("[data-gallery-item]").last.click()
+                    loaded("[data-gallery-main]")
+                    if width == 390:
+                        page.locator(".detail-info [data-compare]").click()
+                        loaded("[data-lists] img")
+                        visit("/products/browser-fixture")
+                        page.locator("[data-offer-select]").select_option("2")
+                        with page.expect_response("**/wishlist/items") as wish:
+                            page.locator(".detail-info [data-wishlist-add]").click()
+                        assert wish.value.ok
+                        with page.expect_response("**/cart/items") as cart:
+                            page.locator("[data-detail-add]").click()
+                        assert cart.value.ok
+                    visit("/wishlist")
+                    loaded("img.wish-photo")
+                    visit("/cart")
+                    loaded("img.cart-photo")
+                    print("Approved product images passed",width,flush=True)
+                return
             if manual:
                 cleanup.callback(browser.close)
                 with data:
@@ -759,7 +868,7 @@ def verify(directory, address, db, password, fixture_env):
                 with data:
                     data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text) values(1,'homepage/cover.png','image/png',?,'Fixture cover')",(cover.stat().st_size,))
                 page.goto(origin+"/admin/products?seller=2&sku=other-hard")
-                page.locator("summary").filter(has_text="Browser fixture").click()
+                page.locator("[data-review]").first.click()
                 image_url = page.get_by_role("link", name=re.compile("Inspect image 1.*Fixture cover")).get_attribute("href")
                 preview = page.request.get(image_url, ignore_https_errors=True)
                 assert preview.ok and preview.body() == cover.read_bytes()
@@ -770,10 +879,12 @@ def verify(directory, address, db, password, fixture_env):
                 expect(page.get_by_role("heading", name="Stock movements")).to_be_visible()
                 expect(page.get_by_role("link", name="Movements CSV")).to_have_attribute("href", re.compile("seller_offer_id=3"))
                 page.get_by_role("link", name="View product #1").click()
-                expect(page.locator("details[open]").filter(has_text="Browser fixture")).to_be_visible()
+                expect(page.locator("dialog[open]").filter(has_text="Browser fixture")).to_be_visible()
                 page.go_back()
                 page.get_by_role("link", name="View variant #2").click()
                 expect(page.locator("#variant-2")).to_contain_text("Hardcover")
+                if page.locator("dialog[open]").count():
+                    page.keyboard.press("Escape")
                 expect(page.get_by_role("link", name="Catalogue CSV")).to_have_attribute("href", re.compile("variant_id=2"))
                 page.get_by_text("Import approved product metadata", exact=True).click()
                 page.locator("input[name=sheet]").set_input_files({"name":"catalog.csv","mimeType":"text/csv",
@@ -1153,7 +1264,7 @@ def verify(directory, address, db, password, fixture_env):
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,page.title())
             for path, name in [("/admin/catalogue/categories","Books"),("/admin/products","Browser fixture")]:
                 assert page.goto(origin + path).ok
-                summary = page.locator("summary").filter(has_text=name).first
+                summary = page.locator("tbody tr").filter(has_text=name).first.locator("[data-review]")
                 if path.endswith("categories"):
                     page.locator("tbody tr").filter(has_text=name).first.get_by_role("link").click()
                 else:
@@ -1357,14 +1468,16 @@ def verify(directory, address, db, password, fixture_env):
                 data.execute("update seller_orders set status='delivered' where id=1")
                 data.execute("insert into product_reviews(product_id,user_id,order_item_id,rating,body,created_at,updated_at) values(1,2,1,4,'<b>Good</b>',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
             page.goto(origin+"/admin/customers")
+            page.locator("[data-filter-toggle]").click()
             page.locator("[name=customer_id]").fill("2")
-            page.get_by_role("button", name="Search",exact=True).click()
+            page.get_by_role("button", name="Apply Filters",exact=True).click()
             expect(main).to_contain_text("Ahmedabad")
             expect(main).not_to_contain_text("Private Lane")
             assert "customer_id=2" in main.get_by_text("CSV",exact=True).first.get_attribute("href")
             responsive(page)
+            page.locator("[data-filter-toggle]").click()
             page.locator("[name=customer_id]").fill("3")
-            page.get_by_role("button",name="Search",exact=True).click()
+            page.get_by_role("button",name="Apply Filters",exact=True).click()
             expect(main).to_contain_text("No matching customers")
             print("Customer filter passed")
             for section,name in [("attributes","Binding"),("categories","Editions"),("brands","Press")]:
@@ -1478,6 +1591,7 @@ def verify(directory, address, db, password, fixture_env):
                 assert "50.00" in conversion.value.path().read_text()
                 assert page.goto(origin + "/admin/inventory?state=low&seller_account_id=1&category_id=1").ok
                 expect(page.locator("main")).to_contain_text("qa-books")
+                page.locator("[data-filter-toggle]").click()
                 for label in ("Export filtered CSV", "Export filtered Excel"):
                     with page.expect_download() as stock:
                         page.get_by_role("button", name=label, exact=True).click()
@@ -1511,10 +1625,11 @@ def verify(directory, address, db, password, fixture_env):
                 page.set_viewport_size({"width": width, "height": 850})
                 for report in ("sales", "orders", "products", "categories", "sellers", "coupons", "customers", "groups"):
                     assert page.goto(origin + "/admin/reports").ok
+                    page.locator("[data-filter-toggle]").click()
                     for field, value in [("report", report), ("category_id", "2"), ("status", "confirmed")]:
                         page.locator(f"select[name={field}]").select_option(value)
                     page.locator("input[name=seller_account_id]").fill("1")
-                    page.get_by_role("button", name="Apply", exact=True).click()
+                    page.get_by_role("button", name="Apply Filters", exact=True).click()
                     expect(page.locator("tbody")).to_contain_text("100%")
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width, report)
                 for label in ("CSV", "Excel"):
@@ -1925,8 +2040,9 @@ def verify(directory, address, db, password, fixture_env):
             options = page.locator('select[name="state"] option').all_text_contents()
             labels = ["Stock available", "Nothing available"]
             assert options[1:3] == (labels[::-1] if width == 768 else labels)
+            page.locator("[data-filter-toggle]").click()
             page.get_by_label("Stock status").select_option("available")
-            page.get_by_role("button", name="Filter inventory").click()
+            page.get_by_role("button", name="Apply Filters").click()
             expect(page.locator("main")).to_contain_text("qa-ready")
             expect(page.locator("main")).not_to_contain_text("qa-reserved")
             page.goto(origin + "/admin/inventory?state=empty")

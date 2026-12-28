@@ -1182,6 +1182,46 @@ Two'])->assertSessionHas('status');
         $this->get('/admin/staff')->assertForbidden();
     }
 
+    public function test_admin_drafts_images_and_review_are_scoped(): void
+    {
+        Storage::fake('public');
+        $url = '/admin/products';
+        $fields = ['name' => 'Paper', 'slug' => 'paper', 'category_id' => Category::create(['name' => 'Desk', 'slug' => 'desk'])->id];
+        $this->actingAs($this->account('support_agent'))->post($url, $fields + ['photos' => [UploadedFile::fake()->image('bad.png')]])->assertForbidden();
+        $this->actingAs($this->account('super_admin'))->get($url.'/create')->assertOk();
+        $this->post($url, $fields + ['photos' => [UploadedFile::fake()->createWithContent('bad.jpg', '<?php')]])->assertSessionHasErrors('photos.0');
+        $this->post($url, $fields + ['photos' => [UploadedFile::fake()->image('a.png'), UploadedFile::fake()->image('b.jpg')], 'alt' => ['A', 'B'], 'primary' => 'new1'])->assertSessionHasNoErrors()->assertRedirect($url);
+        $item = Product::whereSlug('paper')->firstOrFail();
+        $this->assertSame('draft', $item->status);
+        $this->assertNull($item->created_by_seller_account_id);
+        $this->assertSame(['B', 'A'], $item->media->pluck('alt_text')->all());
+        $this->get('/storage/'.$item->media[0]->path)->assertNotFound();
+        $this->get($url.'/'.$item->id.'/edit')->assertOk()->assertSee('Paper');
+        $this->get($url.'?sort=name&per_page=10')->assertOk()->assertSee('Paper');
+        $other = Product::create(['name' => 'Other', 'slug' => 'other', 'category_id' => $item->category_id, 'created_by' => auth()->id()]);
+        $this->post($url.'/'.$other->id, array_replace($fields, ['slug' => 'other', 'remove' => [$item->media[0]->id]]))->assertForbidden();
+        $this->post($url.'/'.$item->id, array_replace($fields, ['name' => 'Edited', 'remove' => [$item->media[0]->id], 'submit_review' => 1]))->assertRedirect($url);
+        $this->assertSame('pending_review', $item->refresh()->status);
+        $this->assertSame(['A'], $item->media->pluck('alt_text')->all());
+    }
+
+    public function test_order_label_overrides_cannot_change_workflows(): void
+    {
+        $url = '/admin/order-statuses';
+        $fields = ['code' => 'confirmed', 'label' => 'Accepted', 'colour' => '#cc3300', 'position' => 1, 'active' => 1];
+        $this->actingAs($this->account('support_agent'))->post($url, $fields)->assertForbidden();
+        $this->actingAs($this->account('super_admin'))->get($url.'/create')->assertOk();
+        $this->post($url, ['code' => 'new_state'] + $fields)->assertSessionHasErrors('code');
+        $this->post($url, $fields)->assertRedirect($url);
+        $this->get($url)->assertOk()->assertSee('Accepted');
+        $this->get($url.'/confirmed/edit')->assertOk();
+        $this->get('/admin/orders?status=confirmed')->assertOk()->assertSee('Accepted');
+        $this->post($url.'/confirmed', $fields)->assertSessionHasErrors('code');
+        unset($fields['code']);
+        $this->post($url.'/confirmed', ['active' => 0] + $fields)->assertRedirect($url);
+        $this->get('/admin/orders')->assertOk()->assertSee('Confirmed')->assertDontSee('Accepted');
+    }
+
     public function test_catalogue_images_metadata_and_grouped_choices_are_validated(): void
     {
         Storage::fake('public');
@@ -1192,7 +1232,18 @@ Two'])->assertSessionHas('status');
         $this->post('/admin/catalogue/categories', $category + ['image' => UploadedFile::fake()->image('pens.png')])->assertSessionHas('status');
         $row = Category::whereSlug('stationery')->firstOrFail();
         Storage::disk('public')->assertExists($row->image_path);
+        $this->assertSame(Storage::disk('public')->get($row->image_path), $this->get('/storage/'.$row->image_path)->assertOk()->assertHeader('Content-Type', 'image/png')->streamedContent());
         $this->get(route('storefront.category', $row))->assertOk()->assertSee('Pens & pencils');
+        $original = $row->image_path;
+        $edit = '/admin/catalogue/categories/'.$row->id;
+        $this->post($edit, $category + ['image' => UploadedFile::fake()->image('replacement.jpg')])->assertSessionHas('status');
+        $replacement = $row->refresh()->image_path;
+        $this->assertNotSame($original, $replacement);
+        $this->get('/storage/'.$original)->assertNotFound();
+        $this->get('/storage/'.$replacement)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->post($edit, $category + ['remove_image' => 1])->assertSessionHas('status');
+        $this->assertNull($row->refresh()->image_path);
+        $this->get('/storage/'.$replacement)->assertNotFound();
         $attribute = ['name' => 'Ink', 'slug' => 'ink', 'group_name' => 'Writing', 'data_type' => 'select'];
         $this->post('/admin/catalogue/attributes', $attribute + ['choices' => "Blue\nblue"])->assertSessionHasErrors('choices');
         $this->post('/admin/catalogue/attributes', $attribute + ['choices' => "Blue\nBlack"])->assertSessionHas('status');

@@ -1,3 +1,13 @@
+## 28 December 2026 | Catalogue and order administration
+
+Open Products and choose Filter to search or sort. Apply Filters keeps the criteria for paging. Use Clear Filters to start over. Each variant lists its own seller offers, SKUs and INR prices. Stock appears only for authorised staff. Missing inventory differs from zero stock.
+
+Choose Add Product to create an administrator draft. Enter a name, unique slug and active category. The first variant defaults to Standard. Supply optional attributes as a JSON object keyed by the category's attribute slugs. No seller, price, offer or stock is assigned. Select Submit for review when the draft meets the category requirements. Use Review for a decision, homepage placement, offer suspension or the inventory link. Edit preserves ownership and publication state. Existing variants and seller offers are read-only on this form. Changes to an approved product are immediately visible.
+
+Images accepts up to ten JPEG, PNG or WebP files, each at most 5 MB and 4096 pixels on either side, subject to the server request limit. Select multiple files together. Set alt text and choose Make primary. Save and confirm. Use Order on saved images to reorder, lowest first. Remove and upload together to replace. Re-select files after validation errors. Categories and brands accept one image up to 2 MB. Check the public result after a refresh.
+
+Under Operations, Order Statuses manages labels only. Add maps a label to an unconfigured system state. Edit changes the label, colour, description and sort position. Deactivating a label restores the default wording. The state still appears in Orders and remains filterable. The edit page shows recent staff changes. No order transition or financial action occurs.
+
 ﻿## 28 December 2026 | Reviewing the customer storefront
 
 Use existing catalogue and storefront settings. Check the configured logo, hero text, both action labels, promotions and footer links in the isolated preview. Active root categories and their active children appear in the department menu. Check the full catalogue for categories outside the compact menu. Use readable images that work inside a consistent frame. Missing category art falls back to a symbol and missing product media to an initial.

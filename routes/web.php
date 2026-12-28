@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\AdminCatalogueController;
 use App\Http\Controllers\AdminCheckoutController;
 use App\Http\Controllers\AdminCustomerFieldController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminInventoryController;
 use App\Http\Controllers\AdminNoticeController;
+use App\Http\Controllers\AdminOrderStatusController;
 use App\Http\Controllers\AdminPortalController;
 use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminReviewController;
@@ -23,6 +25,9 @@ use App\Http\Controllers\StorefrontContentController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Middleware\RequireAdminSession;
 use Illuminate\Support\Facades\Route;
+
+Route::get('storage/{cataloguePath}', [AdminCatalogueController::class, 'image'])
+    ->where('cataloguePath', 'catalogue/(categories|brands)/[A-Za-z0-9]+\.(jpg|jpeg|png|webp)|products/[0-9]+/[a-zA-Z0-9-]+\.(jpg|jpeg|png|webp)')->name('catalogue.image');
 
 Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)->group(function (): void {
     Route::view('login', 'admin.portal')->name('login');
@@ -106,6 +111,12 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         Route::post('balances/{seller}/commission', [AdminReviewController::class, 'commission'])->middleware(['role:super_admin,finance_admin', 'permission:finance.reconcile', 'throttle:5,1,commission'])->name('commission');
         Route::middleware('role:super_admin,operations_admin')->group(function (): void {
             Route::middleware('permission:orders.manage')->group(function (): void {
+                Route::middleware('permission:orders.view')->prefix('order-statuses')->name('statuses.')->group(function (): void {
+                    Route::get('/', [AdminOrderStatusController::class, 'index'])->name('index');
+                    Route::get('create', [AdminOrderStatusController::class, 'form'])->name('create');
+                    Route::get('{code}/edit', [AdminOrderStatusController::class, 'form'])->name('edit');
+                    Route::post('{code?}', [AdminOrderStatusController::class, 'save'])->name('save');
+                });
                 Route::post('replacements/{replacement}/approve', [AdminReviewController::class, 'approveReplacement'])->whereNumber('replacement')->middleware(['permission:orders.view', 'throttle:10,1,replacement-approve'])->name('replacements.approve');
                 Route::get('cases/{adjustment}/evidence', [ReturnController::class, 'evidence'])->whereNumber('adjustment')->name('case.evidence');
                 Route::post('cases/{adjustment}', [AdminReviewController::class, 'decideCase'])->whereNumber('adjustment')->middleware('throttle:10,1,case-review')->name('case.decide');
@@ -130,6 +141,12 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
             Route::view('sellers/groups/create', 'admin.seller-group-form')->middleware(['permission:sellers.view', 'permission:sellers.approve'])->name('seller.group.create');
             Route::post('seller-groups/{seller?}', [AdminReviewController::class, 'sellerGroup'])->whereNumber('seller')->middleware(['permission:sellers.view', 'permission:sellers.approve', 'throttle:10,1,seller-groups'])->name('seller.group');
             Route::get('sellers', [AdminReviewController::class, 'sellers'])->middleware('permission:sellers.view')->name('sellers');
+            Route::middleware(['permission:products.view', 'permission:products.approve'])->group(function (): void {
+                Route::get('products/create', [AdminCatalogueController::class, 'form'])->middleware('permission:products.create')->name('product.create');
+                Route::get('products/{product}/edit', [AdminCatalogueController::class, 'form'])->middleware('permission:products.update')->name('product.edit');
+                Route::post('products', [AdminCatalogueController::class, 'save'])->middleware(['permission:products.create', 'throttle:15,1,catalogue'])->name('product.store');
+                Route::post('products/{product}', [AdminCatalogueController::class, 'save'])->whereNumber('product')->middleware(['permission:products.update', 'throttle:15,1,catalogue'])->name('product.update');
+            });
             Route::get('products', [AdminReviewController::class, 'products'])->middleware('permission:products.view')->name('products');
             Route::get('products/{product}/images/{image}', [ProductModerationController::class, 'preview'])->whereNumber('image')->middleware('permission:products.view')->name('product.image');
             Route::get('sellers/{sellerAccount}/profiles/{profile}/{field}', [PortalController::class, 'file'])->whereNumber('profile')->whereIn('field', ['document', 'logo'])->middleware('permission:sellers.approve')->name('seller.file');

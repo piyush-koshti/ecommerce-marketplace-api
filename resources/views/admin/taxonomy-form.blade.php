@@ -32,8 +32,9 @@
             <label>Description<textarea class="block w-full rounded-lg border p-3" name="description">{{ old('description', $record?->description) }}</textarea></label>
             <label>Search title<input name="meta_title" maxlength="160" value="{{ old('meta_title', $record?->meta_title) }}"></label>
             <label>Search description<input name="meta_description" maxlength="320" value="{{ old('meta_description', $record?->meta_description) }}"></label>
-            @if($record?->image_path)
-                <img class="size-20 object-contain" src="{{ Storage::disk('public')->url($record->image_path) }}" alt="{{ $record->name }}">
+            @if($record?->image_path && Storage::disk('public')->exists($record->image_path))
+                <label><input type="checkbox" name="remove_image" value="1"> Remove image</label>
+                <img class="size-20 object-contain" src="{{ '/storage/'.$record->image_path }}" alt="{{ $record->name }}">
             @endif
             <label>Image · JPEG, PNG or WebP up to 2 MB<input type="file" accept="image/jpeg,image/png,image/webp" name="image"></label>
             <label>Status<select class="block w-full rounded-lg border p-3" name="is_active">

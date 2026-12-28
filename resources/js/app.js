@@ -1015,7 +1015,7 @@ async function loadLists() {
         const price = item => item.price != null ? money(item.price) : '—';
         const compare = entries.filter(item => item.kind === 'compare');
         const specs = {
-            Product:title, Brand:item => esc(item.brand || '—'), 'From':price, Stock:stock,
+            Product:title, Image:item => productVisual(item, 'wish-photo'), Brand:item => esc(item.brand || '—'), 'From':price, Stock:stock,
             Specifications:item => esc(item.description || '—'),
             Variants:item => item.variants.map(v => `<p>${esc(v.name)} ${Object.entries(v.attributes || {}).map(([key,val]) => esc(key) + ': ' + esc(typeof val === 'object' ? JSON.stringify(val) : val)).join(' · ')}</p>`).join(''),
             Actions:remove,

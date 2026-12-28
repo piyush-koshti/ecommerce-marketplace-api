@@ -1,3 +1,9 @@
+## 28 December 2026 | Catalogue and order administration
+
+Original 43/44 and supplementary 359/366 remain unchanged. No new owner sign-off.
+
+Review product drafts, approval, seller-specific offers and inventory, catalogue image delivery, closed filters and order display labels against the existing requirements. See PHASE_15_FINAL_QA_REPORT.md for isolated evidence. Keep outstanding infrastructure, provider and owner checks open.
+
 ## 28 December 2026 | Storefront follow-up
 
 Four synthetic account login checks passed. Review the existing storefront content controls against the public preview using the manual checklist. No additional acceptance item has been signed off. Original 43/44 and supplementary 359/366 remain unchanged.

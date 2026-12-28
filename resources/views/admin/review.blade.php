@@ -3,6 +3,9 @@
         <a class="mb-4 block underline" href="{{ route('admin.seller.group.create') }}">Create seller group</a>
     @endif
     @if($section === 'products')
+        @if($canReview && auth()->user()->hasAdminPermission('products.create'))
+        <a class="inline-block rounded-lg bg-teal-800 p-3 text-white" href="{{ route('admin.product.create') }}">Add Product</a>
+        @endif
         @if(auth()->user()->hasAdminPermission('reports.view'))
             <p>Matching products, newest first
             @foreach(['csv','xlsx'] as $format)
@@ -24,6 +27,7 @@
         </details>
         <a class="underline" href="{{ route('admin.ratings') }}">Product reviews</a>
     @endif
+    <x-admin-filters>
     <form class="mb-6 grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <x-admin-size />
         @if($section === 'sellers')
@@ -35,12 +39,32 @@
             </select></label>
         @endif
         <label>{{ $section === 'orders' ? 'Order number' : 'Name' }}<input name="search" value="{{ request('search') }}"></label>
-        <label>Status<input name="status" value="{{ request('status') }}"></label>
+        @if($section==='orders')
+        <label>Status<select name="status"><option value="">All Statuses</option>
+        @foreach($orderLabels as $key=>$row)
+            <option value="{{ $key }}" @selected(request('status')===$key)>{{ $row['active']?$row['label']:str($key)->headline() }}</option>
+        @endforeach
+        </select></label>
+        @else
         @if($section==='products')
-            <label>Category ID<input type="number" min="1" name="category" value="{{ request('category') }}"></label>
+        <label>Status<select name="status"><option value="">All Statuses</option>
+        @foreach(['draft','pending_review','approved','rejected','inactive','archived'] as $state)
+        <option value="{{ $state }}" @selected(request('status')===$state)>{{ str($state)->headline() }}</option>
+        @endforeach
+        </select></label>
+        @else
+        <label>Status<input name="status" value="{{ request('status') }}"></label>
+        @endif
+        @endif
+        @if($section==='products')
+            <label>Category<select name="category"><option value="">All</option>
+            @foreach($categoryOptions as $id=>$name)<option value="{{ $id }}" @selected(request()->integer('category')===$id)>{{ $name }}</option>@endforeach
+            </select></label>
             <label>Product ID<input type="number" min="1" name="product_id" value="{{ request('product_id') }}"></label>
             <label>Variant ID<input type="number" min="1" name="variant_id" value="{{ request('variant_id') }}"></label>
-            <label>Brand ID<input type="number" min="1" name="brand" value="{{ request('brand') }}"></label>
+            <label>Brand<select name="brand"><option value="">All</option>
+            @foreach($brandOptions as $id=>$name)<option value="{{ $id }}" @selected(request()->integer('brand')===$id)>{{ $name }}</option>@endforeach
+            </select></label>
             <label>Variant barcode<input name="barcode" maxlength="100" value="{{ request('barcode') }}"></label>
             <label>Seller SKU<input name="sku" maxlength="180" value="{{ request('sku') }}"></label>
             <label>Sort products<select name="sort" class="block w-full rounded-lg border p-3">
@@ -61,6 +85,7 @@
         <button>Apply filters</button>
         <a class="underline" href="{{ route('admin.'.$section) }}">Clear filters</a>
     </form>
+    </x-admin-filters>
     @if($section==='orders' && auth()->user()->hasAdminPermission('finance.view') && auth()->user()->hasAdminPermission('reports.view'))
         <p class="mb-4">Export filtered orders. Amounts cover the entire order, including other sellers in matching orders.
             @foreach(['csv','xlsx'] as $format)
@@ -78,15 +103,40 @@
             <button>Review selected products</button>
         </form>
     @endif
+    @if($section==='products')
+    <div class="overflow-x-auto rounded-xl border bg-white">
+    <table class="w-full text-left text-sm [&_td]:p-3 [&_th]:p-3">
+    <thead class="bg-slate-100"><tr><th>Product</th><th>Category / Brand</th><th>Variants / Seller offers</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+    @endif
     @forelse($records as $record)
+        @if($section==='products')
+        <tr class="border-t align-top"><td class="min-w-48">
+        @if($image=$record->media->first())
+        <img class="size-16 rounded-lg object-contain" src="{{ route('admin.product.image',[$record,$image->id]) }}" alt="{{ $image->alt_text }}">
+        @endif
+        <strong>#{{ $record->id }} {{ $record->name }}</strong><br>{{ $record->slug }}</td>
+        <td>{{ $record->category?->name }} / {{ $record->brand?->name }}</td>
+        <td class="min-w-64"><x-admin-offers :product="$record" /></td>
+        <td>{{ str($record->status)->headline() }}</td><td class="min-w-36 space-y-2">
+        @if($canReview && auth()->user()->hasAdminPermission('products.update'))
+        <a class="block underline" href="{{ route('admin.product.edit',$record) }}">Edit</a>
+        @endif
+        @if($record->status==='approved') <a class="block underline" href="{{ route('storefront.product',$record->slug) }}">View product</a> @endif
+        <button type="button" data-review="review-{{ $record->id }}">Review</button>
+        @endif
         @if($section==='products' && $canReview && $record->status==='pending_review')
             <label class="mb-2 flex items-center gap-2"><input class="max-w-5" type="checkbox" name="products[]" form="bulk-review" value="{{ $record->id }}">Select #{{ $record->id }} for bulk review</label>
         @endif
+        @if($section==='products')
+        <dialog class="m-auto max-h-[85vh] w-3xl max-w-[94vw] overflow-y-auto rounded-xl p-5 backdrop:bg-black/40" id="review-{{ $record->id }}" @if(request()->filled('product_id')) data-auto-open @endif>
+        <form method="dialog"><button>Close</button></form><strong>{{ $record->name }}</strong>
+        @else
         <details @if($section === 'products' && request()->filled('product_id')) open @endif class="mb-4 rounded-xl border border-line bg-white p-5 [overflow-wrap:anywhere]">
             <summary class="cursor-pointer font-semibold">
                 #{{ $record->id }} · {{ $record->order_number ?? $record->name ?? $record->legal_business_name }}
-                <span class="ml-2 rounded-full bg-teal-50 px-3 py-1 text-sm text-teal-900">{{ str($record->status)->headline() }}</span>
+                <span class="ml-2 rounded-full bg-teal-50 px-3 py-1 text-sm text-teal-900">{{ ($orderLabels[$record->status]['active']??false) ? $orderLabels[$record->status]['label'] : str($record->status)->headline() }}</span>
             </summary>
+        @endif
             <div class="mt-4 grid gap-3 border-t border-line pt-4">
             @if($section === 'sellers')
                 @php $membership = $memberships->get($record->id); @endphp
@@ -358,9 +408,12 @@
                 </form>
             @endif
             </div>
-        </details>
+        @if($section==='products') </dialog></td></tr> @else </details> @endif
     @empty
+        @if($section==='products') <tr><td colspan="5"> @endif
         <p class="mb-6">No matching {{ $section }}.</p>
+        @if($section==='products') </td></tr> @endif
     @endforelse
+    @if($section==='products') </tbody></table></div> @endif
     <x-admin-pages :records="$records" />
 </x-admin-shell>

@@ -1,3 +1,15 @@
+## 28 December 2026 | Catalogue and order administration
+
+Base eeddb8b on development. Product routes use the existing admin role gate, view and approval permissions and the relevant create or update permission. AdminCatalogueController saves the catalogue record and ordered product media in a transaction. CatalogueSubmission and CatalogueImage share seller rules and WebP encoding. New products start with one variant. No offer, seller ownership, reservation or ledger entry is created. Review controls remain in a dialog. Inventory stays behind its existing permission check.
+
+The admin filter component wraps product, seller, order, customer, taxonomy, inventory, voucher, report and order label filters. The query forms and export endpoints retain their original responsibilities.
+
+AdminOrderStatusController stores display overrides in versioned marketplace_preferences and records staff actions in marketplace_audits. The parent order codes are pending_payment, confirmed, delivered, partially_delivered and cancelled. Payment, seller shipment, return, refund and replacement workflows are separate. A new executable state needs owner decisions on transition authority, side effects and reporting. No schema change or MySQL restore required.
+
+Category and brand links use same-origin public disk paths. With no public/storage mapping, the default local disk signed route can receive storage requests and return 403. A constrained route now checks records, visibility, MIME and disk contents before streaming. Public product files require approved products through this route. Direct static hosting can bypass application checks and needs separate server review. No development link was created or replaced.
+
+Original 43/44 and supplementary 359/366 remain unchanged. No new owner sign-off.
+
 ## 28 December 2026 | Customer storefront implementation
 
 The development branch still points at 8e7632c. The prior admin and checkout batch remains in the working tree. The reference PNGs were absent from Windows TEMP. The storefront uses the approved navy and orange palette and original local vector art alongside the existing identity and configured content.

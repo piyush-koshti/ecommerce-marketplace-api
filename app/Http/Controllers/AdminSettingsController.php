@@ -102,6 +102,9 @@ class AdminSettingsController extends Controller
                     abort_unless($data[$field], 500);
                 }
             }
+            if (isset($old['order_labels'])) {
+                $data['order_labels'] = $old['order_labels'];
+            }
             $id = DB::table('marketplace_preferences')->insertGetId(['actor_id' => $request->user()->id, 'settings' => json_encode($data, JSON_THROW_ON_ERROR), 'created_at' => now()]);
             $this->audit($request, ['settings_id' => $id, 'previous_id' => $row->id ?? 0]);
         });

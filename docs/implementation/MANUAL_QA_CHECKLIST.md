@@ -1,3 +1,13 @@
+## 28 December 2026 | Catalogue and order administration
+
+Use only the temporary SQLite fixture. For HTTPS screenshots set QA_JOURNEY=catalogue, QA_SCREENSHOTS to a private output directory and QA_OPENSSL to the Git OpenSSL executable. Run py -3.13 -B tests/visit_browser.py after building assets. Clear those overrides afterwards.
+
+- At 390, 768 and 1440 pixels, check keyboard access, visible navigation, filters, the table scroll area, paging, exports and empty results.
+- Create a draft, cancel a changed form, try a duplicate slug, then submit a valid draft. Check review decisions and verify seller SKUs, prices and stock remain independent.
+- Upload two images, change primary, reorder and replace. Check alt text, image retention, invalid content and cross-product removal denial. Check approved images on cards, detail, cart, wishlist and comparison.
+- Upload a category image, reload admin and home, replace and remove it. Check real bytes and fallback. Do not change any storage link.
+- Add a label for a system state and filter Orders by that label. Disable the override. Verify canonical values, audit and restricted roles. Recheck the other filter panels and export parameters.
+
 ## 28 December 2026 | Storefront owner review
 
 Use the isolated launch steps below. Compare with the 28 synthetic PNGs in %TEMP%\marketplace-premium-28.zip. For automated catalogue coverage use the same QA_OPENSSL and project directory, clear QA_CHECK_LOGINS, set QA_JOURNEY to storefront and run the browser command below. The catalogue fixture uses temporary book covers. Run multi separately for checkout and address separately for address isolation. Restore QA_JOURNEY to manual for interactive review.

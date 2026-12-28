@@ -38,8 +38,8 @@
             <div class="category-grid">
                 @foreach($categories as $index => $category)
                     <a class="category-tile category-tone-{{ $index % 6 }}" href="{{ route('storefront.category', $category->slug) }}">
-                        @if($category->image_path)
-                            <img loading="lazy" class="category-photo" width="220" height="176" alt="" src="{{ Storage::disk('public')->url($category->image_path) }}">
+                        @if($category->image_path && Storage::disk('public')->exists($category->image_path))
+                            <img loading="lazy" class="category-photo" width="220" height="176" alt="" src="{{ '/storage/'.$category->image_path }}">
                         @else
                             <span class="category-art" aria-hidden="true">{{ ['✳','◈','✦','⬡','✧','◉'][$index % 6] }}</span>
                         @endif
@@ -155,7 +155,7 @@
                 <div class="brand-strip">
                     @foreach($brands as $brand)
                         <a class="brand-pill" href="{{ route('storefront.brand',$brand->slug) }}">
-                            @if($brand->image_path)<img loading="lazy" class="size-8 object-contain" alt="" src="{{ Storage::disk('public')->url($brand->image_path) }}">@endif
+                            @if($brand->image_path && Storage::disk('public')->exists($brand->image_path))<img loading="lazy" class="size-8 object-contain" alt="" src="{{ '/storage/'.$brand->image_path }}">@endif
                             {{ $brand->name }}
                         </a>
                     @endforeach

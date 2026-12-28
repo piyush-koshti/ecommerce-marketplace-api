@@ -1,3 +1,13 @@
+## 28 December 2026 | Manual acceptance corrections | development eeddb8b
+
+Started clean. Local changes remain unstaged. No development database, storage link, dependency, workbook, deployment or Git write. The status registry reuses versioned preferences and audits. No migration or MySQL restore was needed.
+
+SQLite PHPUnit passed 230 tests and 3,978 assertions in 313.640 seconds. A subsequent focused rerun passed 9 tests and 149 assertions after minor layout corrections. Counts overlap. HTTPS Chromium passed the catalogue admin journey at 390, 768 and 1440 pixels. See storage/app/private/qa-catalogue-20261228.zip and PHASE_15_FINAL_QA_REPORT.md. Original 43/44 and supplementary 359/366 remain unchanged.
+
+An additional HTTPS run decoded the saved product images on homepage and catalogue cards, product detail gallery, customer wishlist and cart at all three widths. Comparison image decoding was checked at 390 pixels. The dedicated catalogue journey ran, the broader legacy browser journeys were not rerun. The full PHPUnit run began before the last presentation-only corrections. Focused tests and browser checks covered the final layout.
+
+Owner review pending. Check approved edits, seller isolation, tab behaviour and live server media mapping in the authorised environment. No new executable states. Proposed commit message is "feat: standardize admin catalogue management, image delivery and order labels".
+
 ## 28 December 2026 | Premium storefront local verification complete | development 8e7632c
 
 Preserved the previous uncommitted admin and checkout work. Entry 54 modified and 13 untracked. Handover 67 modified and 15 untracked, nothing staged. No Git writes. The owner should review the combined changes before manual commit.

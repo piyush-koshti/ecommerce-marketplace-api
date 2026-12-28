@@ -44,8 +44,9 @@
     @if(auth()->user()->hasRole('super_admin'))
         <a class="my-4 block underline" href="{{ route('admin.groups.index') }}">Manage customer groups</a>
     @endif
+    <x-admin-filters>
     <form class="my-5 flex flex-wrap items-end gap-4">
-        <x-admin-size :reset="true" />
+        <x-admin-size />
         <label>Customer group<select name="group" class="block rounded border bg-white p-3">
             <option value="">All groups</option>
             <option value="0" @selected(request('group')==='0')>No group</option>
@@ -60,8 +61,9 @@
             <option value="active" @selected(request('status')==='active')>Active</option>
             <option value="suspended" @selected(request('status')==='suspended')>Suspended</option>
         </select></label>
-        <button>Search</button>
+        <button>Apply Filters</button> <a class="underline" href="{{ request()->url() }}">Clear Filters</a>
     </form>
+    </x-admin-filters>
     @if(auth()->user()->hasAdminPermission('reports.view'))
         <p class="mb-4">Export filtered group counts
             @foreach(['csv','xlsx'] as $format)

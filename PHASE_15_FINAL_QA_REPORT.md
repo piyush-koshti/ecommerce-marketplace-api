@@ -1,3 +1,19 @@
+## 28 December 2026 | Manual acceptance corrections | development eeddb8b
+
+Started clean. Local changes remain unstaged. No development database, storage link, dependency, workbook, deployment or Git write. The status registry reuses versioned preferences and audits. No migration or MySQL restore was needed.
+
+SQLite PHPUnit passed 230 tests and 3,978 assertions in 313.640 seconds. A subsequent focused rerun passed 9 tests and 149 assertions after minor layout corrections. Counts overlap. HTTPS Chromium passed the catalogue admin journey at 390, 768 and 1440 pixels. See storage/app/private/qa-catalogue-20261228.zip and PHASE_15_FINAL_QA_REPORT.md. Original 43/44 and supplementary 359/366 remain unchanged.
+
+An additional HTTPS run decoded the saved product images on homepage and catalogue cards, product detail gallery, customer wishlist and cart at all three widths. Comparison image decoding was checked at 390 pixels. The dedicated catalogue journey ran, the broader legacy browser journeys were not rerun. The full PHPUnit run began before the last presentation-only corrections. Focused tests and browser checks covered the final layout.
+
+Owner review pending. Check approved edits, seller isolation, tab behaviour and live server media mapping in the authorised environment. No new executable states. Proposed commit message is "feat: standardize admin catalogue management, image delivery and order labels".
+
+The isolated public disk held the uploaded file. No public/storage link was present in this workspace. The HTTPS harness forwards category requests to the app. A generic storage route collided with Laravel's signed local file handler and reproduced HTTP 403. The corrected route is limited to catalogue and product paths. Tests checked PNG bytes, JPEG replacement, removal and denial of stale URLs. The browser decoded the uploaded category image after refresh in admin and on the homepage. No owner database or live server inspection was performed.
+
+The ZIP contains 33 verified PNGs covering the product table closed and open, product add, edit and images, order label list, add and edit, the selected order filter, and both category views at three widths. The native select popup is outside the screenshot. PHP formatting, JavaScript syntax, Vite build and Git whitespace checks passed. The consolidated suite includes checkout, approval, stock reversal and ledger coverage. No external providers exercised.
+
+Changed areas include routes/web.php, admin catalogue, review, taxonomy, status and settings controllers, seller product and media controllers, shopping cart lists, CatalogueImage and CatalogueSubmission, admin and storefront Blade views, admin.js and app.js, AdminPortalTest, admin_browser.py and visit_browser.py. See the implementation report, user guide and manual checklist for operating limits.
+
 ## 28 December 2026 | Premium storefront regression
 
 The final consolidated PHPUnit run passed **228/228 tests with 3,927 assertions** in 234.695 seconds on isolated in-memory SQLite. Exit code 0. No files in app, resources, tests, routes, config or public/build changed during the run. This includes backup verification. The focused development run passed 8 tests with 62 assertions and overlaps the suite. Logs in Windows TEMP are premium-full.log and premium-focused.log.

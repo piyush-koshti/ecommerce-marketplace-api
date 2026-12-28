@@ -36,6 +36,9 @@
                 <a href="{{ route('admin.checkout','tax') }}">GST rules</a>
             @endif
             @if(auth()->user()->hasAdminPermission('orders.manage') && (auth()->user()->hasRole('operations_admin') || auth()->user()->hasRole('super_admin')))
+                @if(auth()->user()->hasAdminPermission('orders.view'))
+                <a href="{{ route('admin.statuses.index') }}">Order Statuses</a>
+                @endif
                 <a href="{{ route('admin.checkout','shipping') }}">Shipping rules</a>
                 <a href="{{ route('admin.checkout','coupon') }}">Coupons</a>
             @endif

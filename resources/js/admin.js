@@ -17,7 +17,7 @@ if (navigation) {
     const groups = new Map();
     const sections = {
         Catalogue: ['products', 'catalogue', 'inventory', 'content'],
-        Operations: ['orders', 'customers', 'sellers', 'support', 'checkout'],
+        Operations: ['orders', 'order-statuses', 'customers', 'sellers', 'support', 'checkout'],
         Finance: ['finance', 'balances', 'settlements'],
     };
     const links = [...navigation.querySelectorAll('a')];
@@ -139,3 +139,45 @@ window.addEventListener('pageshow', () => {
         delete button.dataset.originalLabel;
     }
 });
+
+document.querySelectorAll('[data-filter-toggle]').forEach(toggle => {
+    const sync = () => toggle.setAttribute('aria-expanded', String(toggle.parentElement.open))
+    toggle.parentElement.addEventListener('toggle', sync)
+    sync()
+})
+
+document.querySelectorAll('[data-review]').forEach(button => {
+    button.onclick = () => document.getElementById(button.dataset.review).showModal()
+})
+document.querySelector('dialog[data-auto-open]')?.showModal()
+document.querySelectorAll('[data-catalogue]').forEach(form => {
+    const tabs = [...form.querySelectorAll('[data-tab]')]
+    const sections = [...form.querySelectorAll('section')]
+    const show = index => sections.forEach((section, i) => {
+        section.hidden = i !== index
+        tabs[i].setAttribute('aria-pressed', String(i === index))
+    })
+    tabs.forEach((tab,i) => tab.onclick = () => show(i))
+    show(Math.max(0, sections.findIndex(section => section.querySelector('[aria-invalid="true"]'))))
+    form.addEventListener('invalid', event => {
+        if (event.target === form.querySelector(':invalid')) show(sections.indexOf(event.target.closest('section')))
+    }, true)
+    let dirty = false
+    form.oninput = () => dirty = true
+    form.onsubmit = () => { if (confirmedForm === form) dirty = false }
+    window.addEventListener('beforeunload', event => {
+        if (dirty) { event.preventDefault(); event.returnValue = true }
+    })
+    const previews = form.querySelector('[data-previews]')
+    form.querySelector('[type=file]').onchange = event => {
+        previews.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src))
+        previews.replaceChildren()
+        Array.from(event.target.files).forEach((file,i) => {
+            const card = document.createElement('div')
+            card.innerHTML = '<img class="h-36 object-contain" alt="Selected image"><label>Alternative text<input name="alt[]"></label><label><input type="radio" name="primary"> Make primary</label>'
+            card.querySelector('img').src = URL.createObjectURL(file)
+            card.querySelector('[type=radio]').value = 'new' + i
+            previews.append(card)
+        })
+    }
+})

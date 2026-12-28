@@ -1,6 +1,7 @@
 <x-admin-shell title="Inventory">
+    <x-admin-filters>
     <form class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <x-admin-size :reset="true" />
+        <x-admin-size />
         <label>Stock updated from (UTC)<input type="date" name="from" value="{{ request('from') }}"></label>
         <label>Through (UTC)<input type="date" name="until" value="{{ request('until') }}"></label>
         <label>Category ID including descendants<input type="number" min="1" name="category_id" value="{{ request('category_id') }}"></label>
@@ -17,10 +18,11 @@
                 <option value="{{ $key }}" @selected(request('state')===$key)>{{ $label }}</option>
             @endforeach
         </select></label>
-        <button>Filter inventory</button>
+        <button>Apply Filters</button> <a class="underline" href="{{ request()->url() }}">Clear Filters</a>
         <button name="format" value="csv">Export filtered CSV</button>
         <button name="format" value="xlsx">Export filtered Excel</button>
     </form>
+    </x-admin-filters>
     @php $canViewProducts = (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('operations_admin')) && auth()->user()->hasAdminPermission('products.view'); @endphp
     @forelse($items as $item)
         <article class="my-4 grid gap-2 rounded-xl bg-white p-5 [overflow-wrap:anywhere]">

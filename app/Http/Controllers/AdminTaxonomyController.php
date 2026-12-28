@@ -12,6 +12,7 @@ use App\Support\AdminPagination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -89,36 +90,52 @@ class AdminTaxonomyController extends Controller
     {
         $action = $record === null ? 'create' : 'update';
         abort_unless($request->user()->hasAdminPermission($section.'.'.$action), 403);
-        DB::transaction(function () use ($request, $section, $record, $action): void {
-            [$model,$controller] = self::SECTIONS[$section];
-            $api = app($controller);
-            $result = $record === null ? $api->store($request) : $api->update($request, $model::lockForUpdate()->findOrFail($record));
-            $payload = $result->getData(true);
-            if (! $result->isSuccessful()) {
-                throw ValidationException::withMessages(['parent_id' => $payload['error']['message']]);
-            }
-            $target = $model::findOrFail($payload['data']['id']);
-            if ($section === 'attributes') {
-                $fields = $request->validate(['group_name' => 'nullable|string|max:100', 'choices' => 'nullable|string|max:8000']);
-                if ($request->has('choices')) {
-                    $values = collect(preg_split('/\R/', $fields['choices'] ?? ''))->map(fn (string $value): string => trim($value))->filter(fn (string $value): bool => $value !== '')->values();
-                    if (($values->isNotEmpty() && ! in_array($target->data_type, ['select', 'multiselect'], true)) || $values->count() > 100 || $values->unique(fn (string $v): string => mb_strtolower($v))->count() !== $values->count() || $values->contains(fn (string $v): bool => mb_strlen($v) > 255 || str_contains($v, ','))) {
-                        throw ValidationException::withMessages(['choices' => 'Use up to 100 distinct choices without commas, only for select or multiselect attributes.']);
+        $uploaded = null;
+        try {
+            DB::transaction(function () use ($request, $section, $record, $action, &$uploaded): void {
+                [$model,$controller] = self::SECTIONS[$section];
+                $api = app($controller);
+                $result = $record === null ? $api->store($request) : $api->update($request, $model::lockForUpdate()->findOrFail($record));
+                $payload = $result->getData(true);
+                if (! $result->isSuccessful()) {
+                    throw ValidationException::withMessages(['parent_id' => $payload['error']['message']]);
+                }
+                $target = $model::findOrFail($payload['data']['id']);
+                if ($section === 'attributes') {
+                    $fields = $request->validate(['group_name' => 'nullable|string|max:100', 'choices' => 'nullable|string|max:8000']);
+                    if ($request->has('choices')) {
+                        $values = collect(preg_split('/\R/', $fields['choices'] ?? ''))->map(fn (string $value): string => trim($value))->filter(fn (string $value): bool => $value !== '')->values();
+                        if (($values->isNotEmpty() && ! in_array($target->data_type, ['select', 'multiselect'], true)) || $values->count() > 100 || $values->unique(fn (string $v): string => mb_strtolower($v))->count() !== $values->count() || $values->contains(fn (string $v): bool => mb_strlen($v) > 255 || str_contains($v, ','))) {
+                            throw ValidationException::withMessages(['choices' => 'Use up to 100 distinct choices without commas, only for select or multiselect attributes.']);
+                        }
+                        $fields['allowed_values'] = $values->isEmpty() ? null : $values->all();
                     }
-                    $fields['allowed_values'] = $values->isEmpty() ? null : $values->all();
+                    unset($fields['choices']);
+                } else {
+                    $fields = $request->validate(['meta_title' => 'nullable|string|max:160', 'meta_description' => 'nullable|string|max:320', 'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048|dimensions:max_width=4096,max_height=4096']);
+                    unset($fields['image']);
+                    $previous = $target->image_path;
+                    if ($request->boolean('remove_image')) {
+                        $fields['image_path'] = null;
+                    }
+                    if ($request->hasFile('image')) {
+                        $fields['image_path'] = $uploaded = $request->file('image')->store('catalogue/'.$section, 'public');
+                        abort_unless($fields['image_path'], 500);
+                    }
                 }
-                unset($fields['choices']);
-            } else {
-                $fields = $request->validate(['meta_title' => 'nullable|string|max:160', 'meta_description' => 'nullable|string|max:320', 'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048|dimensions:max_width=4096,max_height=4096']);
-                unset($fields['image']);
-                if ($request->hasFile('image')) {
-                    $fields['image_path'] = $request->file('image')->store('catalogue/'.$section, 'public');
-                    abort_unless($fields['image_path'], 500);
+                if (isset($previous) && array_key_exists('image_path', $fields) && preg_match('~^catalogue/'.$section.'/[a-zA-Z0-9]+\.(jpg|jpeg|png|webp)$~D', $previous)) {
+                    DB::afterCommit(fn () => Storage::disk('public')->delete($previous));
                 }
+                $target->forceFill($fields)->save();
+                DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => 'admin.'.$section.'.'.$action, 'method' => 'POST', 'entities' => json_encode(['record_id' => $payload['data']['id']], JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
+            });
+
+        } catch (\Throwable $exception) {
+            if ($uploaded && ! self::SECTIONS[$section][0]::where('image_path', $uploaded)->exists()) {
+                Storage::disk('public')->delete($uploaded);
             }
-            $target->forceFill($fields)->save();
-            DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => 'admin.'.$section.'.'.$action, 'method' => 'POST', 'entities' => json_encode(['record_id' => $payload['data']['id']], JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
-        });
+            throw $exception;
+        }
 
         return to_route('admin.taxonomy', $section)->with('status', 'Catalogue changes saved.');
     }

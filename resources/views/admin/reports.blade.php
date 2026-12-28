@@ -5,6 +5,7 @@
     @elseif(in_array($report, ['customers','groups'], true))
         <p>Registered customers only. Unassigned customers use the active default group when available.</p>
     @endif
+    <x-admin-filters>
     <form class="my-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" method="get">
         <x-admin-size />
         <label>Group by
@@ -44,10 +45,10 @@
             </label>
         @endforeach
         <div class="flex flex-wrap items-center gap-3">
-            <button>Apply</button>
-            <a class="underline" href="{{ route('admin.reports') }}">Reset</a>
+            <button>Apply Filters</button> <a class="underline" href="{{ request()->url() }}">Clear Filters</a>
         </div>
     </form>
+    </x-admin-filters>
     <div class="mb-4 flex flex-wrap gap-3">
         Export applied filters
         @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)

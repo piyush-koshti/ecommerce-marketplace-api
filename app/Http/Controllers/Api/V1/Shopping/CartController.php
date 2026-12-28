@@ -165,6 +165,7 @@ class CartController extends Controller
             ->with(['brand', 'variants' => fn ($query) => $query->where('is_active', true),
                 'variants.offers' => fn ($query) => $query->where('status', 'active')->whereHas('sellerAccount', fn ($seller) => $seller->where('status', 'approved')),
                 'variants.offers.inventory'])->get()->keyBy('id');
+        app(StorefrontContent::class)->attachProductImages($products);
         $items = $rows->map(function (object $row) use ($products): array {
             $product = $products->get($row->product_id);
             $offers = $product?->variants->flatMap->offers ?? collect();
@@ -176,7 +177,7 @@ class CartController extends Controller
             return [
                 'id' => $row->id, 'kind' => $row->kind, 'quantity' => $row->quantity, 'name' => $product?->name,
                 'url' => $product ? route('storefront.product', $product->slug, false) : null,
-                'brand' => $product?->brand?->name, 'description' => $product?->description,
+                'image_url' => $product?->image_url, 'brand' => $product?->brand?->name, 'description' => $product?->description,
                 'price' => $available->min('price') ?? $offers->min('price'), 'available' => $available->isNotEmpty(),
                 'variants' => $product?->variants->map(fn ($v) => ['name' => $v->name, 'attributes' => $v->attribute_values])->values() ?? [],
             ];

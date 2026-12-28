@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Orders\OrderController;
 use App\Http\Controllers\Api\V1\Orders\ReturnController;
 use App\Http\Controllers\Api\V1\Seller\FinanceController;
 use App\Http\Controllers\Api\V1\Shopping\ReviewController;
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
@@ -274,6 +275,7 @@ class AdminReviewController extends Controller
 
     public function orders(Request $request): View|StreamedResponse
     {
+        $request->validate(['status' => ['nullable', Rule::in(AdminOrderStatusController::STATES)]]);
         $filters = $request->validate(['search' => 'nullable|string|max:100', 'customer' => 'nullable|integer|min:1', 'seller' => 'nullable|integer|min:1', 'tracking' => 'nullable|string|max:150', 'split' => 'nullable|string|max:50', 'payment' => 'nullable|string|max:40', 'from' => 'nullable|date_format:Y-m-d', 'until' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')]]);
         $query = Order::with(['sellerOrders.items', 'sellerOrders.shipments.items', 'histories', 'paymentIntents:id,order_id,provider,status,amount_minor,currency,created_at']);
         if (isset($filters['search'])) {
@@ -332,6 +334,10 @@ class AdminReviewController extends Controller
         }
         $records = $query->paginate(AdminPagination::size())->withQueryString();
         $extra = [];
+        if ($section === 'products') {
+            $extra['categoryOptions'] = Category::orderBy('name')->pluck('name', 'id');
+            $extra['brandOptions'] = Brand::orderBy('name')->pluck('name', 'id');
+        }
         if (in_array($section, ['products', 'sellers'], true)) {
             $key = $section === 'products' ? 'product_id' : 'seller_account_id';
             $action = $section === 'products' ? 'admin.product.review' : 'admin.seller.review';
@@ -340,6 +346,7 @@ class AdminReviewController extends Controller
                 ->get(['actor_id', 'transition', 'created_at', 'entities'])->groupBy(fn (object $row) => json_decode($row->entities, true)[$key]);
         }
         if ($section === 'orders') {
+            $extra['orderLabels'] = AdminOrderStatusController::registry();
             $extra['canDocument'] = $request->user()->hasAdminPermission('orders.manage') && ($request->user()->hasRole('super_admin') || $request->user()->hasRole('operations_admin'));
             if ($extra['canDocument']) {
                 app(Replacements::class)->describe($records->getCollection()->pluck('sellerOrders')->collapse());

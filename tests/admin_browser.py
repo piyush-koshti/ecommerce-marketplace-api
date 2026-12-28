@@ -111,16 +111,16 @@ def check(page, origin, password, width, env):
         result = page.context.request.post(origin + "/admin/products/1/review", form={"decision": "approved"})
         assert result.status == 419, result.status
         page.get_by_role("link", name="Products", exact=True).click()
-        page.locator("summary").filter(has_text="Browser fixture").click()
+        page.locator("[data-review]").first.click()
         page.get_by_label("Decision").select_option("approved")
         page.get_by_role("button", name="Confirm decision for #1").click()
         expect(page.get_by_role("button", name="Cancel")).to_be_focused()
         page.keyboard.press("Escape")
-        expect(page.get_by_role("dialog")).not_to_be_visible()
+        expect(page.locator("#confirmation")).not_to_be_visible()
         page.get_by_role("button", name="Confirm decision for #1").click()
         page.get_by_role("button", name="Confirm", exact=True).click()
         expect(page.get_by_role("status")).to_have_text("Product review recorded.")
-        expect(page.locator("main summary").filter(has_text="Browser fixture")).to_contain_text("Approved")
+        expect(page.locator("tbody tr").filter(has_text="Browser fixture")).to_contain_text("Approved")
     for link in ["Customers", "Sellers", "Products", "Categories", "Brands", "Attributes",
                  "Orders", "Inventory", "Finance", "GST rules", "Shipping rules", "Coupons", "Support", "Notifications", "Marketing", "Storefront content", "Settings", "System health", "Staff access", "Activity", "My profile", "Overview"]:
         if link == "My profile":
@@ -209,8 +209,9 @@ def check(page, origin, password, width, env):
                 expect(page.get_by_label("Assignment for #2").locator("option:checked")).to_have_text("Readers (inactive)")
 
             group_select = page.locator('main select[name="group"]')
+            page.locator("[data-filter-toggle]").click()
             group_select.select_option(label="Readers")
-            page.get_by_role("button", name="Search", exact=True).click()
+            page.get_by_role("button", name="Apply Filters", exact=True).click()
             expect(group_select).to_have_value("1")
             for extension in ("csv", "xlsx"):
                 with page.expect_download() as download:
@@ -225,8 +226,9 @@ def check(page, origin, password, width, env):
                         sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
                         rows = [["".join(cell.itertext()) for cell in row] for row in sheet.findall(".//{*}row")]
                 assert rows == [["id", "group_name", "customers", "suspended"], ["1", "Readers", "1", "0"]], rows
+            page.locator("[data-filter-toggle]").click()
             page.get_by_label("Customer name").fill("NoMatchingCustomer")
-            page.get_by_role("button", name="Search", exact=True).click()
+            page.get_by_role("button", name="Apply Filters", exact=True).click()
             with page.expect_download() as empty:
                 page.get_by_role("link", name="CSV", exact=True).click()
             assert len(empty.value.path().read_text().splitlines()) == 1
@@ -318,17 +320,20 @@ def check(page, origin, password, width, env):
                     page.get_by_role("link", name="Catalogue CSV", exact=True).click()
                 content = catalogue.value.path().read_bytes()
                 assert b"Browser fixture" in content and b"Edited in browser" in content
+            page.locator("[data-filter-toggle]").click()
             page.get_by_label("Variant barcode").fill("000123")
             page.get_by_label("Sort products").select_option("name")
             page.get_by_role("button", name="Apply filters").click()
-            expect(page.locator("main summary").filter(has_text="Browser fixture")).to_be_visible()
+            expect(page.locator("tbody tr").filter(has_text="Browser fixture")).to_be_visible()
+            page.locator("[data-filter-toggle]").click()
             page.get_by_label("Variant barcode").fill("000124")
             page.get_by_role("button", name="Apply filters").click()
-            expect(page.locator("main summary").filter(has_text="Browser fixture")).to_have_count(0)
+            expect(page.locator("tbody tr").filter(has_text="Browser fixture")).to_have_count(0)
         if link in ("Categories", "Brands", "Attributes"):
+            page.locator("[data-filter-toggle]").click()
             page.locator("main select[name=sort]").select_option("reverse")
             page.locator("main select[name=state]").select_option("no")
-            page.get_by_role("button", name="Search", exact=True).click()
+            page.get_by_role("button", name="Apply Filters", exact=True).click()
             expect(page.locator("main select[name=sort]")).to_have_value("reverse")
             expect(page.locator("main select[name=state]")).to_have_value("no")
         if link == "Overview":

@@ -1,3 +1,9 @@
+## 28 December 2026 | Catalogue and order administration
+
+Original 43/44 and supplementary 359/366 remain unchanged. No new owner sign-off.
+
+Review product drafts, approval, seller-specific offers and inventory, catalogue image delivery, closed filters and order display labels against the existing requirements. See PHASE_15_FINAL_QA_REPORT.md for isolated evidence. Keep outstanding infrastructure, provider and owner checks open.
+
 ## 28 December 2026 | Local interface regression passed
 
 Local regression passed 227 tests with 3,911 assertions. No acceptance status or denominator changed. See ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md for module coverage and PHASE_15_FINAL_QA_REPORT.md for local evidence. Owner walkthrough, live providers, financial redemption, infrastructure and release approval remain open.

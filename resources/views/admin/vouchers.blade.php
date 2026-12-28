@@ -5,8 +5,9 @@
     @if($manage)
         <a class="my-4 block underline" href="{{ route('admin.vouchers.create') }}">Create voucher draft</a>
     @endif
+    <x-admin-filters>
     <form class="my-4 flex flex-wrap items-end gap-3">
-        <x-admin-size :reset="true" />
+        <x-admin-size />
         <label>Draft ID<input name="voucher" type="number" min="1" value="{{ request('voucher') }}"></label>
         <label>Draft state<select class="block rounded border p-3" name="state">
             <option value="">All</option>
@@ -16,12 +17,13 @@
         </select></label>
         <label>Issue date from<input type="date" name="from" value="{{ request('from') }}"></label>
         <label>Through<input type="date" name="until" value="{{ request('until') }}"></label>
-        <button>Filter drafts</button>
+        <button>Apply Filters</button> <a class="underline" href="{{ request()->url() }}">Clear Filters</a>
         @if(auth()->user()->hasAdminPermission('reports.view'))
             <button name="format" value="csv">Draft CSV</button>
             <button name="format" value="xlsx">Draft Excel</button>
         @endif
     </form>
+    </x-admin-filters>
     @if($summary)
         <section class="my-4 rounded border p-4">
             <h2>All synthetic liabilities today (paise)</h2>

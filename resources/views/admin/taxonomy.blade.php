@@ -1,4 +1,5 @@
 <x-admin-shell :title="ucfirst($section)">
+    <x-admin-filters>
     <form class="mb-6 flex flex-wrap items-end gap-4">
         <label>Name<input name="search" value="{{ request('search') }}"></label>
         <label>{{ $section === 'attributes' ? 'Filterable' : 'Active' }}
@@ -20,10 +21,10 @@
             </select>
         </label>
         <x-admin-size />
-        <button>Search</button>
-        <a href="{{ route('admin.taxonomy', $section) }}">Reset filters</a>
+        <button>Apply Filters</button> <a class="underline" href="{{ request()->url() }}">Clear Filters</a>
         @if($canCreate)<a class="ms-auto rounded-lg bg-teal-800 px-4 py-3 text-white" href="{{ route('admin.taxonomy.create',$section) }}">Add New {{ str($section)->singular()->ucfirst() }}</a>@endif
     </form>
+    </x-admin-filters>
     <div class="overflow-x-auto rounded-xl bg-white">
         <table class="w-full text-left [&_td]:p-4 [&_th]:p-4">
             <thead class="bg-slate-200"><tr><th>Name</th><th>Slug</th><th>{{ $section === 'attributes' ? 'Value type' : 'Status' }}</th>@if($canUpdate)<th>Actions</th>@endif</tr></thead>
