@@ -38,7 +38,7 @@
             <label>Meta description<textarea name="meta_description">{{ old('meta_description',$product->meta_description) }}</textarea></label></section>
             <section><p>{{ $product->status ?? 'draft' }} {{ $product->moderation_note }}</p>
             @if(!$product->created_by_seller_account_id && in_array($product->status,[null,'draft','rejected'],true))
-            <label><input type="checkbox" name="submit_review" value="1"> Submit for review</label>
+            <label><input type="checkbox" name="submit_review" value="1" @checked(old("submit_review"))> Submit for review</label>
             @endif
             @if($product->exists)<a class="underline" href="{{ route('admin.products',['product_id'=>$product->id]) }}">Review, homepage placement and offers</a>@endif
             </section>

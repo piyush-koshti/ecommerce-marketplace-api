@@ -1,3 +1,14 @@
+29 December 2026 | Local acceptance follow-up | development b9ea909
+
+Recovery found 40 pending paths. Isolated HTTPS cli-server reproduced error 1 on photos.3 with 2M upload_max_filesize, 8M post_max_size, 20 files and writable temp. The 5,337,345 byte request reached PHP. One saved image remained. QA uses process-only 6M/64M/20. Four 5,026,778 / 5,026,568 / 5,026,533 / 5,026,797 byte PNGs reached PHP intact with error 0. Five persisted after refresh. Catalogue HTTPS passed 390, 768 and 1440 including the new gallery, order pages, admin templates and seller style selection. Focused runs overlap. The multi-seller test passed 333 assertions including extracted text from private PDFs using temporary files for the local Xpdf utility. No dependencies changed. No Git writes.
+
+The consolidated in-memory SQLite regression passed all 232 tests with 4,066 assertions in 344.398 seconds. The remaining Chromium journeys passed, including seller, address, replacement, notice, taxonomy, pagination, moderation, voucher history and staff permissions. The taxonomy journey now opens Filter before Add New. Pint, changed JavaScript syntax checks and the Vite build passed. The private archive storage/app/private/qa-20261229.zip contains 94 verified synthetic PNGs. Viewport evidence covers 390, 768 and 1440 pixels. The final 2M reproduction identified gallery-3.png and retained the original image.
+
+At development b9ea909 there are 48 unstaged paths (39 modified, one deleted, eight new). Include the new files and the robots route change together during owner review. No schema change. Acceptance remains 43/44 and 359/366. Before release, review the eight Composer advisories and approve serving PHP limits of 6M per file, 64M per request and 20 files. Keep indexing disabled pending approval.
+
+Suggested commit message
+feat: improve catalogue uploads, order management, storefront SEO and transactional email
+
 28 December 2026 | Manual acceptance corrections | development eeddb8b
 
 Started clean. Local changes remain unstaged. No development database, storage link, dependency, workbook, deployment or Git write. The status registry reuses versioned preferences and audits. No migration or MySQL restore was needed.

@@ -222,6 +222,7 @@ Route::prefix('v1')
             Route::get('/admin/payouts', [FinanceController::class, 'pending'])->middleware('role:super_admin,finance_admin')->name('admin.payouts');
             Route::get('/admin/payouts/{payout}/instructions', [FinanceController::class, 'instructions'])->whereNumber('payout')->middleware('role:super_admin,finance_admin')->name('admin.payouts.instructions');
             Route::patch('/admin/payouts/{payout}', [FinanceController::class, 'decide'])->whereNumber('payout')->middleware('role:super_admin,finance_admin')->name('admin.payouts.decide');
+            Route::post('/seller/accounts/{sellerAccount}/email-style', [PortalController::class, 'emailStyle'])->middleware('throttle:10,1,seller-email')->name('seller.email-style');
             Route::get('/seller/accounts/{sellerAccount}/portal', [PortalController::class, 'show'])->name('seller.portal');
             Route::post('/seller/accounts/{sellerAccount}/profile', [PortalController::class, 'submit'])->middleware('throttle:5,1,sellerprofile')->name('seller.profile.submit');
             Route::get('/seller/accounts/{sellerAccount}/profiles/{profile}/{field}', [PortalController::class, 'file'])->whereNumber('profile')->name('seller.profile.file');

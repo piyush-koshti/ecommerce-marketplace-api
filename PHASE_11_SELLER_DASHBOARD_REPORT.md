@@ -1,3 +1,9 @@
+## 29 December 2026 | Seller email preferences
+
+Verified active owners of approved sellers can open Email templates in the seller workspace. Platform keeps marketplace wording. Branded uses the seller's stored display or legal name. Fulfilment adds a fixed reminder. Review the synthetic example, then save. Reload before editing if a newer revision exists. Only these approved presets are selectable. A seller cannot target another address, change global text, remove transaction facts or supply an attachment.
+
+This setting affects the seller's own new order and issued invoice emails. The account must have email enabled. Membership is checked again when the job prepares seller information. The dashboard continues to provide authenticated access regardless of email delivery.
+
 # Phase 11 seller dashboard
 
 ## Current result on 17 December 2026

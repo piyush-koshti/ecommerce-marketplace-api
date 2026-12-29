@@ -6,14 +6,19 @@
     $offers = $product->variants->flatMap->offers;
     $schema = ['@context'=>'https://schema.org','@type'=>'Product','name'=>$product->name,'description'=>$product->description,
         'offers'=>['@type'=>'AggregateOffer','priceCurrency'=>'INR','lowPrice'=>$offers->min('price'),'highPrice'=>$offers->max('price'),'offerCount'=>$offers->count(),'availability'=>'https://schema.org/InStock']];
+    $schema['url']=\App\Services\StorefrontSeo::url(route('storefront.product',$product->slug));
+    $schema['category']=$product->category->name;
+    if($product->brand){
+        $schema['brand']=['@type'=>'Brand','name'=>$product->brand->name];
+    }
     if ($rating->total) {
         $schema['aggregateRating']=['@type'=>'AggregateRating','ratingValue'=>round($rating->average,2),'ratingCount'=>$rating->total];
     }
     if ($image=$product->media->first()) {
-        $schema['image']=url(Storage::disk($image->disk)->url($image->path));
+        $schema['image']=$product->media->map(fn($photo)=>\App\Services\StorefrontSeo::url(Storage::disk('public')->url($photo->path)))->values()->all();
     }
 @endphp
-@isset($schema['image'])<meta property="og:image" content="{{ $schema['image'] }}">@endisset
+@isset($schema['image'])<meta property="og:image" content="{{ $schema['image'][0] }}"><meta property="og:image:alt" content="{{ $image->alt_text ?: $product->name }}">@endisset
 <script type="application/ld+json">{!! \Illuminate\Support\Js::encode($schema) !!}</script>
 @endpush
 @section('content')
@@ -23,6 +28,11 @@
         <section class="detail-gallery" aria-label="Product images">
             @if($cover = $product->media->first())
                 <img data-gallery-main fetchpriority="high" width="720" height="720" src="{{ Storage::disk($cover->disk)->url($cover->path) }}" alt="{{ $cover->alt_text ?: $product->name }}">
+                <button type="button" data-enlarge class="underline">Enlarge image</button>
+                <dialog data-enlarged class="m-auto max-h-[95vh] max-w-[95vw] rounded-xl p-3">
+                    <form method="dialog"><button autofocus>Close image</button></form>
+                    <img class="max-h-[80vh] object-contain" alt="">
+                </dialog>
                 @if($product->media->count() > 1)
                     <div class="gallery-thumbs">
                         @foreach($product->media as $media)
@@ -38,7 +48,8 @@
         </section>
         <div class="detail-info">
             <p class="eyebrow">{{ $product->brand?->name ?? 'MARKETPLACE PRODUCT' }}</p>
-            <h1>{{ $product->name }}</h1><p class="muted">{{ $product->category?->name }}</p>
+            <h1>{{ $product->name }}</h1><p class="muted"><a href="{{ route('storefront.category',$product->category->slug) }}">{{ $product->category->name }}</a>
+            @if($product->brand) &middot; <a href="{{ route('storefront.brand',$product->brand->slug) }}">{{ $product->brand->name }}</a>@endif</p>
             <label class="detail-label" for="offer-select">Choose seller / offer</label>
             @php $stockLabels=\App\Support\MarketplaceLabels::display(true); @endphp
             <select id="offer-select"  data-offer-select>

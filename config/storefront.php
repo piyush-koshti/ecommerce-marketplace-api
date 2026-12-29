@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'indexing' => env('STOREFRONT_INDEXING_APPROVED', false),
+    'public_url' => env('STOREFRONT_PUBLIC_URL', env('APP_URL', 'http://localhost')),
     /*
     |--------------------------------------------------------------------------
     | Storefront content

@@ -10,6 +10,7 @@ use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
 use App\Services\Checkout\OrderAdjustments;
 use App\Services\Checkout\Replacements;
+use App\Services\OrderEmail;
 use App\Services\OrderNotices;
 use App\Support\Api\ApiResponse;
 use Illuminate\Database\Query\Builder;
@@ -145,6 +146,27 @@ class PortalController extends Controller
         return ApiResponse::success($data);
     }
 
+    public function emailStyle(Request $request, SellerAccount $sellerAccount): JsonResponse
+    {
+        $this->member($request, $sellerAccount, true);
+        abort_unless($sellerAccount->status === 'approved', 403);
+        $data = $request->validate(['style' => 'required|in:platform,branded,fulfilment', 'revision' => 'required|integer|min:0', 'recipient' => 'prohibited', 'body' => 'prohibited', 'attachments' => 'prohibited']);
+        $id = DB::transaction(function () use ($data, $sellerAccount, $request): int {
+            $seller = SellerAccount::lockForUpdate()->findOrFail($sellerAccount->id);
+            $this->member($request, $seller, true);
+            abort_unless($seller->status === 'approved', 403);
+            $topic = 'seller_style_'.$seller->id;
+            $current = DB::table('notice_templates')->where('topic', $topic)->latest('id')->value('id');
+            abort_unless((int) $current === (int) $data['revision'], 409);
+            $id = DB::table('notice_templates')->insertGetId(['topic' => $topic, 'channel' => 'email', 'body' => $data['style'], 'active' => $data['style'] !== 'platform', 'actor_id' => $request->user()->id, 'created_at' => now()]);
+            DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => 'seller.email.style', 'method' => 'POST', 'entities' => json_encode(['seller_account_id' => $seller->id, 'template_id' => $id], JSON_THROW_ON_ERROR), 'response_status' => 200, 'created_at' => now()]);
+
+            return $id;
+        });
+
+        return ApiResponse::success(['revision' => $id]);
+    }
+
     public function show(Request $request, SellerAccount $sellerAccount, HistoricalPricing $pricing): JsonResponse
     {
         $owner = $this->member($request, $sellerAccount);
@@ -152,6 +174,10 @@ class PortalController extends Controller
         $seller = $sellerAccount->id;
         $result = ['owner' => $owner, 'status' => $sellerAccount->status];
         if ($owner) {
+            if ($sellerAccount->status === 'approved') {
+                $style = DB::table('notice_templates')->where('topic', 'seller_style_'.$seller)->latest('id')->first();
+                $result['email_style'] = ['style' => $style->body ?? 'platform', 'revision' => $style->id ?? 0, 'choices' => OrderEmail::styles($sellerAccount)];
+            }
             $result['profiles'] = $this->profiles($seller)->limit(10)->get()->map($this->masked(...));
             $result['staff'] = $sellerAccount->users()->wherePivot('membership_role', 'staff')->get(['users.id', 'users.name']);
         }

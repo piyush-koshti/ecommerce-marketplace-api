@@ -23,7 +23,7 @@
                 <a href="{{ route('storefront.cancellations') }}">Returns &amp; cancellations</a>
                 <a href="#catalogue">Catalogue</a><a href="#offers">Offers</a><a href="#bulk">Bulk updates</a>
                 <a href="{{ route('storefront.checkout-rules') }}">Shipping and coupons</a><a href="#reports">Reports</a>
-                <a href="#finance">Finance</a><a href="#business">Business details</a><a href="#staff">Staff</a>
+                <a href="#finance">Finance</a><a href="#business">Business details</a><a href="#staff">Staff</a><a href="#email">Email templates</a>
                 <a href="#register">Register business</a>
             </nav>
         </aside>

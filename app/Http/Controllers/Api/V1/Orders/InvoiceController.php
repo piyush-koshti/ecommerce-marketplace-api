@@ -8,8 +8,8 @@ use App\Models\SellerOrder;
 use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
 use App\Services\CreditNoteReview;
-use Dompdf\Dompdf;
-use Dompdf\Options;
+use App\Services\IssuedInvoice;
+use App\Services\OrderNotices;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -43,16 +43,7 @@ class InvoiceController extends Controller
             return $this->version('credit-'.$adjustment->id, $locked, $group, fn (): array => $this->credit($base, $adjustment));
         }, 3);
 
-        $options = new Options;
-        $options->setIsRemoteEnabled(false);
-        $options->setIsPhpEnabled(false);
-        $options->setIsJavascriptEnabled(false);
-        $pdf = new Dompdf($options);
-        $pdf->setPaper('A4');
-        $pdf->loadHtml(view('storefront.account.invoice', ['doc' => $document])->render(), 'UTF-8');
-        $pdf->render();
-
-        return response($pdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$document['number'].'.pdf"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return response(app(IssuedInvoice::class)->render($document), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$document['number'].'.pdf"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     private function version(string $key, Order $order, ?SellerOrder $group, callable $create): array
@@ -84,6 +75,10 @@ class InvoiceController extends Controller
         $document['issued'] = $date->toDateString();
         DB::table('invoice_versions')->insert(['document_key' => $key, 'number' => $document['number'], 'version' => 1,
             'order_id' => $order->id, 'seller_order_id' => $group?->id, 'snapshot' => Crypt::encryptString(json_encode($document, JSON_THROW_ON_ERROR)), 'created_at' => now()]);
+
+        if ($group && $document['type'] === 'GST invoice') {
+            app(OrderNotices::class)->invoiceIssued($order, $group, $document['number']);
+        }
 
         return $document;
     }

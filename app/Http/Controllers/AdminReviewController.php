@@ -273,13 +273,45 @@ class AdminReviewController extends Controller
         return back()->with('status', 'Synthetic replacement approved for seller fulfilment.');
     }
 
+    public function showOrder(Request $request, Order $order): View
+    {
+        $order->load('user:id,name,email');
+        $order->load(['sellerOrders.items', 'sellerOrders.shipments.items', 'histories', 'paymentIntents:id,order_id,provider,status,amount_minor,currency,created_at']);
+        $label = AdminOrderStatusController::registry()[$order->status] ?? null;
+        $extra = ['record' => $order, 'statusLabel' => ($label['active'] ?? false) ? $label['label'] : str($order->status)->headline()];
+        $extra['canDocument'] = $request->user()->hasAdminPermission('orders.manage') && ($request->user()->hasRole('super_admin') || $request->user()->hasRole('operations_admin'));
+        if ($extra['canDocument']) {
+            app(Replacements::class)->describe($order->sellerOrders);
+        }
+        $canReadNotes = $request->user()->roles()->whereIn('roles.name', ['super_admin', 'operations_admin', 'support_agent'])->exists();
+        $extra['publishedNotes'] = $canReadNotes ? DB::table('order_customer_notes')->whereIn('order_id', [$order->id])->latest('id')->get()->groupBy('order_id') : null;
+        $extra['notes'] = $canReadNotes ? DB::table('admin_notes')->whereIn('order_id', [$order->id])->latest('id')->get()->groupBy('order_id') : null;
+        $cases = DB::table('order_adjustments')->whereIn('seller_order_id', $order->sellerOrders->pluck('id'))->select(['id', 'seller_order_id', 'kind', 'status', 'amount_minor', 'created_at', 'payment_intent_id'])->selectRaw('evidence IS NOT NULL as has_evidence')->get();
+        $extra['restored'] = DB::table('stock_movements')->where('reference_type', 'order_adjustment')
+            ->whereIn('movement_type', ['order_cancel_restore', 'return_restore'])
+            ->whereIn('reference_id', $cases->pluck('id')->map(fn (int $id): string => (string) $id))->groupBy('reference_id')->selectRaw('reference_id, SUM(quantity_change) as units')->pluck('units', 'reference_id');
+        $extra['adjustments'] = $cases->groupBy('seller_order_id');
+        $extra['events'] = DB::table('adjustment_events')->whereIn('order_adjustment_id', $cases->pluck('id'))->orderBy('id')->get(['order_adjustment_id', 'created_at', 'status'])->groupBy('order_adjustment_id');
+
+        return view('admin.order', $extra);
+    }
+
     public function orders(Request $request): View|StreamedResponse
     {
         $request->validate(['status' => ['nullable', Rule::in(AdminOrderStatusController::STATES)]]);
         $filters = $request->validate(['search' => 'nullable|string|max:100', 'customer' => 'nullable|integer|min:1', 'seller' => 'nullable|integer|min:1', 'tracking' => 'nullable|string|max:150', 'split' => 'nullable|string|max:50', 'payment' => 'nullable|string|max:40', 'from' => 'nullable|date_format:Y-m-d', 'until' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')]]);
-        $query = Order::with(['sellerOrders.items', 'sellerOrders.shipments.items', 'histories', 'paymentIntents:id,order_id,provider,status,amount_minor,currency,created_at']);
+        $request->validate(['sort' => 'nullable|in:newest,oldest,total,number']);
+        $query = Order::with('user:id,name')->withCount('sellerOrders');
+        match ($request->input('sort')) {
+            'oldest' => $query->orderBy('id'),
+            'total' => $query->orderByDesc('grand_total'),
+            'number' => $query->orderBy('order_number'),
+            default => null,
+        };
         if (isset($filters['search'])) {
-            $query->where('order_number', 'like', '%'.$filters['search'].'%');
+            $query->where(function (Builder $orders) use ($filters): void {
+                $orders->where('order_number', 'like', '%'.$filters['search'].'%')->orWhereHas('user', fn (Builder $user) => $user->where('name', 'like', '%'.$filters['search'].'%'));
+            });
         }
         if (isset($filters['customer'])) {
             $query->where('user_id', $filters['customer']);
@@ -329,7 +361,7 @@ class AdminReviewController extends Controller
             $query->where('status', $filters['status']);
         }
 
-        if ($section !== 'products' || $request->input('sort') !== 'oldest') {
+        if (! in_array($section, ['products', 'orders'], true) || $request->input('sort') !== 'oldest') {
             $query->latest('id');
         }
         $records = $query->paginate(AdminPagination::size())->withQueryString();
@@ -347,19 +379,7 @@ class AdminReviewController extends Controller
         }
         if ($section === 'orders') {
             $extra['orderLabels'] = AdminOrderStatusController::registry();
-            $extra['canDocument'] = $request->user()->hasAdminPermission('orders.manage') && ($request->user()->hasRole('super_admin') || $request->user()->hasRole('operations_admin'));
-            if ($extra['canDocument']) {
-                app(Replacements::class)->describe($records->getCollection()->pluck('sellerOrders')->collapse());
-            }
-            $canReadNotes = $request->user()->roles()->whereIn('roles.name', ['super_admin', 'operations_admin', 'support_agent'])->exists();
-            $extra['publishedNotes'] = $canReadNotes ? DB::table('order_customer_notes')->whereIn('order_id', $records->getCollection()->modelKeys())->latest('id')->get()->groupBy('order_id') : null;
-            $extra['notes'] = $canReadNotes ? DB::table('admin_notes')->whereIn('order_id', $records->getCollection()->modelKeys())->latest('id')->get()->groupBy('order_id') : null;
-            $cases = DB::table('order_adjustments')->whereIn('seller_order_id', $records->getCollection()->pluck('sellerOrders')->collapse()->pluck('id'))->select(['id', 'seller_order_id', 'kind', 'status', 'amount_minor', 'created_at', 'payment_intent_id'])->selectRaw('evidence IS NOT NULL as has_evidence')->get();
-            $extra['restored'] = DB::table('stock_movements')->where('reference_type', 'order_adjustment')
-                ->whereIn('movement_type', ['order_cancel_restore', 'return_restore'])
-                ->whereIn('reference_id', $cases->pluck('id')->map(fn (int $id): string => (string) $id))->groupBy('reference_id')->selectRaw('reference_id, SUM(quantity_change) as units')->pluck('units', 'reference_id');
-            $extra['adjustments'] = $cases->groupBy('seller_order_id');
-            $extra['events'] = DB::table('adjustment_events')->whereIn('order_adjustment_id', $cases->pluck('id'))->orderBy('id')->get(['order_adjustment_id', 'created_at', 'status'])->groupBy('order_adjustment_id');
+            $extra['payments'] = Order::distinct()->orderBy('payment_status')->pluck('payment_status');
         }
         if ($section === 'sellers') {
             $extra['canFinance'] = $request->user()->hasAdminPermission('finance.view');

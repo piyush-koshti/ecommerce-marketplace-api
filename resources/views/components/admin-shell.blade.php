@@ -3,6 +3,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="robots" content="noindex,nofollow">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title }} · Marketplace</title>
     @vite(['resources/css/app.css','resources/js/admin.js'])
@@ -23,6 +24,7 @@
                     <a href="{{ route('admin.marketing') }}">Marketing</a>
                 @endif
                 <a href="{{ route('admin.notices') }}">Notifications</a>
+                <a href="{{ route('admin.templates') }}">Email Templates</a>
                 <a href="{{ route('admin.settings') }}">Settings</a>
                 <a href="{{ route('admin.health') }}">System health</a>
             @endif

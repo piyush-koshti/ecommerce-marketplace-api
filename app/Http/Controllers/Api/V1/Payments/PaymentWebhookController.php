@@ -85,6 +85,7 @@ class PaymentWebhookController extends Controller
 
                 if ($data['status'] === 'succeeded') {
                     $intent->order->update(['payment_status' => 'paid', 'status' => 'confirmed']);
+                    app(OrderNotices::class)->confirmed($intent->order);
                     app(OrderNotices::class)->paymentConfirmed($intent->order);
                 } else {
                     $intent->order->update(['payment_status' => 'failed']);

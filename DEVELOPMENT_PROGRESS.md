@@ -1,3 +1,13 @@
+## 29 December 2026 | Acceptance corrections, storefront SEO and order communication
+
+Base development b9ea909 includes the prior catalogue batch. Recovery found 40 unstaged paths. The serving PHP runtime rejected file four with UPLOAD_ERR_INI_SIZE. The temporary server now uses 6M per upload and 64M per request, with the application retaining its 5 MiB and ten-image limits. Five saved images were verified through HTTPS. No server-wide configuration or database schema changed.
+
+Implemented image cards, gallery keyboard and enlargement controls, an order table and permission-protected order detail page. Public SEO now uses the configured origin and explicit indexing approval. Transactional emails add order facts to the existing consent-aware queue and render actual scoped PDFs from encrypted issued versions. Admin revisions and approved seller branding presets reuse notice_templates. The owner should review the local evidence, deployment limits and dependency advisories in PHASE_15_FINAL_QA_REPORT.md. Original 43/44 and supplementary 359/366 remain unchanged.
+
+The consolidated in-memory SQLite regression passed all 232 tests with 4,066 assertions in 344.398 seconds. The remaining Chromium journeys passed, including seller, address, replacement, notice, taxonomy, pagination, moderation, voucher history and staff permissions. The taxonomy journey now opens Filter before Add New. Pint, changed JavaScript syntax checks and the Vite build passed. The private archive storage/app/private/qa-20261229.zip contains 94 verified synthetic PNGs. Viewport evidence covers 390, 768 and 1440 pixels. The final 2M reproduction identified gallery-3.png and retained the original image.
+
+At development b9ea909 there are 48 unstaged paths (39 modified, one deleted, eight new). Include the new files and the robots route change together during owner review. No schema change. Acceptance remains 43/44 and 359/366. Before release, review the eight Composer advisories and approve serving PHP limits of 6M per file, 64M per request and 20 files. Keep indexing disabled pending approval.
+
 ## 28 December 2026 | Manual acceptance corrections | development eeddb8b
 
 Started clean. Local changes remain unstaged. No development database, storage link, dependency, workbook, deployment or Git write. The status registry reuses versioned preferences and audits. No migration or MySQL restore was needed.

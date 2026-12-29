@@ -1,3 +1,33 @@
+## 29 December 2026 | Second acceptance corrections
+
+Base development b9ea909. The earlier 39-file catalogue correction is committed. This follow-up reuses the existing schema. No migration, migration rollback or MySQL restore was run.
+
+### Upload diagnosis and operating limits
+
+The temporary HTTPS proxy forwarded the multipart request and content length to the built-in PHP server. The original 5,337,345-byte request reached cli-server. Its first three files arrived as 102,873, 102,872 and 102,850 bytes. PHP reported error codes 0, 0, 0 and 1. The rejected fourth image had zero received bytes. The server allowed 2 MiB per file and 8 MiB per request, max_file_uploads was 20, and temporary storage was writable. The request was below 8 MiB. UPLOAD_ERR_INI_SIZE caused the photos.3 failure before Laravel could validate or persist the fourth file. The previously saved image remained.
+
+For QA only, the server command uses upload_max_filesize=6M, post_max_size=64M and max_file_uploads=20. The application still caps each file at 5 MiB. The extra transport headroom allows application feedback. Four PNG files of 5,026,778, 5,026,568, 5,026,533 and 5,026,797 bytes arrived with four zero codes in a 20,109,425-byte request. After reopening, five saved images were present. These are synthetic high-entropy fixtures to exercise the encoder.
+
+Before allowing larger uploads outside QA, obtain owner approval for the same PHP limits in the serving SAPI, ensure the HTTP body limit is at least 64 MiB, check writable temporary storage and restart the relevant worker. Verify the active SAPI again. No machine setting, public link or development storage was changed. Requests rejected upstream cannot preserve form fields. The browser estimates the total size before submitting. The server validates received counts, ownership, MIME, dimensions and final gallery count. Failed transactions clean new files and old files are retired after commit. The saved filename is the generated storage basename.
+
+### Ordering and discovery
+
+Order tables use permission-protected detail routes. Order metadata is read-only. Existing shipment, notes, cancellation, adjustment, replacement and document controls retain their checks. Seller groups and payment states stay distinct from parent order labels.
+
+StorefrontSeo normalises the canonical and sitemap origin using STOREFRONT_PUBLIC_URL, defaulting to APP_URL. Configure a trusted HTTPS origin without a path. Existing homepage, category, brand, product and CMS fields supply metadata. The catalogue keeps paginated canonicals. Additional filters are excluded from indexing. Approved product slug changes saved in the admin editor can redirect via the audit history to a currently eligible product. Older slugs without history cannot be inferred. CMS page keys remain fixed. Product schema uses eligible seller offers and published ratings. The first saved image appears first. Gallery dimensions, lazy thumbnails and WebP encoding limit layout changes and transfer size.
+
+### Release gates
+
+Keep STOREFRONT_INDEXING_APPROVED=false. Local, QA and staging disallow crawling. Production also requires explicit approval and production environment configuration before enabling the switch. Route robots.txt through Laravel and clear any prior cached static copy. Retain authentication and private storage independently of crawler directives. After approval verify the final origin, redirects, canonical tags, offer prices and availability with URL Inspection and Rich Results Test. Verify ownership in Search Console, submit /sitemap.xml and monitor indexing and merchant reports. Optionally prepare a Merchant Center feed from approved identifiers, images, prices and stock after reviewing shipping and return policies. No registration or submission was performed. Search position is not guaranteed.
+
+References include [Google pagination guidance](https://developers.google.com/search/docs/specialty/ecommerce/pagination-and-incremental-page-loading), [product snippets](https://developers.google.com/search/docs/appearance/structured-data/product-snippet) and [robots directives](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag).
+
+### Transactional email
+
+The existing OrderNotices delivery rows and after-commit jobs continue to handle consent, verified accounts, retries and review of uncertain email outcomes. Customer confirmation uses confirmed-{order ID}. Seller confirmation uses new-{seller order ID}. The delivery key includes user and channel. The first verified active owner of an approved seller is selected for email. Issuance uses separate customer and seller event keys based on the actual document number. Guest addresses and accounts without email consent are outside this account-based sending workflow.
+
+Confirmation emails contain the server's saved prices, quantities, seller references and applicable totals. COD confirmation preserves pending payment wording. Seller messages are restricted to that group. The worker rechecks ownership. Documents are created by the existing authorised accounting workflow, never by template previews. IssuedInvoice validates the encrypted version, order, group, number and type, then renders a private PDF on demand. Issuance emails can attach the scoped PDF. Summary and credit note downloads do not produce invoice emails. Templates and seller presets are versioned in notice_templates. Drafts and attachment settings are isolated from active event topics. The seller editor allows platform-approved headings only. The provider, production queue workers and sender identity remain subject to separate approval.
+
 ## 28 December 2026 | Catalogue and order administration
 
 Base eeddb8b on development. Product routes use the existing admin role gate, view and approval permissions and the relevant create or update permission. AdminCatalogueController saves the catalogue record and ordered product media in a transaction. CatalogueSubmission and CatalogueImage share seller rules and WebP encoding. New products start with one variant. No offer, seller ownership, reservation or ledger entry is created. Review controls remain in a dialog. Inventory stays behind its existing permission check.

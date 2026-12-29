@@ -50,6 +50,45 @@ class AdminNoticeController extends Controller
         return $topics;
     }
 
+    public function templates(Request $request): View
+    {
+        $request->validate(['search' => 'nullable|string|max:100']);
+        $topics = $this->topics();
+        $keys = array_keys($topics);
+        $rows = DB::table('notice_templates')->where('channel', 'email')
+            ->whereIn('topic', array_merge($keys, array_map(fn (string $key): string => 'draft_'.$key, $keys)))
+            ->when($request->filled('search'), fn ($q) => $q->where(fn ($match) => $match->where('topic', 'like', '%'.$request->input('search').'%')->orWhere('template_name', 'like', '%'.$request->input('search').'%')))
+            ->latest('id')->paginate(AdminPagination::size())->withQueryString();
+
+        return view('admin.email-templates', compact('rows', 'topics'));
+    }
+
+    public function editor(Request $request, ?string $event = null): View
+    {
+        $topics = $this->topics();
+        $topic = $event ?? $request->query('topic', 'order_confirmation');
+        abort_unless(is_string($topic) && isset($topics[$topic]), 404);
+        $query = DB::table('notice_templates')->where('channel', 'email')->where('topic', $topic);
+        $published = (clone $query)->latest('id')->first();
+        $lastDraft = DB::table('notice_templates')->where('topic', 'draft_'.$topic)->where('channel', 'email')->latest('id')->first();
+        $current = $event && ($lastDraft->id ?? 0) > ($published->id ?? 0) ? $lastDraft : $published;
+        $channel = 'email';
+        $body = $current->body ?? $topics[$topic];
+        $samples = CampaignPreview::SAMPLES;
+        $draft = isset(self::DRAFTS[$topic]);
+        $family = OrderNotices::EVENT_FAMILIES[$topic] ?? $topic;
+        $emailOnly = isset((OrderNotices::EMAIL_EVENTS + NoticeEmail::SECURITY)[$topic]);
+        $preview = strtr($body, $samples);
+        $revision = $published->id ?? 0;
+        $history = (clone $query)->latest('id')->limit(10)->get();
+        $role = in_array($topic, ['seller', 'new_seller_order', 'seller_invoice', 'seller_registration', 'seller_approval', 'payout'], true) ? 'Seller' : 'Account holder';
+        preg_match_all('/:[a-zA-Z_][a-zA-Z0-9_]*/', $topics[$topic], $tokens);
+        $allowed = array_unique($tokens[0]);
+        $attach = DB::table('notice_templates')->where('topic', 'pdf_'.$topic)->latest('id')->value('active') ?? true;
+
+        return view('admin.email-editor', compact('event', 'topics', 'topic', 'channel', 'body', 'current', 'samples', 'draft', 'family', 'emailOnly', 'preview', 'revision', 'history', 'role', 'allowed', 'attach'));
+    }
+
     public function index(Request $request): View
     {
         $topics = $this->topics();
@@ -123,10 +162,20 @@ class AdminNoticeController extends Controller
         if ($html !== '' && (preg_match('/[<>{}\x00]/', $plain) || array_diff($allowed[0], $htmlTokens[0]) || array_diff($htmlTokens[0], $allowed[0]))) {
             throw ValidationException::withMessages(['html_body' => 'Use the same variables and only p, strong, em and br tags without attributes.']);
         }
+        $data += $request->validate(['save_draft' => 'sometimes|boolean', 'attach_invoice' => 'sometimes|boolean']);
+        if ($request->boolean('save_draft')) {
+            abort_unless($data['channel'] === 'email', 422);
+            $data['active'] = false;
+        }
         DB::transaction(function () use ($data, $request): void {
             DB::table('roles')->where('name', 'super_admin')->lockForUpdate()->firstOrFail();
             $latest = DB::table('notice_templates')->where('topic', $data['topic'])->where('channel', $data['channel'])->latest('id')->lockForUpdate()->first();
             abort_unless((int) ($latest->id ?? 0) === (int) $data['revision'], 409);
+            if ($request->boolean('save_draft')) {
+                $data['topic'] = 'draft_'.$data['topic'];
+            } elseif ($data['channel'] === 'email' && in_array($data['topic'], ['invoice_issued', 'seller_invoice'], true) && isset($data['attach_invoice'])) {
+                DB::table('notice_templates')->insert(['channel' => 'email', 'topic' => 'pdf_'.$data['topic'], 'body' => 'Attach issued invoice', 'active' => $data['attach_invoice'], 'actor_id' => $request->user()->id, 'created_at' => now()]);
+            }
             $id = DB::table('notice_templates')->insertGetId(['template_name' => $data['template_name'] ?? null, 'subject' => $data['subject'] ?? null, 'html_body' => $data['html_body'] ?? null, 'topic' => $data['topic'], 'channel' => $data['channel'], 'body' => $data['body'], 'active' => $data['active'], 'actor_id' => $request->user()->id, 'created_at' => now()]);
             $this->audit($request, 'template_id', $id);
         });

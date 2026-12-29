@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Jobs\DeliverOrderNotice;
 use App\Models\Order;
+use App\Models\SellerOrder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -12,13 +13,14 @@ class OrderNotices
     public const DEFAULTS = ['email' => false, 'sms' => false, 'whatsapp' => false, 'in_app' => true, 'marketing' => false];
 
     public const EMAIL_EVENTS = [
+        'invoice_issued' => 'Invoice :number is available.', 'seller_invoice' => 'Invoice :number is available.',
         'registration' => 'Welcome, :name.',
         'payment_confirmation' => 'Payment confirmed for :number.',
         'seller_registration' => 'Registration received for :seller.',
     ];
 
     public const EVENT_FAMILIES = [
-        'order_confirmation' => 'order', 'shipment' => 'order', 'delivery' => 'order', 'cancellation' => 'order',
+        'new_seller_order' => 'seller', 'order_confirmation' => 'order', 'shipment' => 'order', 'delivery' => 'order', 'cancellation' => 'order',
         'return_request' => 'adjustment', 'return_approval' => 'adjustment', 'refund' => 'adjustment',
         'seller_approval' => 'account',
     ];
@@ -30,6 +32,7 @@ class OrderNotices
         $return = ($values[':kind'] ?? null) === 'return';
 
         return match (true) {
+            $topic === 'seller' && $status === 'new order' => 'new_seller_order',
             $topic === 'order' && $status === 'confirmed' => 'order_confirmation',
             $topic === 'order' && in_array($status, ['shipped', 'partially shipped'], true) => 'shipment',
             $topic === 'order' && $status === 'delivered' => 'delivery',
@@ -88,23 +91,41 @@ class OrderNotices
         }
     }
 
+    public function invoiceIssued(Order $order, SellerOrder $group, string $number): void
+    {
+        $context = ['order' => $order->id, 'group' => $group->id, 'invoice' => $number];
+        if ($order->user_id) {
+            $this->queue($order->user_id, 'invoice-customer-'.$number, 'invoice_issued', [':number' => $number], context: $context);
+        }
+        $owner = $group->sellerAccount->users()->wherePivot('status', 'active')->wherePivot('membership_role', 'owner')->whereNotNull('users.email_verified_at')->orderBy('users.id')->first();
+        if ($owner && $group->sellerAccount->status === 'approved') {
+            $this->queue($owner->id, 'invoice-seller-'.$number, 'seller_invoice', [':number' => $number], context: $context + ['seller_group' => $group->id]);
+        }
+    }
+
     public function confirmed(Order $order): void
     {
+        if (! $order->placed_at || $order->status !== 'confirmed' || ($order->payment_method !== 'cod' && $order->payment_status !== 'paid')) {
+            return;
+        }
         if ($order->user_id) {
-            $this->queue($order->user_id, 'confirmed-'.$order->id, 'order', [':number' => $order->order_number, ':status' => 'confirmed'], true);
+            $this->queue($order->user_id, 'confirmed-'.$order->id, 'order', [':number' => $order->order_number, ':status' => 'confirmed'], true, context: ['order' => $order->id]);
         }
         $order->load('sellerOrders.sellerAccount.users');
         foreach ($order->sellerOrders as $group) {
-            foreach ($group->sellerAccount->users as $member) {
+            $selected = false;
+            foreach ($group->sellerAccount->users->sortBy('id') as $member) {
                 if ($member->pivot->status === 'active' && $member->pivot->membership_role === 'owner') {
-                    $this->queue($member->id, 'new-'.$group->id, 'seller', [':number' => $group->seller_order_number, ':status' => 'new order']);
+                    $eligible = ! $selected && $member->hasVerifiedEmail() && $group->sellerAccount->status === 'approved';
+                    $selected = $selected || $eligible;
+                    $this->queue($member->id, 'new-'.$group->id, 'seller', [':number' => $group->seller_order_number, ':status' => 'new order'], context: ['order' => $order->id, 'seller_group' => $group->id, 'skip_email' => ! $eligible]);
                 }
             }
             $group->unsetRelation('sellerAccount');
         }
     }
 
-    public function queue(int $user, string $key, string $topic, array $values, bool $mandatory = false, bool $marketing = false, bool $externalOnly = false): void
+    public function queue(int $user, string $key, string $topic, array $values, bool $mandatory = false, bool $marketing = false, bool $externalOnly = false, array $context = []): void
     {
         $prefs = $this->preferences($user);
         if ($marketing && ! $prefs['marketing']) {
@@ -129,7 +150,7 @@ class OrderNotices
             $versions = $templates->get($channel, collect());
             $specific = $event ? $versions->firstWhere('topic', $event) : null;
             $template = $specific?->active ? $specific : $versions->firstWhere('topic', $topic);
-            if ($emailOnly && ! $template?->active) {
+            if (($channel === 'email' && ($context['skip_email'] ?? false)) || ($emailOnly && ! isset($context['invoice']) && ! $template?->active)) {
                 continue;
             }
             $message = strtr($template?->active ? $template->body : $default, $values);
@@ -137,9 +158,22 @@ class OrderNotices
                 $template = null;
                 $message = strtr($default, $values);
             }
+            $snapshot = $channel === 'email' && $template?->active ? NoticeEmail::render($template, $values) : null;
+            if ($context && $channel === 'email') {
+                $snapshot ??= ['subject' => isset($context['invoice']) ? 'Invoice available' : (isset($context['seller_group']) ? 'New seller order' : 'Order confirmation')];
+                if (isset($context['invoice'])) {
+                    $context['attach'] = (bool) (DB::table('notice_templates')->where('topic', 'pdf_'.$topic)->latest('id')->value('active') ?? true);
+                }
+                if (isset($context['seller_group'])) {
+                    $seller = SellerOrder::findOrFail($context['seller_group'])->sellerAccount;
+                    $style = DB::table('notice_templates')->where('topic', 'seller_style_'.$seller->id)->latest('id')->value('body');
+                    $context['heading'] = OrderEmail::styles($seller)[$style] ?? '';
+                }
+                $snapshot['transaction'] = $context;
+            }
             $unique = ['user_id' => $user, 'channel' => $channel, 'event_key' => $key];
             $created = DB::table('notice_deliveries')->insertOrIgnore($unique + [
-                'email_snapshot' => $channel === 'email' && $template?->active ? json_encode(NoticeEmail::render($template, $values), JSON_THROW_ON_ERROR) : null,
+                'email_snapshot' => $snapshot ? json_encode($snapshot, JSON_THROW_ON_ERROR) : null,
                 'message' => $message, 'status' => 'queued', 'mandatory' => $mandatory && ! $marketing, 'marketing' => $marketing,
                 'created_at' => now(), 'updated_at' => now(),
             ]);

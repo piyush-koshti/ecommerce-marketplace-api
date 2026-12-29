@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\User;
 use App\Services\CampaignPreview;
 use App\Services\GiftVouchers;
+use App\Services\OrderEmail;
 use App\Services\OrderNotices;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -69,12 +70,12 @@ class DeliverOrderNotice implements ShouldQueue
                     return;
                 }
                 $snapshot = json_decode($row->email_snapshot ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+                $email = app(OrderEmail::class);
+                $facts = isset($snapshot['transaction']) ? $email->compose($user, $snapshot['transaction']) : [];
+                $body = $row->message.($facts ? "\n\n".$facts['text'] : '');
                 $uncertainEmail = true;
-                if (! Mail::raw($row->message, function (Message $message) use ($user, $snapshot): void {
-                    $message->to($user->email)->subject($snapshot['subject'] ?? 'Order update');
-                    if (isset($snapshot['html'])) {
-                        $message->getSymfonyMessage()->html($snapshot['html']);
-                    }
+                if (! Mail::raw($body, function (Message $message) use ($user, $snapshot, $email, $facts, $row): void {
+                    $email->populate($message, $user, $snapshot, $row->message, $facts);
                 })) {
                     $uncertainEmail = false;
                     throw new RuntimeException('Mail transport did not accept the notice.');

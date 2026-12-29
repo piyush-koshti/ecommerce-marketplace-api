@@ -1,3 +1,81 @@
+## 29 December 2026 | Second local acceptance follow-up
+
+Base b9ea909. The local SQLite and Chromium checks use synthetic records only. There is no schema change. The previously reported 71 migrations and 96 tables are historical evidence only. No fresh MySQL migration or restore was required. The workbook, global PHP settings, development database and storage links were left untouched.
+
+The real PHP upload probe and configuration requirements are recorded in ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md. Four valid near-limit uploads and one retained image were checked on reopen. HTTPS Chromium verified three viewport widths for catalogue editing, gallery keyboard navigation and enlargement, order list and detail, admin template pages and seller preset selection. The older admin navigation and storefront, tracking, sales reports, featured placement and shared-order checks also passed.
+
+The isolated multi-seller test passed 333 assertions after adapting PDF extraction to Windows Xpdf file input. Customer and seller emails used an array transport. The test verified order grouping, pending payment wording, deduplication, recipient addresses, PDF structure and extracted seller references. Earlier targeted counts overlap and are not additive.
+
+The consolidated in-memory SQLite regression passed all 232 tests with 4,066 assertions in 344.398 seconds. The remaining Chromium journeys passed, including seller, address, replacement, notice, taxonomy, pagination, moderation, voucher history and staff permissions. The taxonomy journey now opens Filter before Add New. Pint, changed JavaScript syntax checks and the Vite build passed. The private archive storage/app/private/qa-20261229.zip contains 94 verified synthetic PNGs. Viewport evidence covers 390, 768 and 1440 pixels. The final 2M reproduction identified gallery-3.png and retained the original image.
+
+At development b9ea909 there are 48 unstaged paths (39 modified, one deleted, eight new). Include the new files and the robots route change together during owner review. No schema change. Acceptance remains 43/44 and 359/366. Before release, review the eight Composer advisories and approve serving PHP limits of 6M per file, 64M per request and 20 files. Keep indexing disabled pending approval.
+
+### Local change inventory
+
+```text
+ M ADMIN_MANAGEMENT_ACCEPTANCE_CHECKLIST.md
+ M ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md
+ M ADMIN_PANEL_USER_GUIDE.md
+ M CODEX_HANDOVER.txt
+ M DEVELOPMENT_PROGRESS.md
+ M PHASE_11_SELLER_DASHBOARD_REPORT.md
+ M PHASE_13_TO_15_ACCEPTANCE_CHECKLIST.md
+ M PHASE_15_FINAL_QA_REPORT.md
+ M app/Http/Controllers/AdminCatalogueController.php
+ M app/Http/Controllers/AdminNoticeController.php
+ M app/Http/Controllers/AdminReviewController.php
+ M app/Http/Controllers/Api/V1/Orders/InvoiceController.php
+ M app/Http/Controllers/Api/V1/Payments/PaymentWebhookController.php
+ M app/Http/Controllers/Api/V1/Seller/PortalController.php
+ M app/Http/Controllers/Storefront/DiscoveryController.php
+ M app/Jobs/DeliverOrderNotice.php
+ M app/Services/OrderNotices.php
+ M config/storefront.php
+ M docs/implementation/MANUAL_QA_CHECKLIST.md
+ D public/robots.txt
+ M resources/css/storefront.css
+ M resources/js/admin.js
+ M resources/js/app.js
+ M resources/js/seller-portal.js
+ M resources/views/admin/notices.blade.php
+ M resources/views/admin/product-form.blade.php
+ M resources/views/admin/review.blade.php
+ M resources/views/components/admin-product-images.blade.php
+ M resources/views/components/admin-shell.blade.php
+ M resources/views/layouts/storefront.blade.php
+ M resources/views/storefront/account/seller.blade.php
+ M resources/views/storefront/catalog/index.blade.php
+ M resources/views/storefront/catalog/show.blade.php
+ M routes/api.php
+ M routes/web.php
+ M tests/Feature/AdminPortalTest.php
+ M tests/Feature/Api/V1/ShoppingCheckoutOrdersTest.php
+ M tests/Feature/ShippingManagementTest.php
+ M tests/admin_browser.py
+ M tests/visit_browser.py
+?? app/Services/IssuedInvoice.php
+?? app/Services/OrderEmail.php
+?? app/Services/StorefrontSeo.php
+?? resources/robots-production.txt
+?? resources/views/admin/email-editor.blade.php
+?? resources/views/admin/email-templates.blade.php
+?? resources/views/admin/notice-form.blade.php
+?? resources/views/admin/order.blade.php
+```
+
+### Dependency review
+
+Strict Composer validation and platform requirements passed. npm audit reported zero vulnerabilities. Composer audit reported eight advisories affecting four packages. No dependency update was authorised. Review before release and approve compatible upgrades, then rerun dependency audits and regression.
+
+| Package | Severity | Advisory IDs |
+| --- | --- | --- |
+| egulias/email-validator | High | PKSA-q5t3-8g8c-p7t9, PKSA-vkg8-98zx-4wms, PKSA-drj8-zmg7-q2hs |
+| league/commonmark | Medium | PKSA-xfng-ksst-nh51 |
+| masterminds/html5 | High, medium, medium | PKSA-7dv8-vm1j-5q8t, PKSA-bhsb-cczp-5nys, PKSA-6wck-thwd-6py1 |
+| nette/utils | Low | PKSA-n1cr-865k-z8y6 |
+
+No production indexing, third-party registration, live communications, financial or courier activity was authorised. Acceptance remains 43/44 original and 359/366 supplementary.
+
 ## 28 December 2026 | Manual acceptance corrections | development eeddb8b
 
 Started clean. Local changes remain unstaged. No development database, storage link, dependency, workbook, deployment or Git write. The status registry reuses versioned preferences and audits. No migration or MySQL restore was needed.

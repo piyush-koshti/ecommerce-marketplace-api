@@ -173,14 +173,13 @@ def check(page, origin, password, width, env):
             expect(page.get_by_text("No matching subscribers.")).to_be_visible()
             expect(page.get_by_text("No marketing email records for these dates.")).to_be_visible()
         if link == "Orders" and width == 390:
-            page.locator("main summary").filter(has_text="QA-MESSAGE").click()
+            page.locator("tbody tr").filter(has_text="QA-MESSAGE").get_by_text("View order").click()
             page.get_by_text("Publish a customer-visible note", exact=True).click()
             page.get_by_label("Message for QA-MESSAGE").fill("<b>Collection ready</b>")
             page.get_by_label("Show permanently").check()
             page.get_by_role("button", name="Publish to customer").click()
             page.get_by_role("button", name="Confirm", exact=True).click()
             expect(page.get_by_role("status")).to_have_text("Note published to the customer account.")
-            page.locator("main summary").filter(has_text="QA-MESSAGE").click()
             expect(page.get_by_text("<b>Collection ready</b>")).to_be_visible()
         if link == "Customers":
             if width == 390:
@@ -251,6 +250,7 @@ def check(page, origin, password, width, env):
             page.get_by_role("link", name="Voucher drafts").click()
             expect(page.get_by_text("No matching drafts.")).to_be_visible()
             if width == 390:
+                page.locator("[data-filter-toggle]").click()
                 with page.expect_download() as draft:
                     page.get_by_role("button", name="Draft CSV").click()
                 assert draft.value.path().read_bytes().strip() == b"id,issue_on,expires_on,enabled,synthetic,currency,value_minor,redeemed_minor"
@@ -480,13 +480,12 @@ def run(directory, analytics=False):
     if os.getenv("QA_JOURNEY"):
         env.update(MARKETPLACE_COD_ENABLED="true", MARKETPLACE_PRICED_CHECKOUT_PLACEMENT_ENABLED="true",
                    MARKETPLACE_RETURN_DAYS="14", MARKETPLACE_COD_REFUNDS="manual", RAZORPAY_ENABLED="false")
-    if os.getenv("QA_HEALTH_ONLY") == "1" or os.getenv("QA_JOURNEY"):
-        storage = Path(directory,"storage")
-        for name in ("logs","app/private/backups","framework/views","framework/sessions","framework/cache/data"):
-            (storage / name).mkdir(parents=True)
-        env.update(LARAVEL_STORAGE_PATH=str(storage))
-        (storage / "logs/laravel.log").write_text("[2026-12-24 00:00:00] testing.ERROR: private-log-value\n")
-        (storage / "app/private/backups/application-20261224-120000-111111.zip").touch()
+    storage = Path(directory,"storage")
+    for name in ("logs","app/private/backups","framework/views","framework/sessions","framework/cache/data"):
+        (storage / name).mkdir(parents=True)
+    env.update(LARAVEL_STORAGE_PATH=str(storage))
+    (storage / "logs/laravel.log").write_text("[2026-12-24 00:00:00] testing.ERROR: private-log-value\n")
+    (storage / "app/private/backups/application-20261224-120000-111111.zip").touch()
     for command in [["migrate"], ["db:seed", "--class=RolePermissionSeeder"]]:
         subprocess.run(["php", "artisan", *command, "--no-interaction", "--quiet"], env=env, check=True)
     manual = analytics and os.getenv("QA_JOURNEY") == "manual"
@@ -536,7 +535,7 @@ def run(directory, analytics=False):
                     'filesystems.disks.public.url' => '/storage']);
         });
         $app->handleRequest"""))
-    if analytics and (os.getenv("QA_HEALTH_ONLY") == "1" or os.getenv("QA_JOURNEY")):
+    if storage.is_dir():
         router.write_text(router.read_text().replace("$app->handleRequest", """
         $app->useStoragePath(__DIR__.'/storage');
         $app->handleRequest"""))
@@ -551,7 +550,20 @@ def run(directory, analytics=False):
             });
         });
         $app->handleRequest"""))
-    server = subprocess.Popen(["php", "-d", "opcache.enable_cli=1", "-S", address, str(router)], cwd="public",
+    upload_limits = ["-d", "upload_max_filesize=6M", "-d", "post_max_size=64M", "-d", "max_file_uploads=20"]
+    if os.getenv("QA_JOURNEY") == "catalogue":
+        if os.getenv("QA_UPLOAD_BASELINE"):
+            upload_limits = []
+        router.write_text(router.read_text().replace("require '../vendor", """
+        if (isset($_FILES['photos'])) {
+            file_put_contents(__DIR__.'/upload.json',json_encode([
+                'sapi'=>PHP_SAPI,'limit'=>ini_get('upload_max_filesize'),'post'=>ini_get('post_max_size'),
+                'files'=>ini_get('max_file_uploads'),'temp'=>is_writable(ini_get('upload_tmp_dir') ?: sys_get_temp_dir()),
+                'length'=>$_SERVER['CONTENT_LENGTH'],'errors'=>$_FILES['photos']['error'],'sizes'=>$_FILES['photos']['size']
+            ]));
+        }
+        require '../vendor"""))
+    server = subprocess.Popen(["php", "-d", "opcache.enable_cli=1", *upload_limits, "-S", address, str(router)], cwd="public",
                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                               creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if manual and os.name == "nt" else 0)
     try:

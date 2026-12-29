@@ -154,10 +154,11 @@
 .storefront-body .pagination-wrap [aria-current] span { background: var(--navy); color: white; }
 /* Product detail */
 .storefront-body .product-detail { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); align-items: start; gap: clamp(20px,4vw,64px); }
-.storefront-body .detail-gallery { display: grid; grid-template-columns: 1fr; min-width: 0; padding: 0; background: transparent; border: 0; }
+.storefront-body .detail-gallery { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; padding: 0; background: transparent; border: 0; }
 .storefront-body .detail-gallery > img, .storefront-body .detail-placeholder { width: 100%; height: auto; min-height: 0; aspect-ratio: 1; border-radius: 22px; object-fit: contain; }
 .storefront-body .detail-gallery > img { background: white; }
-.gallery-thumbs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 1rem; }
+.gallery-thumbs button { flex: 0 0 auto; }
+.gallery-thumbs { display: flex; min-width: 0; overflow-x: auto; gap: 10px; margin-top: 1rem; }
 .gallery-thumbs button { padding: 4px; background: white; border: 2px solid transparent; border-radius: 10px; cursor: pointer; }
 .gallery-thumbs button[aria-pressed=true] { border-color: var(--orange); }
 .storefront-body .gallery-thumbs img { width: 72px; height: 72px; object-fit: contain; }

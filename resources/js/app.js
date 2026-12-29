@@ -69,6 +69,23 @@ if (filtersPanel) {
 }
 
 const gallery = $('[data-gallery-main]');
+$('[data-enlarge]')?.addEventListener('click', () => {
+    const viewer = $('[data-enlarged]');
+    const image = viewer.querySelector('img');
+    image.src = gallery.src;
+    image.alt = gallery.alt;
+    viewer.showModal();
+});
+$('.gallery-thumbs')?.addEventListener('keydown', event => {
+    const items = [...document.querySelectorAll('[data-gallery-item]')];
+    const current = items.indexOf(event.target);
+    const next = { ArrowLeft:current-1, ArrowRight:current+1, Home:0, End:items.length-1 }[event.key];
+    if (next === undefined || current < 0) return;
+    event.preventDefault();
+    const button = items[(next+items.length)%items.length];
+    button.focus();
+    button.click();
+});
 document.querySelectorAll('[data-gallery-item]').forEach(button => {
     button.addEventListener('click', () => {
         const image = $('img', button);

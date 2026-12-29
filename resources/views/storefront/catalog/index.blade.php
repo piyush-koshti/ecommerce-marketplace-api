@@ -1,10 +1,10 @@
 @extends('layouts.storefront')
 @php($listing=$category ?? $listingBrand)
-@section('title',$listing?->meta_title ?? (($listing?->name ?? 'Shop products').' | '.config('storefront.brand_name')))
+@section('title',$listing?->meta_title ?? (($listing?->name ?? 'Shop products').' | '.config('storefront.brand_name')).($products->currentPage()>1 ? ' | Page '.$products->currentPage() : ''))
 @section('meta_description',$listing?->meta_description ?? ('Explore '.($listing?->name ?? 'available products').' from approved sellers.'))
 @section('canonical',($listingBrand ? route('storefront.brand',$listingBrand->slug) : ($category ? route('storefront.category',$category->slug) : route('storefront.catalog'))).($products->currentPage()>1 ? '?page='.$products->currentPage() : ''))
 @push('metadata')
-    @if(request()->except(['page','category_id']) || $products->isEmpty())<meta name="robots" content="noindex,follow">@endif
+    @if(\App\Services\StorefrontSeo::indexable() && !request()->except(['page']) && $products->isEmpty())<meta name="robots" content="noindex,follow">@endif
 @endpush
 @section('content')
 <section class="page-shell container">

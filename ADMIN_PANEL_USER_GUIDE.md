@@ -1,3 +1,15 @@
+## 29 December 2026 | Media, orders and email
+
+**Edit Product > Images** shows saved files separately from pending uploads. Select new files together. Give them descriptive alt text and display positions. The primary selection wins over position. To replace an image, mark the old one for removal, select the new one and save together. Confirm the submission, check the persistence message and reopen. After a validation error, reselect the files. Existing images remain until a successful save.
+
+Use JPEG, PNG or WebP up to 4096 pixels per side and 5 MiB per file. The final gallery may contain ten images. A lower server limit takes precedence. A file rejected by PHP never reaches the encoder. Contact the environment owner if the displayed server limit is too small.
+
+**Operations > Orders** opens a table. Filter by number or customer name, payment, canonical status, split, tracking, customer or seller ID and dates. Select a sort order and page size before applying. The status wording comes from Order Statuses. View order opens a separate page. Staff see only the documents, addresses, notes and actions their access permits. Use the existing shipment, cancellation and case forms. Historical amounts, line items and payment records remain read-only.
+
+**Administration > Email Templates** lists email revisions. Search by name or event. Add opens the event selector. Load event before editing. Edit event uses the newest draft when newer than the published version. The recipient is fixed by the event. Insert only the listed variables. The formatted editor permits p, strong, em and br without attributes. Check the synthetic preview, enter the current admin password and save a draft. To publish, enable the override and use Save template. Disabling an override restores applicable defaults. Invoice events allow the attachment to be switched off. The setting never issues a document or authorises a recipient. Use Notifications for delivery history and existing retry controls. Escalate uncertain sends for review.
+
+**SEO** uses homepage settings, catalogue metadata and the existing published content editor. Use a distinct title, an accurate short description, stable slugs and descriptive alt text. Verify the actual seller offer and stock before making availability claims.
+
 ## 28 December 2026 | Catalogue and order administration
 
 Open Products and choose Filter to search or sort. Apply Filters keeps the criteria for paging. Use Clear Filters to start over. Each variant lists its own seller offers, SKUs and INR prices. Stock appears only for authorised staff. Missing inventory differs from zero stock.

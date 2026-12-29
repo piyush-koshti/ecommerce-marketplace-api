@@ -280,6 +280,19 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                     <button class="button">Save access</button></form>`}
                     ${button('Remove','remove',person.id)}</article>`;
                     }).join('') || '<p>No staff members.</p>'}`;
+                else if(location.hash==='#email'){
+                    const settings = data.email_style;
+                    if (!settings) panel.textContent='Owner access required.';
+                    else {
+                        panel.innerHTML='<h2>Seller email templates</h2><p>Choose an approved heading for your new order and invoice emails. Recipients, order details and documents stay fixed.</p><form data-email-style><label>Template<select name="style"></select></label><input type="hidden" name="revision"><p>Sample preview</p><output class="block whitespace-pre-line"></output><button class="button">Save selection</button></form>';
+                        const select=panel.querySelector('select');
+                        panel.querySelector('[name=revision]').value=settings.revision;
+                        for(const key of Object.keys(settings.choices)) select.add(new Option(key,key));
+                        select.value=settings.style;
+                        select.onchange=()=>panel.querySelector('output').textContent=[settings.choices[select.value],'New seller order SAMPLE-1','Sample item / 1 x INR 10.00'].filter(Boolean).join('\n');
+                        select.onchange();
+                    }
+                }
                 else panel.innerHTML = overview(data);
             }
             status.textContent = '';
@@ -412,6 +425,7 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                 }
                 else if (d.adjust) url+='/offers/'+d.adjust+'/inventory/adjust';
                 else if (d.threshold) {url+='/offers/'+d.threshold+'/inventory/threshold';method='PUT';}
+                else if ('emailStyle' in d) url+='/email-style';
                 else if ('invite' in d) url+='/invite';
                 else if (d.grant) {url+='/staff/'+d.grant;method='PATCH';data.permissions=body.getAll('permissions');}
                 else if ('staff' in d) url+='/staff';

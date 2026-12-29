@@ -61,6 +61,9 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
             Route::get('campaigns', 'campaigns')->middleware(['permission:customers.view', 'permission:reports.view'])->name('campaigns');
             Route::get('campaigns/create', 'campaigns')->middleware(['permission:customers.view', 'permission:reports.view'])->name('campaigns.create');
             Route::post('campaigns/{campaign?}', 'campaign')->whereNumber('campaign')->middleware(['permission:customers.view', 'permission:reports.view', 'throttle:10,1,campaigns'])->name('campaigns.save');
+            Route::get('email-templates', 'templates')->name('templates');
+            Route::get('email-templates/create', 'editor')->name('templates.create');
+            Route::get('email-templates/{event}/edit', 'editor')->name('templates.edit');
             Route::get('notices', 'index')->name('notices');
             Route::post('notices', 'save')->middleware('throttle:10,1,notice-settings')->name('notices.save');
             Route::post('notices/{version}/preview', 'preview')->whereNumber('version')->middleware('throttle:10,1,notice-preview')->name('notices.preview');
@@ -106,6 +109,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
             Route::post('staff/{account?}', [AdminStaffController::class, 'save'])->whereNumber('account')
                 ->middleware(['permission:roles.manage', 'throttle:5,1,staff-access'])->name('staff.save');
         });
+        Route::get('orders/{order}', [AdminReviewController::class, 'showOrder'])->whereNumber('order')->middleware('permission:orders.view')->name('orders.show');
         Route::get('orders', [AdminReviewController::class, 'orders'])->middleware('permission:orders.view')->name('orders');
         Route::get('balances/{seller}', [AdminReviewController::class, 'balance'])->middleware(['role:super_admin,finance_admin', 'permission:finance.view'])->name('balance');
         Route::post('balances/{seller}/commission', [AdminReviewController::class, 'commission'])->middleware(['role:super_admin,finance_admin', 'permission:finance.reconcile', 'throttle:5,1,commission'])->name('commission');
@@ -174,6 +178,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
 
 Route::get('/locations', [StorefrontContentController::class, 'locations'])->name('storefront.locations');
 Route::get('/', HomeController::class)->name('storefront.home');
+Route::get('/robots.txt', [DiscoveryController::class, 'robots'])->name('storefront.robots');
 Route::get('/sitemap.xml', [DiscoveryController::class, 'sitemap'])->name('storefront.sitemap');
 Route::get('/pages/{slug}', [StorefrontContentController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('storefront.page');
 Route::get('/faq', [StorefrontContentController::class, 'show'])->name('storefront.faq');

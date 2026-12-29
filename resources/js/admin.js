@@ -158,7 +158,7 @@ document.querySelectorAll('[data-catalogue]').forEach(form => {
         tabs[i].setAttribute('aria-pressed', String(i === index))
     })
     tabs.forEach((tab,i) => tab.onclick = () => show(i))
-    show(Math.max(0, sections.findIndex(section => section.querySelector('[aria-invalid="true"]'))))
+    show(form.querySelector("[data-photo-error]") ? 5 : Math.max(0, sections.findIndex(section => section.querySelector('[aria-invalid="true"]'))))
     form.addEventListener('invalid', event => {
         if (event.target === form.querySelector(':invalid')) show(sections.indexOf(event.target.closest('section')))
     }, true)
@@ -172,12 +172,41 @@ document.querySelectorAll('[data-catalogue]').forEach(form => {
     form.querySelector('[type=file]').onchange = event => {
         previews.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src))
         previews.replaceChildren()
+        const input = event.target
+        const requestLimit = Number(input.dataset.maxRequest)
+        const total = Array.from(input.files).reduce((sum, file) => sum + file.size, 0)
+        input.setCustomValidity(requestLimit && total + 65536 > requestLimit ? 'Selected images exceed the server request limit. Save smaller batches.' : '')
+        input.reportValidity()
+        const count = form.elements.upload_count
+        count.disabled = false
+        count.value = event.target.files.length
+        const saved = form.querySelectorAll('input[name="remove[]"]').length
         Array.from(event.target.files).forEach((file,i) => {
-            const card = document.createElement('div')
-            card.innerHTML = '<img class="h-36 object-contain" alt="Selected image"><label>Alternative text<input name="alt[]"></label><label><input type="radio" name="primary"> Make primary</label>'
+            const card = document.createElement('article')
+            card.className = 'min-w-0 space-y-2 rounded-xl border border-slate-200 p-3'
+            card.innerHTML = '<img class="h-40 w-full rounded-lg bg-slate-50 object-contain" alt="Selected image"><p class="break-all text-xs"></p><label>Alternative text<input name="alt[]"></label><label>Order<input type="number" name="pending_order[]" min="0" max="999"></label><label><input type="radio" name="primary"> Primary</label>'
             card.querySelector('img').src = URL.createObjectURL(file)
-            card.querySelector('[type=radio]').value = 'new' + i
+            card.querySelector('p').textContent = file.name + ' / ' + (file.size / 1048576).toFixed(2) + ' MiB'
+            card.querySelector('[type=number]').value = saved + i
+            const radio = card.querySelector('[type=radio]')
+            radio.value = 'new' + i
+            if (!saved && !i) radio.checked = true
+            if (file.size > Number(input.dataset.fileLimit) || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
+                card.querySelector('p').textContent += ' / Select a JPEG, PNG or WebP up to ' + (Number(input.dataset.fileLimit)/1048576).toFixed(2) + ' MiB.'
+                card.querySelector('p').classList.add('text-red-800')
+            }
             previews.append(card)
         })
+    }
+})
+
+document.querySelectorAll('[data-insert-token], [data-format-tag]').forEach(button => {
+    button.onclick = () => {
+        const tag = button.dataset.formatTag
+        const input = button.form.elements[tag ? 'html_body' : 'body']
+        const selection = input.value.slice(input.selectionStart,input.selectionEnd)
+        input.setRangeText(tag ? '<'+tag+'>'+selection+'</'+tag+'>' : button.dataset.insertToken,input.selectionStart,input.selectionEnd,'end')
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+        input.focus()
     }
 })

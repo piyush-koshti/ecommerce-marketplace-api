@@ -47,10 +47,14 @@ class ShippingManagementTest extends TestCase
         $data = ['carrier_name' => 'Local', 'tracking_number' => 'NEW-1', 'previous_carrier' => 'Local', 'previous_number' => 'QA-1'];
         $this->get('/admin/orders')->assertRedirect(route('admin.login'));
         $this->actingAs($other, 'web')->post($path, $data)->assertForbidden();
+        $this->get('/admin/orders/1')->assertForbidden();
         $this->actingAs($admin, 'web');
+        $this->get('/admin/orders?status=pending_payment&sort=total')->assertOk()->assertSee('SPLIT-QA');
+        $this->get('/admin/orders?status=confirmed')->assertOk()->assertDontSee('SPLIT-QA');
         $this->get('/admin/orders?tracking=QA-1&seller=2')->assertOk()->assertDontSee('SPLIT-QA');
         $this->get('/admin/orders?tracking=QA-1&split=QA-S2')->assertOk()->assertDontSee('SPLIT-QA');
-        $this->get('/admin/orders?tracking=QA-1&split=QA-S1&seller=1&payment=pending&from=2024-02-29&until=2024-02-29')->assertOk()->assertSee('SPLIT-QA')->assertSee('QA-S1')->assertSee('QA-S2')->assertSee('Surat')->assertSee('395001')->assertSee('QA-3')->assertSee('Payment attempt #1')->assertSee('failed');
+        $this->get('/admin/orders?tracking=QA-1&split=QA-S1&seller=1&payment=pending&from=2024-02-29&until=2024-02-29')->assertOk()->assertSee('SPLIT-QA')->assertSee('View order');
+        $this->get('/admin/orders/1')->assertOk()->assertSee('QA-S1')->assertSee('QA-S2')->assertSee('Surat')->assertSee('395001')->assertSee('QA-3')->assertSee('Payment attempt #1')->assertSee('failed');
         $this->post('/admin/orders/2/shipments/1/tracking', $data)->assertNotFound();
         $this->post($path, ['tracking_number' => 'qa-2'] + $data)->assertConflict();
         $this->post($path, ['tracking_number' => ''] + $data)->assertSessionHasErrors('tracking_number');
@@ -60,7 +64,8 @@ class ShippingManagementTest extends TestCase
         $this->assertDatabaseHas('order_status_history', ['seller_order_id' => 1, 'source' => 'admin', 'to_status' => 'tracking_updated']);
         $this->assertDatabaseHas('shipments', ['id' => 1, 'status' => 'in_transit', 'tracking_number' => 'NEW-1']);
         $this->assertDatabaseHas('shipments', ['id' => 3, 'tracking_number' => 'QA-3']);
-        $this->get('/admin/orders?tracking=NEW-1')->assertOk()->assertSee('tracking_updated');
+        $this->get('/admin/orders?tracking=NEW-1')->assertOk()->assertSee('SPLIT-QA');
+        $this->get('/admin/orders/1')->assertOk()->assertSee('tracking_updated');
         DB::table('shipments')->where('id', 1)->update(['status' => 'delivered', 'delivered_at' => now()]);
         $this->post($path, ['previous_number' => 'NEW-1', 'tracking_number' => 'NEW-2'] + $data)->assertConflict();
         $this->assertDatabaseCount('order_status_history', 1);

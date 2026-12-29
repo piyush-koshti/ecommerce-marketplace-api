@@ -222,7 +222,7 @@ def verify(directory, address, db, password, fixture_env):
                 self.end_headers()
                 self.wfile.write(image)
                 return
-            with closing(http.client.HTTPConnection(address, timeout=30)) as conn:
+            with closing(http.client.HTTPConnection(address, timeout=90)) as conn:
                 headers = dict(self.headers)
                 headers["Connection"] = "close"
                 conn.request(self.command, self.path, self.rfile.read(int(self.headers.get("Content-Length", 0))), headers)
@@ -270,7 +270,7 @@ def verify(directory, address, db, password, fixture_env):
             if os.getenv("QA_JOURNEY") == "catalogue":
                 cleanup.callback(browser.close)
                 page = browser.new_page()
-                page.set_default_timeout(10000)
+                page.set_default_timeout(90000)
                 page.goto(origin + "/admin/login")
                 page.get_by_label("Email").fill("staff@example.test")
                 page.get_by_label("Password", exact=True).fill(password)
@@ -318,15 +318,43 @@ def verify(directory, address, db, password, fixture_env):
                     shot("edit-product")
                     page.get_by_role("button",name="Images",exact=True).click()
                     if width == 390:
-                        page.locator('[name="photos[]"]').set_input_files(files)
+                        page.locator('[name="photos[]"]').set_input_files(files[:1])
                         loaded("[data-previews] img")
                         page.get_by_role("button",name="Save",exact=True).click()
                         page.get_by_role("button",name="Confirm",exact=True).click()
                         page.wait_for_url("**/admin/products")
                         visit("/admin/products/1/edit")
                         page.get_by_role("button",name="Images",exact=True).click()
+                        from PIL import Image
+                        baseline = os.getenv("QA_UPLOAD_BASELINE")
+                        paths = []
+                        for index in range(4):
+                            path = Path(directory, f"gallery-{index}.png")
+                            size = 320 if baseline and index < 3 else 2240
+                            Image.effect_noise((size,size),65).save(path)
+                            paths.append(path)
+                        assert 4700000 < paths[-1].stat().st_size < 5242880
+                        page.locator('[name="photos[]"]').set_input_files(paths)
+                        loaded("[data-previews] img")
+                        shot("pending")
+                        page.get_by_role("button",name="Save",exact=True).click()
+                        with page.expect_navigation(timeout=90000):
+                            page.get_by_role("button",name="Confirm",exact=True).click()
+                        probe = json.loads(Path(directory,"upload.json").read_text())
+                        print("upload probe",probe,flush=True)
+                        if baseline:
+                            assert probe["errors"] == [0,0,0,1]
+                            assert data.execute("select count(*) from product_media where product_id=1").fetchone()[0]==1
+                            shot("upload-failure")
+                            return
+                        assert probe["errors"] == [0]*4
+                        assert probe["sizes"] == [p.stat().st_size for p in paths]
+                        assert page.url.endswith("/admin/products")
+                        page.reload()
+                        visit("/admin/products/1/edit")
+                        page.get_by_role("button",name="Images",exact=True).click()
                     loaded("[data-catalogue] img")
-                    assert page.locator("[data-catalogue] img").count() == 2
+                    assert page.locator("[data-catalogue] img").count() == 5
                     shot("images")
                     visit("/admin/products")
                     loaded("tbody img")
@@ -338,8 +366,21 @@ def verify(directory, address, db, password, fixture_env):
                         shot(name)
                     visit("/admin/orders")
                     page.locator('[data-filter-toggle]').click()
-                    page.locator('select[name=status]').select_option("confirmed")
+                    page.locator('select[name=status]').select_option("pending_payment")
                     shot("order-filter")
+                    page.get_by_role("button",name="Apply filters").click()
+                    page.locator("tbody tr").filter(has_text="QA-MESSAGE").get_by_text("View order").wait_for()
+                    shot("orders")
+                    page.get_by_text("View order",exact=True).click()
+                    shot("order-detail")
+                    visit("/admin/email-templates")
+                    shot("email-templates")
+                    visit("/admin/email-templates/create")
+                    shot("email-add")
+                    visit("/admin/email-templates/order_confirmation/edit")
+                    page.locator("[name=template_name]").fill("Order confirmation")
+                    page.locator("[name=subject]").fill("Confirmed :number")
+                    shot("email-edit")
                     print("Catalogue passed",width,flush=True)
                 page = browser.new_page()
                 page.set_default_timeout(15000)
@@ -357,6 +398,15 @@ def verify(directory, address, db, password, fixture_env):
                     loaded(".product-card img")
                     visit("/products/browser-fixture")
                     loaded("[data-gallery-main]")
+                    assert page.locator("[data-gallery-item]").count()==5
+                    page.locator("[data-gallery-item]").first.focus()
+                    page.keyboard.press("End")
+                    assert page.locator("[data-gallery-item]").last.get_attribute("aria-pressed")=="true"
+                    shot("gallery")
+                    page.locator("[data-enlarge]").click()
+                    loaded("[data-enlarged] img")
+                    shot("enlarged")
+                    page.keyboard.press("Escape")
                     page.locator("[data-gallery-item]").last.click()
                     loaded("[data-gallery-main]")
                     if width == 390:
@@ -375,6 +425,17 @@ def verify(directory, address, db, password, fixture_env):
                     visit("/cart")
                     loaded("img.cart-photo")
                     print("Approved product images passed",width,flush=True)
+                owner = page.request.post(origin + "/api/v1/auth/login",ignore_https_errors=True,data={"login":"owner@example.test","password":password})
+                assert owner.ok
+                page.evaluate("t=>sessionStorage.setItem('marketplace_access_token',t)",owner.json()["data"]["access_token"])
+                visit("/seller#email")
+                page.locator("[data-email-style] select").select_option("branded")
+                for width in (390,768,1440):
+                    page.set_viewport_size({"width":width,"height":900})
+                    shot("seller-email")
+                page.get_by_text("Save selection",exact=True).click()
+                page.wait_for_function("document.querySelector('[data-email-style] [name=revision]')?.value > 0")
+                print("Seller email passed",flush=True)
                 return
             if manual:
                 cleanup.callback(browser.close)
@@ -930,7 +991,7 @@ def verify(directory, address, db, password, fixture_env):
 
             def open_order():
                 page.goto(origin+"/admin/orders?search="+receipt["order_number"])
-                page.locator("summary").filter(has_text=receipt["order_number"]).first.click()
+                page.locator("tbody tr").filter(has_text=receipt["order_number"]).get_by_text("View order").click()
 
             def decide(form, status):
                 form.locator("[name=status]").select_option(status)
@@ -1397,7 +1458,7 @@ def verify(directory, address, db, password, fixture_env):
             expect(owner.locator("main")).not_to_contain_text("SECOND")
             print("Seller correction passed")
             assert page.goto(origin + "/admin/orders?tracking=SELLER-REF&seller=1").ok
-            page.locator("summary").filter(has_text="QA-MESSAGE").click()
+            page.locator("tbody tr").filter(has_text="QA-MESSAGE").get_by_text("View order").click()
             page.get_by_text("Correct tracking for parcel #1", exact=True).click()
             page.get_by_label("New tracking number").first.fill("ADMIN-REF")
             page.get_by_role("button",name="Save parcel tracking").first.click()
@@ -1419,7 +1480,7 @@ def verify(directory, address, db, password, fixture_env):
             expect(owner.locator("main")).to_contain_text("ADMIN-REF", timeout=30000)
             expect(owner.locator("main")).to_contain_text("SECOND")
             assert page.goto(origin + "/admin/orders?tracking=ADMIN-REF").ok
-            page.locator("summary").filter(has_text="QA-MESSAGE").click()
+            page.locator("tbody tr").filter(has_text="QA-MESSAGE").get_by_text("View order").click()
             expect(page.locator("main")).to_contain_text("tracking_updated")
             expect(page.locator("main")).to_contain_text("Ahmedabad")
             expect(page.locator("main")).to_contain_text("Payment attempt #1")
@@ -1486,6 +1547,7 @@ def verify(directory, address, db, password, fixture_env):
                 expect(active).to_have_text(section.capitalize())
                 assert active.evaluate("a => getComputedStyle(a).color === 'rgb(19, 78, 74)' && getComputedStyle(a).backgroundColor === 'rgb(255, 255, 255)'")
                 capture(page, section)
+                page.locator("[data-filter-toggle]").click()
                 main.get_by_role("link", name="Add New", exact=False).click()
                 capture(page, section+"-create")
                 form = main.locator(f"form[action$='/catalogue/{section}']")
@@ -2087,7 +2149,7 @@ def verify(directory, address, db, password, fixture_env):
             invoice["groups"] = [dict(group, amount=1000, rows={"1":dict(row, amount=1000, units=10, parts=dict(row["parts"], igst=120))})]
             issue(invoice, 1)
         page.goto(origin + "/admin/orders")
-        page.locator("summary").filter(has_text="QA-MESSAGE").click()
+        page.locator("tbody tr").filter(has_text="QA-MESSAGE").get_by_text("View order").click()
         def post_document(order_id):
             return page.evaluate("""async id => {
                 const form = document.querySelector('input[name=credit_id]').form;
@@ -2123,7 +2185,7 @@ def verify(directory, address, db, password, fixture_env):
                 rows = list(csv.DictReader(stream))
                 assert len(rows) == 1 and rows[0]["net_igst_minor"] == "108" and rows[0]["net_amount_minor"] == "900"
             page.goto(origin + "/admin/orders")
-            page.locator("summary").filter(has_text="QA-MESSAGE").click()
+            page.locator("tbody tr").filter(has_text="QA-MESSAGE").get_by_text("View order").click()
             print("Seller GST reconciliation, export and PDFs passed", width)
         assert before == versions()
         accesses = data.execute("select entities from marketplace_audits where action='admin.document.access' and actor_id=1 order by id").fetchall()

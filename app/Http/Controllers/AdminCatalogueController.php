@@ -10,6 +10,8 @@ use App\Services\CatalogueImage;
 use App\Services\CatalogueSubmission;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -48,15 +50,36 @@ class AdminCatalogueController extends Controller
             'description' => 'nullable|string|max:50000', 'tax_classification_code' => 'nullable|string|max:80',
             'meta_title' => 'nullable|string|max:160', 'meta_description' => 'nullable|string|max:320',
         ]);
+        $names = [];
+        foreach (Arr::wrap($request->file('photos')) as $index => $file) {
+            if (! $file instanceof UploadedFile) {
+                continue;
+            }
+            $names['photos.'.$index] = $file->getClientOriginalName();
+            if (! $file->isValid()) {
+                $reason = match ($file->getError()) {
+                    UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE => 'The server upload limit is '.ini_get('upload_max_filesize').'.',
+                    UPLOAD_ERR_PARTIAL => 'Upload interrupted.',
+                    UPLOAD_ERR_NO_TMP_DIR,UPLOAD_ERR_CANT_WRITE => 'Server temporary storage unavailable.',
+                    default => 'Upload failed (code '.$file->getError().').',
+                };
+                throw ValidationException::withMessages(['photos.'.$index => $file->getClientOriginalName().' - '.$reason]);
+            }
+        }
         $data = $request->validate(['photos' => 'array|list|max:10', 'photos.*' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=4096,max_height=4096',
             'alt' => 'array|max:10', 'alt.*' => 'nullable|string|max:250', 'remove' => 'array|max:10', 'remove.*' => 'integer|distinct',
             'position' => 'array|max:10', 'position.*' => 'integer|min:0|max:999', 'caption' => 'array|max:10', 'caption.*' => 'nullable|string|max:250',
             'variant_name' => 'nullable|string|max:180', 'barcode' => 'nullable|string|max:100', 'attributes_json' => 'nullable|json|max:12000',
-            'primary' => 'nullable|string|max:30', 'submit_review' => 'sometimes|boolean']);
+            'pending_order' => 'array|max:10', 'pending_order.*' => 'integer|min:0|max:999',
+            'upload_count' => 'nullable|integer|min:0|max:10', 'primary' => 'nullable|string|max:30', 'submit_review' => 'sometimes|boolean'], [], $names);
+        if ($request->filled('upload_count') && $request->integer('upload_count') !== count($data['photos'] ?? [])) {
+            throw ValidationException::withMessages(['photos' => 'The server did not receive all selected files. Select them again.']);
+        }
         $paths = [];
         try {
             DB::transaction(function () use ($request, $product, $fields, $data, $submission, &$paths): void {
                 $item = $product ? Product::lockForUpdate()->findOrFail($product->id) : new Product(['created_by' => $request->user()->id, 'status' => 'draft']);
+                $previousSlug = $item->exists && $item->status === 'approved' && $item->slug !== $fields['slug'] ? $item->slug : null;
                 $item->forceFill($fields);
                 $item->save();
                 if (! $product) {
@@ -93,7 +116,7 @@ class AdminCatalogueController extends Controller
                     $bytes = app(CatalogueImage::class)->encode($file);
                     $paths[] = $path = 'products/'.$item->id.'/'.Str::uuid().'.webp';
                     abort_unless(Storage::disk('public')->put($path, $bytes), 503);
-                    $ordered['new'.$index] = [$item->media()->make(['path' => $path, 'disk' => 'public', 'mime_type' => 'image/webp', 'size_bytes' => strlen($bytes), 'alt_text' => $data['alt'][$index] ?? null]), 1000 + count($ordered)];
+                    $ordered['new'.$index] = [$item->media()->make(['path' => $path, 'disk' => 'public', 'mime_type' => 'image/webp', 'size_bytes' => strlen($bytes), 'alt_text' => $data['alt'][$index] ?? null]), (int) ($data['pending_order'][$index] ?? (1000 + count($ordered)))];
                 }
                 $primary = $data['primary'] ?? null;
                 if (isset($ordered[$primary])) {
@@ -108,7 +131,7 @@ class AdminCatalogueController extends Controller
                     abort_if($item->created_by_seller_account_id !== null, 403);
                     $submission->submit($item);
                 }
-                DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => $product ? 'admin.product.update' : 'admin.product.create', 'method' => 'POST', 'entities' => json_encode(['product_id' => $item->id], JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
+                DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => $product ? 'admin.product.update' : 'admin.product.create', 'method' => 'POST', 'entities' => json_encode(array_filter(['product_id' => $item->id, 'previous_slug' => $previousSlug]), JSON_THROW_ON_ERROR), 'response_status' => 302, 'created_at' => now()]);
             });
         } catch (\Throwable $error) {
             foreach ($paths as $path) {
@@ -119,6 +142,6 @@ class AdminCatalogueController extends Controller
             throw $error;
         }
 
-        return to_route('admin.products')->with('status', 'Product saved.');
+        return to_route('admin.products')->with('status', 'Product saved.'.(empty($data['photos']) ? '' : ' Images uploaded: '.count($data['photos']).'.'));
     }
 }

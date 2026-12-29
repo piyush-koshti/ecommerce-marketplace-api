@@ -31,6 +31,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -39,6 +40,8 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 use Tests\RefreshDatabase;
 use Tests\TestCase;
 
@@ -153,12 +156,18 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->actingAs($operator, 'web')->post('/admin/products/'.$product->id.'/metadata', ['meta_title' => 'Custom product title', 'meta_description' => 'Sample description'])->assertSessionHas('status');
         $this->get('/products/'.$product->slug)->assertOk()->assertSee('Custom product title')->assertSee('Sample description');
         $this->get('/brands/fixture-maker')->assertOk()->assertSee('Maker directory')->assertSee($product->name);
+        $oldSlug = $product->slug;
+        $this->post('/admin/products/'.$product->id, ['name' => $product->name, 'category_id' => $product->category_id, 'slug' => 'new-product-link'])->assertRedirect('/admin/products');
+        $product->refresh();
+        $this->get('/products/'.$oldSlug)->assertStatus(301)->assertRedirect('/products/new-product-link');
         $this->assertStringContainsString('/brands/fixture-maker', $this->get('/sitemap.xml')->streamedContent());
         $brand->update(['is_active' => false]);
         $this->get('/brands/fixture-maker')->assertNotFound();
         $this->get('/products/'.$product->slug)->assertNotFound();
         $brand->update(['is_active' => true]);
-        $this->get('/products/'.$product->slug)->assertOk()->assertSee('application/ld+json')->assertDontSee('aggregateRating');
+        config(['storefront.public_url' => 'https://shop.example.test']);
+        $this->get('/robots.txt')->assertOk()->assertSee('Disallow: /');
+        $this->get('/products/'.$product->slug)->assertOk()->assertSee('application/ld+json')->assertSee('BreadcrumbList')->assertSee('noindex,follow')->assertSee('https://shop.example.test/products/'.$product->slug)->assertDontSee('aggregateRating');
         $this->get('/categories/'.$product->category->slug)->assertOk()->assertSee($product->name);
         $this->get('/products?q=test')->assertOk()->assertSee('noindex,follow');
         $this->assertStringContainsString($product->slug, $this->get('/sitemap.xml')->assertOk()->streamedContent());
@@ -1481,7 +1490,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertReplacementDenied(409, fn () => $service->ship($owner, $id, 'QA-1'));
         $this->app['auth']->shouldUse('web');
         $this->post('/admin/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect('/admin');
-        $this->withoutVite()->get('/admin/orders')->assertOk()->assertSee('Approve replacement');
+        $this->withoutVite()->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee('Approve replacement');
         $this->post('/admin/replacements/'.$id.'/approve', ['current_password' => 'password'])->assertSessionHas('status');
         $this->app['auth']->guard('web')->logout();
         $this->assertReplacementDenied(403, fn () => $service->ship($outsider, $id, 'QA-1'));
@@ -1571,7 +1580,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
                 $this->post('/admin/logout')->assertRedirect();
             }
         }
-        $this->withoutVite()->get('/admin/orders')->assertOk()->assertSee('Record case decision');
+        $this->withoutVite()->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee('Record case decision');
         $this->assertSame(1, $this->get('/admin')->assertOk()->viewData('metrics')['Open returns']);
         $data = ['current_password' => 'password', 'reason' => 'Inspected fixture'];
         $this->post($url, ['status' => 'replacement_sent'] + $data)->assertSessionHasErrors('status');
@@ -1584,7 +1593,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertReplacementDenied(409, fn () => app(Replacements::class)->request($customer, $group['items'][0]['id'], 1));
         $this->assertDatabaseCount('replacements', 0);
         $offer->inventory->movements()->create(['movement_type' => 'stock_in', 'actor_id' => $owner->id, 'reference_type' => 'order_adjustment', 'reference_id' => (string) $case, 'quantity_before' => 18, 'quantity_after' => 20, 'quantity_change' => 2, 'reason' => 'Unrelated receipt']);
-        $this->get('/admin/orders')->assertOk()->assertSee('Completed manual COD refund reference')->assertSee('Units restored for case #'.$case.' · 1');
+        $this->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee('Completed manual COD refund reference')->assertSee('Units restored for case #'.$case.' · 1');
         $refund = ['status' => 'refunded', 'reference' => 'QA-RETURN'] + $data;
         $this->post($url, $refund)->assertSessionHas('status');
         $this->post($url, $refund)->assertConflict();
@@ -1727,7 +1736,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->get('/admin/finance/payouts')->assertOk()->assertDontSee($payout['request_key'])->assertSee('****5678')->assertDontSee('12345678');
         $this->post('/admin/finance/payouts/'.$payoutId, ['status' => 'approved', 'reason' => 'Duplicate', 'current_password' => 'password'])->assertConflict();
         $this->get('/admin/sellers')->assertOk()->assertSee('Orders with a return request 1')->assertSee('Delivered · 1')->assertDontSee('12345678');
-        $this->get('/admin/orders')->assertOk()->assertSee('refunded')->assertSee('Download credit note')->assertDontSee('COD-RETURN-1');
+        $this->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee('refunded')->assertSee('Download credit note')->assertDontSee('COD-RETURN-1');
         $this->get("/admin/cases/$id/evidence")->assertOk();
         $this->post("/admin/cases/$id", ['current_password' => 'password', 'status' => 'approved', 'reason' => 'Replay'])->assertConflict();
         $reviews = '/admin/ratings?product_id='.$product->id;
@@ -1859,10 +1868,15 @@ class ShoppingCheckoutOrdersTest extends TestCase
         Http::preventStrayRequests();
         config(['marketplace.priced_checkout_placement_enabled' => true, 'marketplace.cod_enabled' => true]);
         config(['razorpay.enabled' => false]);
-        $buyer = $this->authHeaders(User::factory()->create());
+        $customer = User::factory()->create();
+        $buyer = $this->authHeaders($customer);
         $admin = $this->adminHeaders();
+        Queue::fake();
+        config(['mail.default' => 'order_capture', 'mail.mailers.order_capture' => ['transport' => 'array']]);
+        $recipients = [$customer];
         foreach ([1, 2] as $number) {
-            [, $seller, $product, $offer] = $this->purchasableOffer();
+            [$recipient, $seller, $product, $offer] = $this->purchasableOffer();
+            $recipients[] = $recipient;
             $seller->update(['slug' => "demo-qa-seller-$number"]);
             $product->update(['slug' => "demo-qa-product-$number"]);
             $offer->update(['seller_sku' => "DEMO-QA-$number-1"]);
@@ -1894,7 +1908,33 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->postJson('/api/v1/checkout/quote', $input, $buyer)->assertCreated()->assertJsonPath('data.payment_methods', []);
         $this->postJson($place, $payment, $buyer)->assertUnprocessable();
         config(['marketplace.cod.excluded_offers' => []]);
+        foreach ($recipients as $recipient) {
+            DB::table('notification_preferences')->insert(['user_id' => $recipient->id, 'email' => true, 'updated_at' => now()]);
+        }
         $receipt = $this->postJson($place, $payment, $buyer)->assertCreated()->assertJsonPath('data.payment_status', 'pending')->assertJsonCount(2, 'data.seller_orders');
+        $placed = Order::findOrFail($receipt->json('data.id'));
+        $notices = app(OrderNotices::class);
+        $notices->confirmed($placed);
+        $emails = DB::table('notice_deliveries')->where('channel', 'email')->get();
+        $this->assertCount(3, $emails);
+        $transport = Mail::mailer()->getSymfonyTransport();
+        foreach ($emails as $delivery) {
+            $job = new DeliverOrderNotice($delivery->id);
+            $job->handle($notices);
+            $job->handle($notices);
+            $mail = $transport->messages()->last()->getOriginalMessage();
+            $this->assertSame(User::findOrFail($delivery->user_id)->email, $mail->getTo()[0]->getAddress());
+            $this->assertEmpty($mail->getAttachments());
+            if ($delivery->user_id === $customer->id) {
+                $this->assertStringContainsString('432.19', $mail->getTextBody());
+                $this->assertStringContainsString('Payment status: pending', $mail->getTextBody());
+            }
+            foreach ($placed->sellerOrders as $sale) {
+                $visible = $delivery->user_id === $customer->id || $sale->sellerAccount->users->contains('id', $delivery->user_id);
+                $this->assertSame($visible, str_contains($mail->getTextBody(), $sale->seller_order_number));
+            }
+        }
+        $this->assertCount(3, $transport->messages());
         $search = '/api/v1/orders?q='.rawurlencode($receipt->json('data.seller_orders.0.items.0.product_name'));
         $this->getJson($search.'&status=confirmed', $buyer)->assertOk()->assertJsonPath('data.total', 1);
         $this->getJson($search.'&status=cancelled', $buyer)->assertOk()->assertJsonPath('data.total', 0);
@@ -1954,7 +1994,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $operator->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
         $this->app['auth']->shouldUse('web');
         $this->post('/admin/login', ['email' => $operator->email, 'password' => 'password'])->assertRedirect('/admin');
-        $this->withoutVite()->get('/admin/orders')->assertOk()->assertSee('Review cancellation');
+        $this->withoutVite()->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee('Review cancellation');
         $webReview = '/admin/cancellations/'.$line['seller_order_id'];
         $decline = ['status' => 'declined', 'reason' => 'Verify request'];
         $this->post($webReview, $decline)->assertSessionHasErrors('current_password');
@@ -2000,6 +2040,39 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $issuer = SellerOrder::findOrFail($first['seller_order_id'])->sellerAccount;
         $issuerOwner = $issuer->users()->wherePivot('membership_role', 'owner')->firstOrFail();
         $issuerHeaders = $this->authHeaders($issuerOwner);
+        $invoices = DB::table('notice_deliveries')->where('channel', 'email')->where('event_key', 'like', 'invoice-%')->get();
+        $this->assertCount(2, $invoices);
+        foreach ($invoices as $invoiceMail) {
+            $this->assertContains($invoiceMail->user_id, [$customer->id, $issuerOwner->id]);
+            (new DeliverOrderNotice($invoiceMail->id))->handle($notices);
+            $email = $transport->messages()->last()->getOriginalMessage();
+            $this->assertSame(User::findOrFail($invoiceMail->user_id)->email, $email->getTo()[0]->getAddress());
+            $this->assertCount(1, $email->getAttachments());
+            $bytes = $email->getAttachments()[0]->getBody();
+            $this->assertStringStartsWith('%PDF-', $bytes);
+            $this->assertStringContainsString('%%EOF', $bytes);
+            $this->assertStringContainsString('/Type /Page', $bytes);
+            if ($reader = (new ExecutableFinder)->find('pdftotext')) {
+                $input = tempnam(sys_get_temp_dir(), 'invoice');
+                $output = tempnam(sys_get_temp_dir(), 'extracted');
+                try {
+                    file_put_contents($input, $bytes);
+                    (new Process([$reader, $input, $output]))->mustRun();
+                    $text = file_get_contents($output);
+                } finally {
+                    unlink($input);
+                    unlink($output);
+                }
+                foreach ($placed->sellerOrders as $sale) {
+                    $this->assertSame($sale->id === $first['seller_order_id'], str_contains($text, $sale->seller_order_number));
+                }
+            }
+        }
+        $style = '/api/v1/seller/accounts/'.$issuer->id.'/email-style';
+        $this->postJson($style, ['style' => 'branded', 'revision' => 0], $owner)->assertNotFound();
+        $this->postJson($style, ['style' => 'branded', 'revision' => 0, 'recipient' => 'other@example.test'], $issuerHeaders)->assertUnprocessable();
+        $this->postJson($style, ['style' => 'branded', 'revision' => 0], $issuerHeaders)->assertOk();
+        $this->postJson($style, ['style' => 'platform', 'revision' => 0], $issuerHeaders)->assertConflict();
         $credit = $selection + ['credit_id' => $adjustmentId];
         $unrelated = $this->authHeaders(User::factory()->create());
         foreach ([$selection, $credit] as $requestData) {
@@ -2054,7 +2127,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->post('/admin/orders/'.$receipt->json('data.id').'/document', $selection)->assertForbidden();
         $operator = User::factory()->create();
         $operator->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
-        $this->actingAs($operator, 'web')->get('/admin/orders')->assertOk()->assertSee('Download seller invoice')->assertSee('Line discount 20.00')->assertSee('Line discount 10.00')->assertSee('CGST');
+        $this->actingAs($operator, 'web')->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee('Download seller invoice')->assertSee('Line discount 20.00')->assertSee('Line discount 10.00')->assertSee('CGST');
         $this->get('/admin/balances/'.$issuer->id)->assertForbidden();
         $this->post('/admin/orders/'.$receipt->json('data.id').'/document', $selection)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $download = '/admin/orders/'.$receipt->json('data.id').'/document';
@@ -2163,7 +2236,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->actingAs($operator, 'web')->post($publish, ['body' => 'Unconfirmed'])->assertSessionHasErrors('publish');
         $this->post("/admin/notes/order/$id", ['body' => 'Private staff memo'])->assertSessionHas('status');
         $this->post($publish, $message)->assertSessionHas('status');
-        $this->get('/admin/orders')->assertOk()->assertSee($message['body'])->assertSee('Private staff memo');
+        $this->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee($message['body'])->assertSee('Private staff memo');
         $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.orders.publish', 'actor_id' => $operator->id]);
         $this->post('/admin/logout')->assertRedirect();
         $this->getJson("/api/v1/orders/$id", $this->authHeaders(User::factory()->create()))->assertNotFound();

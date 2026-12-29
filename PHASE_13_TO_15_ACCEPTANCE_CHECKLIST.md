@@ -1,3 +1,7 @@
+## 29 December 2026 | Second local acceptance follow-up
+
+Evidence recorded in PHASE_15_FINAL_QA_REPORT.md covers media, order views, SEO and transactional communication. Retain all original and supplementary requirements. Original 43/44 and supplementary 359/366 remain unchanged. Owner acceptance, environment approval, live delivery, indexing and external provider verification remain separate.
+
 ## 28 December 2026 | Catalogue and order administration
 
 Original 43/44 and supplementary 359/366 remain unchanged. No new owner sign-off.

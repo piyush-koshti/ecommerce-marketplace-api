@@ -7,9 +7,12 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\StorefrontContent;
+use App\Services\StorefrontSeo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -25,11 +28,20 @@ class DiscoveryController extends Controller
             ->whereHas('variants', fn ($v) => $v->where('is_active', true)->whereHas('offers', fn ($o) => $o->where('status', 'active')
                 ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
                 ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'))))
-            ->with(['category:id,name,slug', 'brand:id,name,slug', 'media:id,product_id,disk,path,alt_text,sort_order',
+            ->with(['category:id,name,slug', 'brand:id,name,slug', 'media' => fn ($media) => $media->where('disk', 'public')->whereIn('mime_type', ['image/jpeg', 'image/webp', 'image/png'])->select('id', 'product_id', 'disk', 'path', 'alt_text', 'sort_order'),
                 'variants' => fn ($v) => $v->where('is_active', true)->with(['offers' => fn ($o) => $o->where('status', 'active')
                     ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
                     ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'))
                     ->with(['sellerAccount', 'inventory'])])]);
+    }
+
+    public function robots(): Response
+    {
+        $rules = StorefrontSeo::indexable()
+            ? file_get_contents(resource_path('robots-production.txt'))."\nSitemap: ".StorefrontSeo::url(route('storefront.sitemap'))
+            : "User-agent: *\nDisallow: /\n";
+
+        return response($rules, 200, ['Content-Type' => 'text/plain; charset=UTF-8', 'Cache-Control' => 'no-store']);
     }
 
     public function sitemap(): StreamedResponse
@@ -37,7 +49,7 @@ class DiscoveryController extends Controller
         return response()->stream(function (): void {
             echo '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
             $emit = static function (string $url): void {
-                echo '<url><loc>'.htmlspecialchars($url, ENT_XML1, 'UTF-8').'</loc></url>';
+                echo '<url><loc>'.htmlspecialchars(StorefrontSeo::url($url), ENT_XML1, 'UTF-8').'</loc></url>';
             };
             $emit(route('storefront.home'));
             $emit(route('storefront.catalog'));
@@ -135,9 +147,17 @@ class DiscoveryController extends Controller
         ]);
     }
 
-    public function show(string $slug): View
+    public function show(string $slug): View|RedirectResponse
     {
-        $product = $this->available()->where('slug', $slug)->firstOrFail();
+        $product = $this->available()->where('slug', $slug)->first();
+        if (! $product) {
+            abort_if(Product::where('slug', $slug)->exists(), 404);
+            $entry = DB::table('marketplace_audits')->where('action', 'admin.product.update')->where('entities->previous_slug', $slug)->latest('id')->value('entities');
+            abort_unless($entry, 404);
+            $current = $this->available()->withoutEagerLoads()->findOrFail(json_decode($entry, true, flags: JSON_THROW_ON_ERROR)['product_id']);
+
+            return redirect()->route('storefront.product', $current->slug, 301);
+        }
         $related = $this->available()->where('category_id', $product->category_id)->where('id', '!=', $product->id)->limit(4)->get();
 
         $published = DB::table('product_reviews')->where('product_id', $product->id)->where('status', 'approved');

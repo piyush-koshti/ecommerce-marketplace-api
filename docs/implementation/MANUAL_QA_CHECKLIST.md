@@ -1,3 +1,12 @@
+## 29 December 2026 | Local acceptance follow-up
+
+- Confirm a temporary SQLite database and temporary storage, synthetic identities and no external transports. Keep production indexing disabled.
+- Save one primary image, add four near-limit PNGs, save, reload and reopen. Check five records, order, keyboard thumbnail navigation and enlarge/close. Test incorrect MIME, missing files, over-limit count, replacement and failure retention. A failed save must not show success.
+- Check the order table, preserved filter values, configured status labels, page size, total sort, exports and seller-specific views. Verify permitted and denied order actions.
+- Check public titles, social metadata, configured origin, pagination, catalogue filtering, retired slugs, eligible sitemap records and robots directives. Compare structured data with visible offers and approved reviews.
+- Save a draft and publish an email revision. Check unsupported placeholders and HTML are rejected. Verify seller-only preview and cross-seller denial. Inspect a synthetic two-seller order in memory. Confirm pending payment language, grouped customer totals, seller isolation, no duplicate delivery and readable issued PDFs without other sellers' order numbers.
+- Use isolated HTTPS Chromium at widths 390, 768 and 1440. Record owner review separately from test outcomes.
+
 ## 28 December 2026 | Catalogue and order administration
 
 Use only the temporary SQLite fixture. For HTTPS screenshots set QA_JOURNEY=catalogue, QA_SCREENSHOTS to a private output directory and QA_OPENSSL to the Git OpenSSL executable. Run py -3.13 -B tests/visit_browser.py after building assets. Clear those overrides afterwards.

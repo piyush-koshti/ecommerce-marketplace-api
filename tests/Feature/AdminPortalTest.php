@@ -1205,6 +1205,43 @@ Two'])->assertSessionHas('status');
         $this->assertSame(['A'], $item->media->pluck('alt_text')->all());
     }
 
+    public function test_email_editor_scopes_drafts_and_rejects_unsafe_content(): void
+    {
+        $url = '/admin/email-templates';
+        $this->actingAs($this->account('support_agent'))->get($url)->assertForbidden();
+        $this->get('/admin/orders/9000000')->assertNotFound();
+        $this->actingAs($this->account('super_admin'))->get($url.'/create')->assertOk()->assertSee('Insert into plain text');
+        $data = ['topic' => 'order_confirmation', 'channel' => 'email', 'revision' => 0, 'template_name' => 'Receipt', 'subject' => 'Confirmed :number', 'body' => 'Order :number is :status', 'active' => 1, 'current_password' => 'password'];
+        $this->post('/admin/notices', $data + ['html_body' => '<script>alert(1)</script>'])->assertSessionHasErrors('html_body');
+        $this->post('/admin/notices', ['body' => ':number :status :private'] + $data)->assertSessionHasErrors('body');
+        $this->post('/admin/notices', $data + ['save_draft' => 1])->assertSessionHas('status');
+        $this->assertDatabaseMissing('notice_templates', ['topic' => 'order_confirmation']);
+        $this->get($url.'?search=Receipt')->assertOk()->assertSee('Draft');
+        $this->get($url.'/order_confirmation/edit')->assertOk()->assertSee('Receipt');
+        $this->post('/admin/notices', $data)->assertSessionHas('status');
+        $this->assertDatabaseHas('notice_templates', ['topic' => 'order_confirmation', 'active' => true]);
+    }
+
+    public function test_gallery_rejects_incomplete_batches_and_orders_saved_and_pending_files(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->account('operations_admin'));
+        $fields = ['category_id' => Category::create(['name' => 'Tea', 'slug' => 'tea'])->id, 'name' => 'Cup', 'slug' => 'cup'];
+        $this->post('/admin/products', $fields + ['photos' => [UploadedFile::fake()->image('original.png')]])->assertRedirect('/admin/products');
+        $item = Product::whereSlug('cup')->firstOrFail();
+        $original = $item->media->first();
+        $url = '/admin/products/'.$item->id;
+        $this->post($url, ['name' => 'Changed'] + $fields + ['photos' => [UploadedFile::fake()->image('huge.png')->size(5121)]])->assertSessionHasErrors('photos.0');
+        $this->post($url, $fields + ['upload_count' => 4, 'photos' => [UploadedFile::fake()->image('a.jpg')]])->assertSessionHasErrors('photos');
+        $this->post($url, $fields + ['photos' => array_fill(0, 10, UploadedFile::fake()->image('extra.png'))])->assertSessionHasErrors('photos');
+        $this->assertSame('Cup', $item->refresh()->name);
+        $this->assertSame([$original->id], $item->media->modelKeys());
+        $this->post($url, $fields + ['photos' => [UploadedFile::fake()->image('b.png'), UploadedFile::fake()->image('c.png')], 'pending_order' => [2, 1], 'primary' => 'new1', 'alt' => ['B', 'C']])->assertRedirect('/admin/products');
+        $this->assertSame(['C', null, 'B'], $item->refresh()->media->pluck('alt_text')->all());
+        $this->post($url, $fields + ['remove' => [$original->id], 'photos' => [UploadedFile::fake()->image('d.png')], 'primary' => 'new0', 'alt' => ['D']])->assertRedirect('/admin/products');
+        $this->assertSame(['D', 'C', 'B'], $item->refresh()->media->pluck('alt_text')->all());
+    }
+
     public function test_order_label_overrides_cannot_change_workflows(): void
     {
         $url = '/admin/order-statuses';
