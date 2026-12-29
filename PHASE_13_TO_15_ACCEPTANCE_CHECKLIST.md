@@ -1,3 +1,7 @@
+## 30 December 2026 | Catalogue administration and product gallery
+
+Keep all 44 original and 366 supplementary requirements. Verified totals remain **43/44 original** and **359/366 supplementary**. Local coverage of navigation, catalogue review, management forms and storefront media is recorded in PHASE_15_FINAL_QA_REPORT.md. No additional acceptance item was closed. Owner acceptance, the eight Composer advisory reviews and external production requirements remain separate.
+
 ## 29 December 2026 | Second local acceptance follow-up
 
 Evidence recorded in PHASE_15_FINAL_QA_REPORT.md covers media, order views, SEO and transactional communication. Retain all original and supplementary requirements. Original 43/44 and supplementary 359/366 remain unchanged. Owner acceptance, environment approval, live delivery, indexing and external provider verification remain separate.

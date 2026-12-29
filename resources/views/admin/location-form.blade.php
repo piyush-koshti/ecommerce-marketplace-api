@@ -1,6 +1,9 @@
 <x-admin-shell :title="$location ? 'Edit '.$location->name : 'Add location'">
-    <a class="underline" href="{{ route('admin.locations') }}">Cancel and return to locations</a>
-    <form method="post" class="mt-3 grid gap-4 sm:grid-cols-2" action="{{ route('admin.locations.save',$location?->id) }}">
+    <x-slot:actions>
+        <x-admin-form-actions :cancel="route('admin.locations')">{{ $location ? 'Update' : 'Save' }} location</x-admin-form-actions>
+    </x-slot:actions>
+
+    <form id="management-form" method="post" class="mt-3 grid gap-4 sm:grid-cols-2" action="{{ route('admin.locations.save',$location?->id) }}">
         @csrf
         <input type="hidden" name="revision" value="{{ $location?->revision ?? 0 }}">
         @if(!$location)
@@ -25,6 +28,6 @@
             <option value="1" @selected(old('active',$location?->active))>Active</option>
         </select></label>
         <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
-        <button>{{ $location ? 'Update' : 'Save' }} location</button>
+
     </form>
 </x-admin-shell>

@@ -34,12 +34,17 @@ class AdminReviewController extends Controller
 {
     public function ratings(Request $request): View
     {
-        $filters = $request->validate(['product_id' => 'nullable|integer|min:1', 'user_id' => 'nullable|integer|min:1', 'status' => 'nullable|in:pending,approved,hidden,rejected']);
+        $filters = $request->validate(['product_id' => 'nullable|integer|min:1', 'user_id' => 'nullable|integer|min:1', 'rating' => 'nullable|integer|between:1,5', 'sort' => 'nullable|in:newest,oldest,highest,lowest', 'status' => 'nullable|in:pending,approved,hidden,rejected']);
+        $sort = $filters['sort'] ?? 'newest';
+        unset($filters['sort']);
         $query = DB::table('product_reviews as r')->join('products as p', 'p.id', '=', 'r.product_id');
         foreach (array_filter($filters) as $field => $value) {
             $query->where('r.'.$field, $value);
         }
-        $reviews = $query->orderByDesc('r.id')->paginate(AdminPagination::size(), ['r.*', 'p.name'])->withQueryString();
+        if (in_array($sort, ['highest', 'lowest'], true)) {
+            $query->orderBy('r.rating', $sort === 'highest' ? 'desc' : 'asc');
+        }
+        $reviews = $query->orderBy('r.id', $sort === 'oldest' ? 'asc' : 'desc')->paginate(AdminPagination::size(), ['r.*', 'p.name'])->withQueryString();
         $events = DB::table('catalogue_moderation_events')->whereIn('product_review_id', $reviews->pluck('id'))->latest('id')->get()->groupBy('product_review_id');
 
         return view('admin.ratings', compact('reviews', 'events'));
@@ -191,9 +196,32 @@ class AdminReviewController extends Controller
         return $this->listing($request, $query, 'sellers');
     }
 
-    public function products(Request $request): View|StreamedResponse
+    private function catalogueQuery(Request $request): Builder
     {
         $query = Product::with(['category', 'brand', 'variants.offers', 'media']);
+        $actor = $request->user();
+        if (($actor->hasRole('super_admin') || $actor->hasRole('warehouse_fulfilment')) && $actor->hasAdminPermission('inventory.view')) {
+            $query->with('variants.offers.inventory:id,seller_offer_id,quantity_on_hand,quantity_reserved,quantity_damaged');
+        }
+
+        return $query;
+    }
+
+    public function showProductReview(Request $request, int $product): View
+    {
+        $record = $this->catalogueQuery($request)->findOrFail($product);
+        $reviews = DB::table('marketplace_audits')->whereIn('action', ['admin.product.review', 'admin.product.bulk'])
+            ->where('entities->product_id', $product)->latest('id')->get(['actor_id', 'transition', 'created_at']);
+
+        return view('admin.product-review', [
+            'record' => $record, 'history' => $reviews, 'section' => 'products',
+            'canReview' => $request->user()->hasAdminPermission('products.approve'),
+        ]);
+    }
+
+    public function products(Request $request): View|StreamedResponse
+    {
+        $query = $this->catalogueQuery($request);
         $filters = $request->validate([
             'product_id' => 'nullable|integer|min:1', 'variant_id' => 'nullable|integer|min:1',
             'category' => 'nullable|integer|min:1', 'brand' => 'nullable|integer|min:1',
@@ -248,11 +276,6 @@ class AdminReviewController extends Controller
             DB::table('marketplace_audits')->insert(['actor_id' => $request->user()->id, 'action' => 'admin.products.export', 'method' => 'GET', 'entities' => json_encode(['format' => $export['format'], 'seller_id' => $filters['seller'] ?? null, 'filters' => array_keys($filters + $export)], JSON_THROW_ON_ERROR), 'response_status' => 200, 'created_at' => now()]);
 
             return app(MarketplaceExport::class)->download($query->reorder()->select($columns)->toBase(), $columns, 'marketplace-products', $export['format']);
-        }
-
-        $actor = $request->user();
-        if (($actor->hasRole('super_admin') || $actor->hasRole('warehouse_fulfilment')) && $actor->hasAdminPermission('inventory.view')) {
-            $query->with('variants.offers.inventory:id,seller_offer_id,quantity_on_hand,quantity_reserved,quantity_damaged');
         }
 
         return $this->listing($request, $query, 'products');
@@ -370,12 +393,10 @@ class AdminReviewController extends Controller
             $extra['categoryOptions'] = Category::orderBy('name')->pluck('name', 'id');
             $extra['brandOptions'] = Brand::orderBy('name')->pluck('name', 'id');
         }
-        if (in_array($section, ['products', 'sellers'], true)) {
-            $key = $section === 'products' ? 'product_id' : 'seller_account_id';
-            $action = $section === 'products' ? 'admin.product.review' : 'admin.seller.review';
-            $extra['reviews'] = DB::table('marketplace_audits')->whereIn('action', $section === 'products' ? [$action, 'admin.product.bulk'] : [$action])
-                ->whereIn('entities->'.$key, $records->getCollection()->modelKeys())->latest('id')
-                ->get(['actor_id', 'transition', 'created_at', 'entities'])->groupBy(fn (object $row) => json_decode($row->entities, true)[$key]);
+        if ($section === 'sellers') {
+            $extra['reviews'] = DB::table('marketplace_audits')->where('action', 'admin.seller.review')
+                ->whereIn('entities->seller_account_id', $records->getCollection()->modelKeys())->latest('id')
+                ->get(['actor_id', 'transition', 'created_at', 'entities'])->groupBy(fn (object $row) => json_decode($row->entities, true)['seller_account_id']);
         }
         if ($section === 'orders') {
             $extra['orderLabels'] = AdminOrderStatusController::registry();

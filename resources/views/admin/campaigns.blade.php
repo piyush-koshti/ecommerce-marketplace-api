@@ -5,9 +5,11 @@
         <a class="mr-4 underline" href="{{ route('admin.notices',['topic'=>$topic]) }}">Edit {{ str($topic)->headline() }} template</a>
     @endforeach
     @if(request()->routeIs('admin.campaigns.create'))
-    <a class="underline" href="{{ route('admin.campaigns') }}">Cancel and return to drafts</a>
     @if($templates->isNotEmpty())
-        <form method="post" action="{{ route('admin.campaigns.save') }}" class="my-4 grid gap-4 rounded bg-white p-4">
+        <x-slot:actions>
+            <x-admin-form-actions :cancel="route('admin.campaigns')">Save draft</x-admin-form-actions>
+        </x-slot:actions>
+        <form id="management-form" method="post" action="{{ route('admin.campaigns.save') }}" class="my-4 grid gap-4 rounded bg-white p-4">
             @csrf
             <label>Campaign name<input required name="name" value="{{ old('name') }}" maxlength="100"></label>
             <label>Template version<select required name="template_id" class="block w-full rounded border p-2">
@@ -22,9 +24,9 @@
                 @endforeach
             </select></label>
             <label>Current password<input type="password" name="current_password" required autocomplete="current-password"></label>
-            <button>Save draft</button>
         </form>
     @else
+        <a class="underline" href="{{ route('admin.campaigns') }}">Cancel and return to drafts</a>
         <p>Save a marketing or abandoned cart template with a name and subject first.</p>
     @endif
     @else

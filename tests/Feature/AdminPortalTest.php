@@ -1028,6 +1028,7 @@ Two'])->assertSessionHas('status');
         $this->actingAs($user)->get('/admin')->assertOk()->assertDontSee('Recent orders');
         $this->get('/admin/orders')->assertForbidden();
         $this->get('/admin/products')->assertForbidden();
+        $this->get('/admin/products/1/review')->assertForbidden();
         $this->post('/admin/products/1/review', ['decision' => 'approved'])->assertForbidden();
         $this->post('/admin/sellers/1/review', ['decision' => 'approved'])->assertForbidden();
     }
@@ -1041,7 +1042,8 @@ Two'])->assertSessionHas('status');
         $this->actingAs($staff)->get('/admin/products?status=pending_review')->assertOk()->assertSee('Atlas');
         $product->variants()->create(['name' => 'Bound', 'barcode' => '00123', 'weight_grams' => 250, 'attribute_values' => ['Cover' => 'Cloth']]);
         $filter = '/admin/products?sort=oldest&barcode=00123&category='.$category->id;
-        $this->get($filter)->assertOk()->assertSee('Atlas')->assertSee('Cover / Cloth')->assertSee('Weight 0.25 kg');
+        $this->get($filter)->assertOk()->assertSee('Atlas')->assertSee('metadata-import')->assertDontSee('Cover / Cloth');
+        $this->get('/admin/products/'.$product->id.'/review')->assertOk()->assertSee('Approval and History')->assertSee('Variants and Seller Offers')->assertSee('Cover / Cloth')->assertSee('Weight 0.25 kg');
         $this->get($filter.'&sku=absent')->assertOk()->assertDontSee('Atlas');
         $this->get($filter.'&brand=123')->assertOk()->assertDontSee('Atlas');
         $this->getJson('/admin/products?sort=invalid&seller=0')->assertUnprocessable()->assertJsonValidationErrors(['sort', 'seller']);
@@ -1049,6 +1051,7 @@ Two'])->assertSessionHas('status');
         $this->post($url, ['decision' => 'rejected'])->assertSessionHasErrors('reason');
         $this->post($url, ['decision' => 'approved'])->assertSessionHas('status');
         $this->assertSame('approved', $product->refresh()->status);
+        $this->get($url)->assertOk()->assertSee('Save homepage placement')->assertSee('Save product metadata');
         $this->post($url, ['decision' => 'approved'])->assertConflict();
         $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.product.review', 'actor_id' => $staff->id, 'transition' => 'approved']);
         $this->get('/admin/sellers?search=Review')->assertOk()->assertSee('Review Store');
@@ -1315,7 +1318,7 @@ Two'])->assertSessionHas('status');
         $this->post($url, ['products' => [$second->id, $first->id], 'decision' => 'approved'])->assertSessionHas('status');
         $this->assertSame('approved', $second->refresh()->status);
         $this->assertDatabaseCount('marketplace_audits', 2);
-        $this->get('/admin/products')->assertOk()->assertSee('Save homepage placement');
+        $this->get('/admin/products/'.$first->id.'/review')->assertOk()->assertSee('Save homepage placement');
     }
 
     public function test_commission_changes_require_finance_access_and_current_revision(): void

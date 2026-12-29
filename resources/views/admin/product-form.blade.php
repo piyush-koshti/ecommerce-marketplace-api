@@ -1,5 +1,8 @@
 <x-admin-shell :title="$product->exists ? 'Edit Product' : 'Add Product'">
-    <form method="post" enctype="multipart/form-data" data-catalogue class="rounded-xl bg-white p-5" action="{{ $product->exists ? route('admin.product.update',$product) : route('admin.product.store') }}">
+    <x-slot:actions>
+        <x-admin-form-actions :cancel="route('admin.products')">Save</x-admin-form-actions>
+    </x-slot:actions>
+    <form id="management-form" method="post" enctype="multipart/form-data" data-catalogue class="rounded-xl bg-white p-5" action="{{ $product->exists ? route('admin.product.update',$product) : route('admin.product.store') }}">
         @csrf
         <nav class="flex gap-2 overflow-x-auto border-b p-3" aria-label="Product sections">
             @foreach(['General','Data','Links','Attributes','Variants and seller offers','Images','SEO','Review and merchandising'] as $tab)
@@ -40,9 +43,9 @@
             @if(!$product->created_by_seller_account_id && in_array($product->status,[null,'draft','rejected'],true))
             <label><input type="checkbox" name="submit_review" value="1" @checked(old("submit_review"))> Submit for review</label>
             @endif
-            @if($product->exists)<a class="underline" href="{{ route('admin.products',['product_id'=>$product->id]) }}">Review, homepage placement and offers</a>@endif
+            @if($product->exists)<a class="underline" href="{{ route('admin.product.show-review',$product) }}">Review, homepage placement and offers</a>@endif
             </section>
         </div>
-        <button>Save</button> <a class="ml-4 underline" href="{{ route('admin.products') }}">Cancel</a>
+
     </form>
 </x-admin-shell>

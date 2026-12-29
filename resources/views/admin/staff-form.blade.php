@@ -1,12 +1,15 @@
 <x-admin-shell :title="$account ? 'Edit access for '.$account->name : 'Create staff account'">
-    <a class="underline" href="{{ route('admin.staff') }}">Cancel and return to staff</a>
+    <x-slot:actions>
+        <x-admin-form-actions :cancel="route('admin.staff')">{{ $account ? 'Confirm access change' : 'Create staff account' }}</x-admin-form-actions>
+    </x-slot:actions>
+
     @if($account)
         <p class="mt-3 break-all">{{ $account->email }}</p>
         <a class="underline" href="{{ route('admin.activity',['actor_id'=>$account->id]) }}">Access history</a>
     @else
         <p class="mt-3">The employee must use password recovery and verify their email. This form sends no messages.</p>
     @endif
-        <form method="post" class="mt-5 grid max-w-lg gap-4" action="{{ route('admin.staff.save', ['account'=>$account?->id]) }}">
+        <form id="management-form" method="post" class="mt-5 grid max-w-lg gap-4" action="{{ route('admin.staff.save', ['account'=>$account?->id]) }}">
             @csrf
             @if($account)
                 <input type="hidden" name="version" value="{{ $account->admin_session_version }}">
@@ -25,6 +28,6 @@
                 <option value="suspended" @selected(old('status', $account?->suspended_at ? 'suspended' : 'active') === 'suspended')>Suspended</option>
             </select></label>
             <label>Your password<input name="current_password" type="password" required autocomplete="current-password"></label>
-            <button>{{ $account ? 'Confirm access change' : 'Create staff account' }}</button>
+
         </form>
 </x-admin-shell>

@@ -289,7 +289,11 @@ def verify(directory, address, db, password, fixture_env):
 
                 def shot(name):
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
-                    capture(page, name + "-" + str(width))
+                    page.evaluate("Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{})))")
+                    if page.locator('dialog[open]').count() and os.getenv('QA_SCREENSHOTS'):
+                        page.screenshot(path=Path(os.environ['QA_SCREENSHOTS']) / f'{name}-{width}.png')
+                    else:
+                        capture(page, name + "-" + str(width))
 
                 def loaded(selector):
                     photo = page.locator(selector).first
@@ -316,6 +320,12 @@ def verify(directory, address, db, password, fixture_env):
                     shot("add-product")
                     visit("/admin/products/1/edit")
                     shot("edit-product")
+                    if width == 390:
+                        page.locator('#management-form input[name=name]').fill('Unsaved fixture')
+                        page.once('dialog', lambda prompt: prompt.dismiss())
+                        page.locator('.admin-tools a').click(no_wait_after=True)
+                        expect(page.locator('#management-form input[name=name]')).to_have_value('Unsaved fixture')
+                        page.locator('#management-form input[name=name]').fill('Browser fixture')
                     page.get_by_role("button",name="Images",exact=True).click()
                     if width == 390:
                         page.locator('[name="photos[]"]').set_input_files(files[:1])
@@ -336,6 +346,8 @@ def verify(directory, address, db, password, fixture_env):
                         assert 4700000 < paths[-1].stat().st_size < 5242880
                         page.locator('[name="photos[]"]').set_input_files(paths)
                         loaded("[data-previews] img")
+                        page.locator('[data-previews] input[name=primary]').last.check()
+                        page.locator('[data-previews] input[name="alt[]"]').last.fill('Primary QA photo')
                         shot("pending")
                         page.get_by_role("button",name="Save",exact=True).click()
                         with page.expect_navigation(timeout=90000):
@@ -355,12 +367,60 @@ def verify(directory, address, db, password, fixture_env):
                         page.get_by_role("button",name="Images",exact=True).click()
                     loaded("[data-catalogue] img")
                     assert page.locator("[data-catalogue] img").count() == 5
+                    expect(page.locator('[data-catalogue] img').first).to_have_attribute('alt','Primary QA photo')
+                    expect(page.locator('[data-catalogue] input[name=primary]').first).to_be_checked()
                     shot("images")
                     visit("/admin/products")
                     loaded("tbody img")
                     shot("products")
-                    page.locator('[data-filter-toggle]').click()
+                    if width == 1440:
+                        assert len(set(page.locator('.admin-tools > *').evaluate_all('nodes=>nodes.map(el=>Math.round(el.getBoundingClientRect().top))')))==1
+                    page.locator('[data-panel]').click()
                     shot("products-filter")
+                    page.locator('[data-dialog]').click()
+                    dialog = page.locator('#metadata-import')
+                    dialog.locator('h2').click()
+                    expect(dialog).to_be_visible()
+                    shot("import")
+                    page.mouse.click(3, 3)
+                    expect(dialog).to_be_hidden()
+                    expect(page.locator('[data-dialog]')).to_be_focused()
+                    page.locator('[data-dialog]').click()
+                    dialog.locator('input[type=file]').set_input_files(dict(name='invalid.csv',mimeType='text/csv',buffer=b'wrong,header'))
+                    page.once('dialog', lambda prompt: prompt.dismiss())
+                    page.keyboard.press('Escape')
+                    expect(dialog).to_be_visible()
+                    dialog.get_by_text('Import metadata').click()
+                    page.locator('#confirmation button[value=confirm]').click()
+                    expect(dialog).to_be_visible()
+                    expect(dialog).to_contain_text('Expected id')
+                    page.keyboard.press('Escape')
+                    page.locator('[data-review]').first.click()
+                    expect(page.locator('#administration [aria-current]')).to_have_text('Products')
+                    shot('staff-review')
+                    for tab in page.locator('[data-review-page] button[aria-controls]').all():
+                        tab.click()
+                        expect(page.locator('#'+tab.get_attribute('aria-controls'))).to_be_visible()
+                    visit('/admin/ratings')
+                    expect(page.locator('#administration details[open] summary')).to_have_text('Administration')
+                    expect(page.locator('#administration [aria-current]')).to_have_text('Product Reviews')
+                    shot('ratings')
+                    visit('/admin')
+                    if width < 1024:
+                        page.locator('#toggle-navigation').click()
+                    nav = page.locator('#administration')
+                    expect(nav.locator('details[open]')).to_have_count(0)
+                    shot('collapsed')
+                    for label in ['Administration','Catalogue']:
+                        nav.locator('summary').filter(has_text=label).click()
+                        expect(nav.locator('details[open] summary')).to_have_text(label)
+                    nav.locator('details[open] summary').press('Enter')
+                    expect(nav.locator('details[open]')).to_have_count(0)
+                    visit('/admin/products/create')
+                    if width < 1024:
+                        page.locator('#toggle-navigation').click()
+                    expect(nav.locator('details[open] [aria-current]')).to_have_text('Products')
+                    shot('active')
                     for path,name in [("","statuses"),("/create","add-status"),("/confirmed/edit","edit-status")]:
                         visit("/admin/order-statuses"+path)
                         shot(name)
@@ -406,6 +466,32 @@ def verify(directory, address, db, password, fixture_env):
                     page.locator("[data-enlarge]").click()
                     loaded("[data-enlarged] img")
                     shot("enlarged")
+                    counter = page.locator('[data-counter]')
+                    expect(counter).to_have_text('5 / 5')
+                    page.locator('[data-step="1"]').click()
+                    expect(counter).to_have_text('1 / 5')
+                    page.locator('[data-step="-1"]').click()
+                    page.keyboard.press('ArrowLeft')
+                    expect(counter).to_have_text('4 / 5')
+                    page.keyboard.press('ArrowRight')
+                    expect(counter).to_have_text('5 / 5')
+                    for i in range(5):
+                        page.locator('[data-viewer-thumbs] button').nth(i).click()
+                        expect(counter).to_have_text(f'{i+1} / 5')
+                    image = page.locator('[data-current-image]')
+                    image.click()
+                    expect(counter).to_be_visible()
+                    image.evaluate('''el => {
+                        for (const [type,x] of [['touchstart',220],['touchend',70]]) {
+                            const touch = new Touch({identifier:1,target:el,clientX:x,clientY:120});
+                            el.dispatchEvent(new TouchEvent(type,{touches:type==='touchstart'?[touch]:[],changedTouches:[touch]}));
+                        }
+                    }''')
+                    expect(counter).to_have_text('1 / 5')
+                    page.mouse.click(3,3)
+                    expect(counter).to_be_hidden()
+                    expect(page.locator('[data-gallery-item]').first).to_have_attribute('aria-pressed','true')
+                    page.locator('[data-gallery-main]').click()
                     page.keyboard.press("Escape")
                     page.locator("[data-gallery-item]").last.click()
                     loaded("[data-gallery-main]")
@@ -545,7 +631,10 @@ def verify(directory, address, db, password, fixture_env):
             buyer.set_default_timeout(8000)
             page.set_default_timeout(8000)
             def submit(form):
-                form.locator("button").last.click()
+                if form.get_attribute("id") == "management-form":
+                    page.locator('button[form="management-form"]').click()
+                else:
+                    form.locator("button").last.click()
                 with page.expect_navigation():
                     page.get_by_role("button", name="Confirm", exact=True).click()
                 assert not page.locator("[role=alert]").count(), page.locator("[role=alert]").all_text_contents()
@@ -930,7 +1019,9 @@ def verify(directory, address, db, password, fixture_env):
                     data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text) values(1,'homepage/cover.png','image/png',?,'Fixture cover')",(cover.stat().st_size,))
                 page.goto(origin+"/admin/products?seller=2&sku=other-hard")
                 page.locator("[data-review]").first.click()
-                image_url = page.get_by_role("link", name=re.compile("Inspect image 1.*Fixture cover")).get_attribute("href")
+                page.get_by_text('Images', exact=True).click()
+                image_url = page.locator('#images a').first.get_attribute('href')
+                page.get_by_text('Variants and Seller Offers').click()
                 preview = page.request.get(image_url, ignore_https_errors=True)
                 assert preview.ok and preview.body() == cover.read_bytes()
                 page.get_by_text("Offer #3 inventory (4 available)",exact=True).click()
@@ -940,14 +1031,13 @@ def verify(directory, address, db, password, fixture_env):
                 expect(page.get_by_role("heading", name="Stock movements")).to_be_visible()
                 expect(page.get_by_role("link", name="Movements CSV")).to_have_attribute("href", re.compile("seller_offer_id=3"))
                 page.get_by_role("link", name="View product #1").click()
-                expect(page.locator("dialog[open]").filter(has_text="Browser fixture")).to_be_visible()
+                expect(page.locator("tbody tr").filter(has_text="Browser fixture")).to_be_visible()
                 page.go_back()
                 page.get_by_role("link", name="View variant #2").click()
                 expect(page.locator("#variant-2")).to_contain_text("Hardcover")
-                if page.locator("dialog[open]").count():
-                    page.keyboard.press("Escape")
+                page.goto(origin+"/admin/products?variant_id=2")
                 expect(page.get_by_role("link", name="Catalogue CSV")).to_have_attribute("href", re.compile("variant_id=2"))
-                page.get_by_text("Import approved product metadata", exact=True).click()
+                page.locator("[data-dialog]").click()
                 page.locator("input[name=sheet]").set_input_files({"name":"catalog.csv","mimeType":"text/csv",
                     "buffer":b"id,meta_title,meta_description,description\n1,Book,Summary,Revised book details\n"})
                 page.get_by_role("button", name="Import metadata").click()
@@ -1330,6 +1420,7 @@ def verify(directory, address, db, password, fixture_env):
                     page.locator("tbody tr").filter(has_text=name).first.get_by_role("link").click()
                 else:
                     summary.click()
+                    page.get_by_text('Merchandising', exact=True).click()
                 form = page.locator("form[action$='/feature']").first
                 form.locator("[name=featured_position]").fill("1")
                 check_widths()
@@ -1337,7 +1428,7 @@ def verify(directory, address, db, password, fixture_env):
                 page.get_by_role("button",name="Confirm",exact=True).click()
                 expect(page.get_by_role("status")).to_contain_text("placement updated",timeout=30000)
                 if path.endswith("products"):
-                    summary.click()
+                    page.get_by_text('Merchandising', exact=True).click()
                 expect(form).to_contain_text("Active priority 1")
                 print("Placement passed",name)
             assert page.goto(origin).ok
@@ -1372,7 +1463,7 @@ def verify(directory, address, db, password, fixture_env):
                 form.locator(f"input[name={field}]").fill(value)
             for field in ["active", "registered_only", "reduces_taxable_value", "kind"]:
                 form.locator(f"select[name={field}]").select_option("fixed" if field == "kind" else "1")
-            form.get_by_role("button", name="Save marketplace rule").click()
+            page.get_by_role("button", name="Save marketplace rule").click()
             page.get_by_role("button", name="Confirm", exact=True).click()
             expect(page.get_by_role("status")).to_contain_text("Marketplace rule saved", timeout=30000)
             page.get_by_text("Edit SAVE", exact=True).click()
@@ -1436,7 +1527,7 @@ def verify(directory, address, db, password, fixture_env):
                 form.locator(f"input[name={field}]").fill(value)
             form.locator("[name=serviceable]").select_option("1")
             form.locator("[name=gst_mode]").select_option("exclusive")
-            form.get_by_role("button", name="Save marketplace rule").click()
+            page.get_by_role("button", name="Save marketplace rule").click()
             page.get_by_role("button", name="Confirm", exact=True).click()
             expect(page.get_by_role("status")).to_contain_text("Marketplace rule saved")
             print("PIN rule saved")
@@ -1514,7 +1605,10 @@ def verify(directory, address, db, password, fixture_env):
             main = page.locator("main")
 
             def confirm(form):
-                form.locator("button").last.click()
+                if form.get_attribute("id") == "management-form":
+                    page.locator('button[form="management-form"]').click()
+                else:
+                    form.locator("button").last.click()
                 with page.expect_navigation():
                     page.get_by_role("button", name="Confirm", exact=True).click()
                 assert page.locator("[role=status]").count(), main.inner_text()[:220]
@@ -1588,6 +1682,14 @@ def verify(directory, address, db, password, fixture_env):
             responsive(page)
             page.goto(origin+"/admin/ratings?product_id=1")
             expect(main).to_contain_text("<b>Good</b>")
+            page.locator('[data-panel]').click()
+            page.locator('#filters select[name=rating]').select_option('4')
+            page.locator('#filters select[name=sort]').select_option('highest')
+            page.get_by_role('button', name='Apply filters').click()
+            expect(main).to_contain_text("<b>Good</b>")
+            for width in (390,768,1440):
+                page.set_viewport_size(dict(width=width,height=900))
+                capture(page, 'feedback-'+str(width))
             for status in ("approved","hidden"):
                 form = main.locator("form[action$='/ratings/1']")
                 form.locator("select").select_option(status)
@@ -1619,6 +1721,9 @@ def verify(directory, address, db, password, fixture_env):
             agent.get_by_role("button",name="Sign in").click()
             expect(agent.locator("#administration")).to_contain_text("Customers")
             expect(agent.locator("#administration")).not_to_contain_text("Staff access")
+            expect(agent.locator("#administration")).not_to_contain_text("Product Reviews")
+            assert agent.goto(origin+"/admin/ratings").status==403
+            assert agent.goto(origin+"/admin/products/1/review").status==403
             assert agent.goto(origin+"/admin/activity").status==403
             page.goto(origin+"/admin/staff")
             main.locator("tbody tr").filter(has_text="Desk Agent").get_by_role("link", name="Edit").click()

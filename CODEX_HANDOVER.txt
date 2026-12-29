@@ -1,3 +1,14 @@
+30 December 2026 | Admin and gallery handover
+
+The starting tree was clean on development at 130b405. All six requested areas are implemented locally. The shared admin navigation, toolbar, import modal, customer feedback list, staff review page, management form headers, storefront gallery and modal handling are ready for owner review.
+
+One consolidated PHPUnit run on in-memory SQLite passed **232 tests and 4,085 assertions** in 357.310 seconds, up 19 assertions from the earlier baseline. Focused runs overlap. Chromium passed the isolated catalogue and gallery checks at 390, 768 and 1440 pixels. Five images persisted after reopening, including the selected primary and alternative text. Customer moderation, restricted staff access and homepage placement passed separate browser checks. Pint, JavaScript syntax checks, Vite and Git whitespace checks passed. No schema change or MySQL recovery run.
+
+Evidence is in storage/app/private/qa-20261230.zip and the matching folder. See PHASE_15_FINAL_QA_REPORT.md for scope and ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md for all changed paths. Acceptance remains 43/44 original and 359/366 supplementary. Keep the eight Composer advisory reviews separate from production approvals, upload limits, external integrations, live delivery and indexing. No staging, commit, push or deployment.
+
+Suggested commit message
+feat: standardize admin navigation and product reviews and enhance the storefront gallery
+
 29 December 2026 | Local acceptance follow-up | development b9ea909
 
 Recovery found 40 pending paths. Isolated HTTPS cli-server reproduced error 1 on photos.3 with 2M upload_max_filesize, 8M post_max_size, 20 files and writable temp. The 5,337,345 byte request reached PHP. One saved image remained. QA uses process-only 6M/64M/20. Four 5,026,778 / 5,026,568 / 5,026,533 / 5,026,797 byte PNGs reached PHP intact with error 0. Five persisted after refresh. Catalogue HTTPS passed 390, 768 and 1440 including the new gallery, order pages, admin templates and seller style selection. Focused runs overlap. The multi-seller test passed 333 assertions including extracted text from private PDFs using temporary files for the local Xpdf utility. No dependencies changed. No Git writes.

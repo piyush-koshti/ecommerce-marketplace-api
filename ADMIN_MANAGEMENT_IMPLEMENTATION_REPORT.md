@@ -1,3 +1,63 @@
+## 30 December 2026 | Admin navigation, forms and catalogue
+
+Recovered clean development at 130b405. The previous local report referenced b9ea909. The shared admin shell retains the role and permission gates. The sidebar resolves the longest matching admin path, maps secondary routes to the parent module and uses grouped native disclosures. The small-screen menu uses a modal drawer. Shared dialog handlers coordinate outside clicks, Escape, dismissal guards and form reset. Native modal focus handling and the existing confirmation step remain in use.
+
+Products uses shared filter controls, icons and badges. Metadata import and catalogue exports keep their original server operations. The existing ratings query adds an integer star filter and whitelisted date and rating orderings. The new GET /admin/products/{product}/review uses products.view in the existing operations and super-admin group. The original POST routes still authorize individual decisions. Review and inventory links use the dedicated page. Stock remains conditional on inventory access. The seller decision partial is shared. No schema change or new approval transition.
+
+Management pages use an external form-associated header button. Separate draft, mapping, moderation, placement and other independent actions keep their own meanings. The storefront uses the ordered public images, synchronizes the main image and modal thumbnails, and uses native dialog focus and dismissal behavior. No changes to checkout, inventory writes, fulfilment or payments.
+
+See PHASE_15_FINAL_QA_REPORT.md for evidence. Owner review and Git writes remain pending. Eight Composer advisory reviews, production upload settings, indexing, provider credentials and live production verification remain separate.
+
+### Changed files at handover
+
+- `ADMIN_MANAGEMENT_ACCEPTANCE_CHECKLIST.md`
+- `ADMIN_MANAGEMENT_FEATURE_AUDIT.md`
+- `ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md`
+- `ADMIN_PANEL_USER_GUIDE.md`
+- `CODEX_HANDOVER.txt`
+- `DEVELOPMENT_PROGRESS.md`
+- `PHASE_13_TO_15_ACCEPTANCE_CHECKLIST.md`
+- `PHASE_15_FINAL_QA_REPORT.md`
+- `app/Http/Controllers/AdminReviewController.php`
+- `docs/implementation/MANUAL_QA_CHECKLIST.md`
+- `resources/css/app.css`
+- `resources/css/storefront.css`
+- `resources/js/admin.js`
+- `resources/js/app.js`
+- `resources/js/dialogs.js`
+- `resources/views/admin/campaigns.blade.php`
+- `resources/views/admin/checkout.blade.php`
+- `resources/views/admin/content-form.blade.php`
+- `resources/views/admin/customer-field-form.blade.php`
+- `resources/views/admin/customer-group-form.blade.php`
+- `resources/views/admin/email-editor.blade.php`
+- `resources/views/admin/inventory.blade.php`
+- `resources/views/admin/location-form.blade.php`
+- `resources/views/admin/notice-form.blade.php`
+- `resources/views/admin/product-form.blade.php`
+- `resources/views/admin/product-review.blade.php`
+- `resources/views/admin/ratings.blade.php`
+- `resources/views/admin/review-decision.blade.php`
+- `resources/views/admin/review.blade.php`
+- `resources/views/admin/seller-group-form.blade.php`
+- `resources/views/admin/staff-form.blade.php`
+- `resources/views/admin/status-form.blade.php`
+- `resources/views/admin/taxonomy-form.blade.php`
+- `resources/views/admin/voucher-form.blade.php`
+- `resources/views/components/admin-badge.blade.php`
+- `resources/views/components/admin-filters.blade.php`
+- `resources/views/components/admin-form-actions.blade.php`
+- `resources/views/components/admin-icon.blade.php`
+- `resources/views/components/admin-placement.blade.php`
+- `resources/views/components/admin-shell.blade.php`
+- `resources/views/storefront/catalog/show.blade.php`
+- `resources/views/storefront/partials/modal.blade.php`
+- `routes/web.php`
+- `tests/Feature/AdminPortalTest.php`
+- `tests/Feature/Api/V1/ShoppingCheckoutOrdersTest.php`
+- `tests/admin_browser.py`
+- `tests/visit_browser.py`
+
 ## 29 December 2026 | Second acceptance corrections
 
 Base development b9ea909. The earlier 39-file catalogue correction is committed. This follow-up reuses the existing schema. No migration, migration rollback or MySQL restore was run.

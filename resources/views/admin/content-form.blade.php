@@ -1,6 +1,9 @@
 <x-admin-shell :title="($current ? 'Edit ' : 'Add ').$kind">
-    <a class="underline" href="{{ route('admin.content',['kind'=>$kind]) }}">Cancel and return to content</a>
-    <form class="my-4 grid gap-4 rounded-xl bg-white p-5 sm:grid-cols-2" method="post" enctype="multipart/form-data" action="{{ route('admin.content.save',$current?->id) }}">
+    <x-slot:actions>
+        <x-admin-form-actions :cancel="route('admin.content',['kind'=>$kind])">{{ $current ? 'Update' : 'Save' }} {{ $kind }}</x-admin-form-actions>
+    </x-slot:actions>
+
+    <form id="management-form" class="my-4 grid gap-4 rounded-xl bg-white p-5 sm:grid-cols-2" method="post" enctype="multipart/form-data" action="{{ route('admin.content.save',$current?->id) }}">
         @csrf
         <input type="hidden" name="kind" value="{{ $kind }}">
         <input type="hidden" name="version" value="{{ $current?->version ?? 0 }}">
@@ -31,6 +34,6 @@
             <option value="0">Draft or disabled</option>
             <option value="1" @selected(old('active',$current?->active))>Publish within schedule</option>
         </select></label>
-        <button>{{ $current ? 'Update' : 'Save' }} {{ $kind }}</button>
+
     </form>
 </x-admin-shell>

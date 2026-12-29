@@ -1,6 +1,9 @@
 <x-admin-shell :title="($record ? 'Edit ' : 'Add ').str($section)->singular()->ucfirst()">
+    <x-slot:actions>
+        <x-admin-form-actions :cancel="route('admin.taxonomy',$section)">{{ $record ? 'Update' : 'Save' }} {{ str($section)->singular() }}</x-admin-form-actions>
+    </x-slot:actions>
     <a class="underline" href="{{ route('admin.taxonomy',$section) }}">Back to {{ $section }}</a>
-    <form method="post" enctype="multipart/form-data" class="mt-4 grid max-w-lg gap-4" action="{{ route('admin.taxonomy.save',['section'=>$section,'record'=>$record?->id]) }}">
+    <form id="management-form" method="post" enctype="multipart/form-data" class="mt-4 grid max-w-lg gap-4" action="{{ route('admin.taxonomy.save',['section'=>$section,'record'=>$record?->id]) }}">
         @csrf
         <label>Name<input name="name" maxlength="150" required value="{{ old('name', $record?->name) }}"></label>
         <label>Slug<input name="slug" required value="{{ old('slug', $record?->slug) }}"></label>
@@ -41,8 +44,8 @@
                 <option value="1">Active</option><option value="0" @selected(!old('is_active', $record?->is_active ?? true))>Inactive</option>
             </select></label>
         @endif
-        <button>{{ $record ? 'Update' : 'Save' }} {{ str($section)->singular() }}</button>
-        <a href="{{ route('admin.taxonomy',$section) }}">Cancel</a>
+
+
     </form>
     @if($section === 'categories' && $record)
         @if(!$record->parent_id && $record->is_active)

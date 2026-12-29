@@ -1,3 +1,4 @@
+import './dialogs';
 import { loadCheckout, loadCheckoutRules } from "./checkout";
 const $ = (selector, root = document) => root.querySelector(selector);
 const API = '/api/v1';
@@ -69,31 +70,68 @@ if (filtersPanel) {
 }
 
 const gallery = $('[data-gallery-main]');
-$('[data-enlarge]')?.addEventListener('click', () => {
+if (gallery) {
     const viewer = $('[data-enlarged]');
-    const image = viewer.querySelector('img');
-    image.src = gallery.src;
-    image.alt = gallery.alt;
-    viewer.showModal();
-});
-$('.gallery-thumbs')?.addEventListener('keydown', event => {
+    const enlarged = $('[data-current-image]', viewer);
     const items = [...document.querySelectorAll('[data-gallery-item]')];
-    const current = items.indexOf(event.target);
-    const next = { ArrowLeft:current-1, ArrowRight:current+1, Home:0, End:items.length-1 }[event.key];
-    if (next === undefined || current < 0) return;
-    event.preventDefault();
-    const button = items[(next+items.length)%items.length];
-    button.focus();
-    button.click();
-});
-document.querySelectorAll('[data-gallery-item]').forEach(button => {
-    button.addEventListener('click', () => {
-        const image = $('img', button);
-        gallery.src = image.src;
-        gallery.alt = image.alt;
-        document.querySelectorAll('[data-gallery-item]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    const thumbnails = $('[data-viewer-thumbs]');
+    let selected = 0;
+
+    function select(index) {
+        selected = items.length ? (index + items.length) % items.length : 0;
+        const photo = items.length ? $('img', items[selected]) : gallery;
+        for (const image of [gallery, enlarged]) {
+            if (image.src !== photo.src) image.src = photo.src;
+            image.alt = photo.alt;
+        }
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            enlarged.animate([{ opacity: .55 }, { opacity: 1 }], 180);
+        }
+        $('[data-counter]', viewer).textContent = `${selected + 1} / ${items.length || 1}`;
+        items.forEach((button, i) => {
+            const state = String(i === selected);
+            button.setAttribute('aria-pressed', state);
+            thumbnails.children[i].setAttribute('aria-pressed', state);
+        });
+        const active = viewer.open ? thumbnails.children[selected] : items[selected];
+        active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    items.forEach((button, i) => {
+        const copy = button.cloneNode(true);
+        copy.removeAttribute('data-gallery-item');
+        thumbnails.append(copy);
+        for (const control of [button, copy]) control.addEventListener('click', () => select(i));
     });
-});
+    $('[data-enlarge]').addEventListener('click', () => {
+        viewer.showModal();
+        select(selected);
+    });
+    viewer.addEventListener('close', () => items[selected]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    viewer.querySelectorAll('[data-step]').forEach(button => {
+        button.onclick = () => select(selected + Number(button.dataset.step));
+    });
+    $('.detail-gallery').addEventListener('keydown', event => {
+        if (!items.length || (!viewer.open && !items.includes(event.target))) return;
+        const next = { ArrowLeft: selected - 1, ArrowRight: selected + 1, Home: 0, End: items.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next);
+        if (!viewer.open) items[selected].focus();
+        else if (thumbnails.contains(event.target)) thumbnails.children[selected].focus();
+    });
+    let start;
+    enlarged.addEventListener('touchstart', event => {
+        start = event.touches.length === 1 ? event.touches[0] : null;
+    });
+    enlarged.addEventListener('touchend', event => {
+        if (!start || !items.length) return;
+        const end = event.changedTouches[0];
+        const dx = start.clientX - end.clientX;
+        if (Math.abs(dx) > Math.max(45, Math.abs(start.clientY - end.clientY))) select(selected + Math.sign(dx));
+        start = null;
+    });
+}
 
 let cartRequest = 0;
 async function refreshCartCount() {

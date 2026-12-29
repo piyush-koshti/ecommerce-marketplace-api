@@ -2,32 +2,40 @@
     @if($section === 'sellers' && auth()->user()->hasAdminPermission('sellers.approve'))
         <a class="mb-4 block underline" href="{{ route('admin.seller.group.create') }}">Create seller group</a>
     @endif
-    @if($section === 'products')
-        @if($canReview && auth()->user()->hasAdminPermission('products.create'))
-        <a class="inline-block rounded-lg bg-teal-800 p-3 text-white" href="{{ route('admin.product.create') }}">Add Product</a>
-        @endif
-        @if(auth()->user()->hasAdminPermission('reports.view'))
-            <p>Matching products, newest first
-            @foreach(['csv','xlsx'] as $format)
-                <a class="mx-2 underline" href="{{ route('admin.products',request()->only(['search','status','category','brand','seller','sku','barcode','product_id','variant_id'])+['format'=>$format]) }}">Catalogue {{ strtoupper($format) }}</a>
-            @endforeach
-            </p>
-        @endif
-        @php $displayUnits = app(\App\Services\StorefrontContent::class)->settings(); @endphp
-    @endif
     @if($section === 'products' && $canReview)
-        <details class="mb-3 rounded border p-3">
-            <summary>Import approved product metadata</summary>
+        <dialog id="metadata-import" aria-labelledby="import-title" class="m-auto w-lg max-w-[92vw] p-6" @if($errors->hasAny(['sheet','rows','rows.*'])) data-auto-open @endif>
+            <button class="float-right" type="button" data-close aria-label="Close" title="Close">&times;</button>
+            <h2 class="text-xl font-semibold" id="import-title">Import approved product metadata</h2>
+            <span class="group relative inline-block cursor-help py-2 underline" tabindex="0" aria-describedby="csv-help">&#9432; CSV requirements
+                <span role="tooltip" id="csv-help" class="absolute top-full left-0 z-10 hidden w-56 rounded-lg bg-slate-900 p-3 text-white group-hover:block group-focus:block">UTF-8 CSV up to 256 KB. Use unique positive IDs of approved products. Match the header order exactly.</span>
+            </span>
             <p>Upload up to 100 rows. Add an optional fourth column named description to replace product descriptions. Omit that column to preserve them. Blank cells clear the field. All rows must pass validation.</p>
-            <form method="post" enctype="multipart/form-data" action="{{ route('admin.product.import') }}" class="grid gap-3">
+            @foreach($errors->get('rows*') as $messages)
+                <p role="alert" class="text-red-800">{{ implode(' ', $messages) }}</p>
+            @endforeach
+            <form method="post" enctype="multipart/form-data" action="{{ route('admin.product.import') }}" class="mt-4 grid gap-3">
                 @csrf
                 <label>CSV with header id,meta_title,meta_description<input class="block max-w-full" name="sheet" type="file" accept=".csv" required></label>
-                <button>Import metadata</button>
+                <div class="flex gap-2"><button>Import metadata</button><button type="button" data-close>Cancel</button></div>
             </form>
-        </details>
-        <a class="underline" href="{{ route('admin.ratings') }}">Product reviews</a>
+        </dialog>
     @endif
-    <x-admin-filters>
+    <x-admin-filters :toolbar="$section==='products'">
+        <x-slot:exports>
+            @if($section==='products' && $canReview)
+                <button type="button" data-dialog="metadata-import"><x-admin-icon name="upload" /> Import</button>
+            @endif
+            @if($section==='products' && auth()->user()->hasAdminPermission('reports.view'))
+            @foreach(['csv','xlsx'] as $format)
+                <a href="{{ route('admin.products',request()->only(['search','status','category','brand','seller','sku','barcode','product_id','variant_id'])+['format'=>$format]) }}"><x-admin-icon name="download" /> Catalogue {{ strtoupper($format) }}</a>
+            @endforeach
+            @endif
+        </x-slot:exports>
+        <x-slot:create>
+            @if($section==='products' && $canReview && auth()->user()->hasAdminPermission('products.create'))
+                <a class="primary" href="{{ route('admin.product.create') }}"><x-admin-icon name="plus" /> Add Product</a>
+            @endif
+        </x-slot:create>
     <form class="mb-6 grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <x-admin-size />
         @if($section === 'sellers')
@@ -145,26 +153,24 @@
         <strong>#{{ $record->id }} {{ $record->name }}</strong><br>{{ $record->slug }}</td>
         <td>{{ $record->category?->name }} / {{ $record->brand?->name }}</td>
         <td class="min-w-64"><x-admin-offers :product="$record" /></td>
-        <td>{{ str($record->status)->headline() }}</td><td class="min-w-36 space-y-2">
+        <td><x-admin-badge :state="$record->status" /></td><td class="min-w-36 space-y-2">
         @if($canReview && auth()->user()->hasAdminPermission('products.update'))
         <a class="block underline" href="{{ route('admin.product.edit',$record) }}">Edit</a>
         @endif
         @if($record->status==='approved') <a class="block underline" href="{{ route('storefront.product',$record->slug) }}">View product</a> @endif
-        <button type="button" data-review="review-{{ $record->id }}">Review</button>
+        <a class="inline-block rounded-lg bg-teal-800 px-4 py-2 text-white" data-review href="{{ route('admin.product.show-review',$record) }}">Review</a>
         @endif
         @if($section==='products' && $canReview && $record->status==='pending_review')
             <label class="mb-2 flex items-center gap-2"><input class="max-w-5" type="checkbox" name="products[]" form="bulk-review" value="{{ $record->id }}">Select #{{ $record->id }} for bulk review</label>
         @endif
         @if($section==='products')
-        <dialog class="m-auto max-h-[85vh] w-3xl max-w-[94vw] overflow-y-auto rounded-xl p-5 backdrop:bg-black/40" id="review-{{ $record->id }}" @if(request()->filled('product_id')) data-auto-open @endif>
-        <form method="dialog"><button>Close</button></form><strong>{{ $record->name }}</strong>
+            </td></tr>
         @else
-        <details @if($section === 'products' && request()->filled('product_id')) open @endif class="mb-4 rounded-xl border border-line bg-white p-5 [overflow-wrap:anywhere]">
+        <details class="mb-4 rounded-xl border border-line bg-white p-5 [overflow-wrap:anywhere]">
             <summary class="cursor-pointer font-semibold">
                 #{{ $record->id }} · {{ $record->order_number ?? $record->name ?? $record->legal_business_name }}
                 <span class="ml-2 rounded-full bg-teal-50 px-3 py-1 text-sm text-teal-900">{{ ($orderLabels[$record->status]['active']??false) ? $orderLabels[$record->status]['label'] : str($record->status)->headline() }}</span>
             </summary>
-        @endif
             <div class="mt-4 grid gap-3 border-t border-line pt-4">
             @if($section === 'sellers')
                 @php $membership = $memberships->get($record->id); @endphp
@@ -208,75 +214,16 @@
                 @if($canFinance)
                     <a class="underline" href="{{ route('admin.balance',$record) }}">Balance and commission rules</a>
                 @endif
-            @elseif($section === 'products')
-                <p>{{ $record->category?->name }} · {{ $record->brand?->name }} · {{ $record->slug }}</p>
-                <p>{{ $record->description }}</p>
-                <p>{{ $record->moderation_note }}</p>
-                @if($record->status==='approved' && $canReview)
-                    <x-admin-placement :record="$record" :action="route('admin.product.feature',$record)" />
-                    <form class="grid max-w-lg gap-3" method="post" action="{{ route('admin.product.metadata',$record) }}">
-                        @csrf
-                        <label>Search title<input name="meta_title" maxlength="160" value="{{ $record->meta_title }}"></label>
-                        <label>Search description<input name="meta_description" maxlength="320" value="{{ $record->meta_description }}"></label>
-                        <button>Save product metadata</button>
-                    </form>
-                @endif
-                @foreach($record->media as $image)
-                    <a class="underline" href="{{ route('admin.product.image',[$record,$image->id]) }}">Inspect image {{ $loop->iteration }} · {{ $image->alt_text }}</a>
-                @endforeach
-                @forelse($record->variants as $variant)
-                    <h2 id="variant-{{ $variant->id }}" class="font-semibold">{{ $variant->name }} (#{{ $variant->id }})</h2>
-                    @if($measurements = \App\Support\ProductMeasurements::describe($variant,$displayUnits))
-                        <p>{{ $measurements }}</p>
-                    @endif
-                    <p>{{ $variant->is_active ? 'Active' : 'Inactive' }} / Barcode {{ $variant->barcode ?? 'unassigned' }}</p>
-                    @foreach($variant->attribute_values ?? [] as $option=>$value)
-                        <p>{{ $option }} / {{ is_scalar($value) ? $value : json_encode($value) }}</p>
-                    @endforeach
-                    @foreach($variant->offers as $offer)
-                        <p>Seller #{{ $offer->seller_account_id }} · {{ $offer->seller_sku }} · {{ $offer->price }} · {{ $offer->status }}</p>
-                        @if($offer->relationLoaded('inventory'))
-                            @if($offer->inventory)
-                                <a class="underline" href="{{ route('admin.inventory', ['seller_offer_id' => $offer->id]) }}">Offer #{{ $offer->id }} inventory ({{ $offer->inventory->available_quantity }} available)</a>
-                            @else
-                                <p>No stock record for offer #{{ $offer->id }}</p>
-                            @endif
-                        @endif
-                        @if($canReview && in_array($offer->status,['active','suspended'],true))
-                            <form class="grid gap-3" action="{{ route('admin.offer.review',$offer) }}" method="post">
-                                @csrf
-                                <input type="hidden" name="status" value="{{ $offer->status === 'active' ? 'suspended' : 'inactive' }}">
-                                <label>Reason for offer #{{ $offer->id }}<input name="reason" required maxlength="500"></label>
-                                <button>{{ $offer->status === 'active' ? 'Suspend offer' : 'Release to seller as inactive' }}</button>
-                            </form>
-                        @endif
-                    @endforeach
-                @empty
-                    <p>No variants.</p>
-                @endforelse
             @endif
             @isset($reviews)
                 @foreach($reviews->get($record->id,[]) as $event)
                     <p>{{ $event->created_at }} · Staff #{{ $event->actor_id }} · {{ $event->transition }}</p>
                 @endforeach
             @endisset
-            @if($canReview && in_array($section,['products','sellers']) && ($record->status === 'pending_review' || ($record->status === 'approved' && ($section === 'products' || $canSuspend))))
-                <form class="grid max-w-lg gap-4" method="post" action="{{ route($section === 'products' ? 'admin.product.review' : 'admin.seller.review',$record) }}">
-                    @csrf
-                    <label>Decision
-                        <select required class="block w-full rounded-lg border p-3" name="decision">
-                            <option value="">Choose a decision</option>
-                            @foreach($record->status === 'pending_review' ? ['approved','rejected'] : ($section === 'products' ? ['inactive','archived'] : ['suspended']) as $status)
-                                <option value="{{ $status }}">{{ ucfirst($status) }}</option>
-                            @endforeach
-                        </select>
-                    </label>
-                    <label>Review reason<input name="reason" maxlength="500" @required($section === 'sellers')></label>
-                    <button>Confirm decision for #{{ $record->id }}</button>
-                </form>
-            @endif
+            @include('admin.review-decision')
             </div>
-        @if($section==='products') </dialog></td></tr> @else </details> @endif
+        </details>
+        @endif
     @empty
         @if($section==='products') <tr><td colspan="5"> @endif
         <p class="mb-6">No matching {{ $section }}.</p>

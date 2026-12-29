@@ -1,3 +1,4 @@
+import './dialogs';
 for (const error of document.querySelectorAll('[data-error-field]')) {
     const name = error.dataset.errorField.replace(/\.([^.]+)/g, '[$1]');
     const inputs = document.querySelectorAll('#main form[method="post"] [name="' + CSS.escape(name) + '"]:not([type=hidden])');
@@ -24,7 +25,7 @@ if (navigation) {
     const parent = {
         'customer-fields': 'customers', 'customer-groups': 'customers', locations: 'settings', campaigns: 'marketing',
         vouchers: 'finance/ledger', finance: 'finance/ledger', balances: 'finance/ledger',
-        settlements: 'finance/ledger', ratings: 'products',
+        settlements: 'finance/ledger',
     }[location.pathname.split('/')[2]];
     const current = links.map(link => new URL(link.href).pathname)
         .filter(path => path === location.pathname || (path !== '/admin' && location.pathname.startsWith(path + '/')))
@@ -40,18 +41,40 @@ if (navigation) {
         if (!groups.has(label)) {
             const group = document.createElement('details');
             const summary = document.createElement('summary');
-            summary.textContent = label;
+            const paths = {
+                Catalogue: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10',
+                Operations: 'M3 4h12v13H3z M15 9h4l3 4v4h-7 M8 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M21 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+                Finance: 'M2 6l10-4 10 4H2 M5 9v9 M12 9v9 M19 9v9 M2 21h20',
+                Administration: 'M12 2l9 4v6q0 6-9 10-9-4-9-10V6z M8 12l3 3 5-6',
+            };
+            summary.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="${paths[label]}"/></svg>${label}`;
+            group.name = 'admin-sections';
             group.append(summary);
-            group.open = true;
+            const sync = () => summary.setAttribute('aria-expanded', String(group.open));
+            group.addEventListener('toggle', sync);
+            sync();
             navigation.append(group);
             groups.set(label, group);
         }
         groups.get(label).append(link);
+        if (path === current) groups.get(label).open = true;
     }
+    const drawer = document.querySelector('#navigation-drawer');
+    const mobile = matchMedia('(width < 64rem)');
+    const syncMenu = () => {
+        if (drawer.open) drawer.close();
+        navigation.hidden = false;
+        if (mobile.matches) drawer.append(navigation);
+        else toggle.after(navigation);
+        toggle.setAttribute('aria-expanded', String(!mobile.matches));
+    };
+    mobile.addEventListener('change', syncMenu);
+    syncMenu();
+    drawer.addEventListener('close', () => toggle.setAttribute('aria-expanded', String(!mobile.matches)));
     toggle.addEventListener('click', () => {
-        navigation.hidden = !navigation.hidden;
+        if (mobile.matches) drawer.showModal();
+        else navigation.hidden = !navigation.hidden;
         toggle.setAttribute('aria-expanded', String(!navigation.hidden));
-        navigation.parentElement.classList.toggle('lg:w-64', !navigation.hidden);
     });
 }
 
@@ -146,9 +169,12 @@ document.querySelectorAll('[data-filter-toggle]').forEach(toggle => {
     sync()
 })
 
-document.querySelectorAll('[data-review]').forEach(button => {
-    button.onclick = () => document.getElementById(button.dataset.review).showModal()
-})
+for (const button of document.querySelectorAll('[data-panel]')) {
+    const panel = document.getElementById(button.dataset.panel);
+    const sync = () => button.setAttribute('aria-expanded', String(!panel.hidden));
+    button.onclick = () => { panel.hidden = !panel.hidden; sync(); };
+    sync();
+}
 document.querySelector('dialog[data-auto-open]')?.showModal()
 document.querySelectorAll('[data-catalogue]').forEach(form => {
     const tabs = [...form.querySelectorAll('[data-tab]')]
@@ -160,14 +186,12 @@ document.querySelectorAll('[data-catalogue]').forEach(form => {
     tabs.forEach((tab,i) => tab.onclick = () => show(i))
     show(form.querySelector("[data-photo-error]") ? 5 : Math.max(0, sections.findIndex(section => section.querySelector('[aria-invalid="true"]'))))
     form.addEventListener('invalid', event => {
-        if (event.target === form.querySelector(':invalid')) show(sections.indexOf(event.target.closest('section')))
+        const index = sections.indexOf(event.target.closest('section'));
+        if (index >= 0 && event.target === form.querySelector(':invalid')) {
+            show(index);
+            tabs[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
     }, true)
-    let dirty = false
-    form.oninput = () => dirty = true
-    form.onsubmit = () => { if (confirmedForm === form) dirty = false }
-    window.addEventListener('beforeunload', event => {
-        if (dirty) { event.preventDefault(); event.returnValue = true }
-    })
     const previews = form.querySelector('[data-previews]')
     form.querySelector('[type=file]').onchange = event => {
         previews.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src))
@@ -210,3 +234,28 @@ document.querySelectorAll('[data-insert-token], [data-format-tag]').forEach(butt
         input.focus()
     }
 })
+
+const reviewPage = document.querySelector('[data-review-page]');
+if (reviewPage) {
+    const buttons = [...reviewPage.querySelectorAll('button[aria-controls]')];
+    const activate = id => buttons.forEach(button => {
+        const section = document.getElementById(button.getAttribute('aria-controls'));
+        section.hidden = section.id !== id;
+        button.setAttribute('aria-pressed', String(!section.hidden));
+    });
+    buttons.forEach(button => button.onclick = () => activate(button.getAttribute('aria-controls')));
+    activate(location.hash.startsWith('#variant-') ? 'offers' : reviewPage.dataset.initial);
+}
+
+const management = document.querySelector('#management-form');
+if (management) {
+    let dirty = false;
+    management.addEventListener('input', () => dirty = true);
+    management.addEventListener('change', () => dirty = true);
+    management.addEventListener('submit', () => {
+        if (confirmedForm === management) dirty = false;
+    });
+    window.addEventListener('beforeunload', event => {
+        if (dirty) { event.preventDefault(); event.returnValue = true; }
+    });
+}

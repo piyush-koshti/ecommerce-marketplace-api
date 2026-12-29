@@ -151,6 +151,7 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
                 Route::post('products', [AdminCatalogueController::class, 'save'])->middleware(['permission:products.create', 'throttle:15,1,catalogue'])->name('product.store');
                 Route::post('products/{product}', [AdminCatalogueController::class, 'save'])->whereNumber('product')->middleware(['permission:products.update', 'throttle:15,1,catalogue'])->name('product.update');
             });
+            Route::get('products/{product}/review', [AdminReviewController::class, 'showProductReview'])->whereNumber('product')->middleware('permission:products.view')->name('product.show-review');
             Route::get('products', [AdminReviewController::class, 'products'])->middleware('permission:products.view')->name('products');
             Route::get('products/{product}/images/{image}', [ProductModerationController::class, 'preview'])->whereNumber('image')->middleware('permission:products.view')->name('product.image');
             Route::get('sellers/{sellerAccount}/profiles/{profile}/{field}', [PortalController::class, 'file'])->whereNumber('profile')->whereIn('field', ['document', 'logo'])->middleware('permission:sellers.approve')->name('seller.file');

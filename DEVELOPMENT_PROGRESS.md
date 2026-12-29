@@ -1,3 +1,14 @@
+## 30 December 2026 | Admin and storefront follow-up
+
+The starting tree was clean on development at 130b405. All six requested areas are implemented locally. The shared admin navigation, toolbar, import modal, customer feedback list, staff review page, management form headers, storefront gallery and modal handling are ready for owner review.
+
+One consolidated PHPUnit run on in-memory SQLite passed **232 tests and 4,085 assertions** in 357.310 seconds, up 19 assertions from the earlier baseline. Focused runs overlap. Chromium passed the isolated catalogue and gallery checks at 390, 768 and 1440 pixels. Five images persisted after reopening, including the selected primary and alternative text. Customer moderation, restricted staff access and homepage placement passed separate browser checks. Pint, JavaScript syntax checks, Vite and Git whitespace checks passed. No schema change or MySQL recovery run.
+
+Evidence is in storage/app/private/qa-20261230.zip and the matching folder. See PHASE_15_FINAL_QA_REPORT.md for scope and ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md for all changed paths. Acceptance remains 43/44 original and 359/366 supplementary. Keep the eight Composer advisory reviews separate from production approvals, upload limits, external integrations, live delivery and indexing. No staging, commit, push or deployment.
+
+Suggested commit message
+feat: standardize admin navigation and product reviews and enhance the storefront gallery
+
 ## 29 December 2026 | Acceptance corrections, storefront SEO and order communication
 
 Base development b9ea909 includes the prior catalogue batch. Recovery found 40 unstaged paths. The serving PHP runtime rejected file four with UPLOAD_ERR_INI_SIZE. The temporary server now uses 6M per upload and 64M per request, with the application retaining its 5 MiB and ten-image limits. Five saved images were verified through HTTPS. No server-wide configuration or database schema changed.

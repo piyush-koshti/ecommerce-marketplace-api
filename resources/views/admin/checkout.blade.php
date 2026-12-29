@@ -21,11 +21,13 @@
         @endphp
     @if($editing || $source || request()->routeIs('admin.checkout.create'))
         <h2 class="my-4 text-xl font-semibold">{{ $editing ? 'Edit '.$editing->code : 'New marketplace rule' }}</h2>
-        <a class="underline" href="{{ route('admin.checkout',$type) }}">Cancel and return to rules</a>
+        <x-slot:actions>
+            <x-admin-form-actions :cancel="route('admin.checkout',$type)">Save marketplace rule</x-admin-form-actions>
+        </x-slot:actions>
         @if($source)
             <p>Copied from offer #{{ $source->code }}. Review all terms and enter a new offer ID. Changes to this copy will not affect the source.</p>
         @endif
-        <form method="post" action="{{ route('admin.checkout.save',$type) }}" class="mt-5 grid gap-4 sm:grid-cols-2">
+        <form id="management-form" method="post" action="{{ route('admin.checkout.save',$type) }}" class="mt-5 grid gap-4 sm:grid-cols-2">
             @csrf
             <input type="hidden" name="revision" value="{{ $revision }}">
             <label>{{ ['shipping'=>'PIN code or *','coupon'=>'Coupon code','tax'=>'Offer ID'][$type] }}
@@ -55,7 +57,6 @@
                 </label>
             @endforeach
             <label>Current password<input type="password" autocomplete="current-password" required name="current_password"></label>
-            <button>Save marketplace rule</button>
         </form>
     @else
     <form class="mb-5 grid gap-4 sm:grid-cols-3">

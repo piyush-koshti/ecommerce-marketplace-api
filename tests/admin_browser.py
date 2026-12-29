@@ -99,19 +99,31 @@ def check(page, origin, password, width, env):
             expect(period).to_contain_text("No commission records for this period.")
     expect(page.locator("meter[aria-label^='Order count']")).to_have_attribute("value", "1")
     menu = page.get_by_role("button", name="Menu", exact=True)
-    menu.click()
-    expect(page.locator("#administration")).to_be_hidden()
-    menu.click()
+    def open_navigation():
+        if not page.locator('#administration').is_visible():
+            menu.click()
+
+    def navigate(label):
+        open_navigation()
+        target = page.locator('#administration').get_by_text(label, exact=True)
+        if not target.is_visible():
+            target.locator('..').locator('summary').click()
+        target.click()
+
+    if width >= 1024:
+        menu.click()
+        expect(page.locator("#administration")).to_be_hidden()
+    open_navigation()
     expect(page.locator('#administration [aria-current="page"]')).to_have_text("Overview")
     group = page.locator("#administration summary").filter(has_text="Catalogue")
-    group.click()
-    expect(page.get_by_role("link", name="Products", exact=True)).to_be_hidden()
+    expect(page.locator('#administration details[open]')).to_have_count(0)
     group.press("Enter")
     if width == 390:
         result = page.context.request.post(origin + "/admin/products/1/review", form={"decision": "approved"})
         assert result.status == 419, result.status
         page.get_by_role("link", name="Products", exact=True).click()
         page.locator("[data-review]").first.click()
+        page.get_by_text("Approval and History").click()
         page.get_by_label("Decision").select_option("approved")
         page.get_by_role("button", name="Confirm decision for #1").click()
         expect(page.get_by_role("button", name="Cancel")).to_be_focused()
@@ -120,18 +132,23 @@ def check(page, origin, password, width, env):
         page.get_by_role("button", name="Confirm decision for #1").click()
         page.get_by_role("button", name="Confirm", exact=True).click()
         expect(page.get_by_role("status")).to_have_text("Product review recorded.")
-        expect(page.locator("tbody tr").filter(has_text="Browser fixture")).to_contain_text("Approved")
+        expect(page.locator(".admin-badge")).to_have_text("Approved")
     for link in ["Customers", "Sellers", "Products", "Categories", "Brands", "Attributes",
                  "Orders", "Inventory", "Finance", "GST rules", "Shipping rules", "Coupons", "Support", "Notifications", "Marketing", "Storefront content", "Settings", "System health", "Staff access", "Activity", "My profile", "Overview"]:
         if link == "My profile":
             page.locator("#account-menu summary").click()
-        page.get_by_role("link", name=link, exact=True).click()
+            page.get_by_role("link", name=link, exact=True).click()
+        else:
+            navigate(link)
         expect(page.get_by_role("heading", name="Ledger" if link == "Finance" else link, exact=True)).to_be_visible()
         if link != "My profile":
+            open_navigation()
             active = page.locator("#administration [aria-current=page]")
             expect(active).to_have_text(link)
             expect(active).to_be_visible()
             assert active.evaluate("a => getComputedStyle(a).color === 'rgb(19, 78, 74)' && getComputedStyle(a).backgroundColor === 'rgb(255, 255, 255)'")
+            if width < 1024:
+                page.keyboard.press('Escape')
         if link == "Sellers" and width == 390:
             page.get_by_text("Create seller group", exact=True).click()
             page.get_by_label("Group name", exact=True).fill("Books")
@@ -256,7 +273,7 @@ def check(page, origin, password, width, env):
                 assert draft.value.path().read_bytes().strip() == b"id,issue_on,expires_on,enabled,synthetic,currency,value_minor,redeemed_minor"
             page.get_by_text("Create voucher draft", exact=True).click()
             expect(page.get_by_label("Value in paise")).to_be_visible()
-            page.get_by_role("link", name="Finance", exact=True).click()
+            navigate("Finance")
         if link == "Settings":
             expect(page.locator("select[name=length_unit] option")).to_have_count(3)
             expect(page.locator("select[name=weight_unit] option")).to_have_count(4)
@@ -309,9 +326,12 @@ def check(page, origin, password, width, env):
             expect(page.get_by_text("Opening hours Weekdays")).to_be_visible()
             page.goto(origin + "/admin/settings")
         if link == "Products":
+            page.locator('[data-review]').first.click()
+            page.get_by_text('Variants and Seller Offers').click()
             expect(page.locator("main")).to_contain_text("Length 25.4 cm / Weight 1 kg" if width == 390 else "Length 10 in / Weight 1000 g")
+            page.get_by_text('Back to Products').click()
             if width == 390:
-                page.get_by_text("Import approved product metadata", exact=True).click()
+                page.locator("[data-dialog]").click()
                 page.locator('input[name="sheet"]').set_input_files({"name":"seo.csv","mimeType":"text/csv","buffer":b"id,meta_title,meta_description\n1,Edited in browser,Summary\n"})
                 page.get_by_role("button", name="Import metadata", exact=True).click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
@@ -320,12 +340,12 @@ def check(page, origin, password, width, env):
                     page.get_by_role("link", name="Catalogue CSV", exact=True).click()
                 content = catalogue.value.path().read_bytes()
                 assert b"Browser fixture" in content and b"Edited in browser" in content
-            page.locator("[data-filter-toggle]").click()
+            page.locator("[data-panel]").click()
             page.get_by_label("Variant barcode").fill("000123")
             page.get_by_label("Sort products").select_option("name")
             page.get_by_role("button", name="Apply filters").click()
             expect(page.locator("tbody tr").filter(has_text="Browser fixture")).to_be_visible()
-            page.locator("[data-filter-toggle]").click()
+            page.locator("[data-panel]").click()
             page.get_by_label("Variant barcode").fill("000124")
             page.get_by_role("button", name="Apply filters").click()
             expect(page.locator("tbody tr").filter(has_text="Browser fixture")).to_have_count(0)

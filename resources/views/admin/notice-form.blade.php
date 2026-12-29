@@ -1,6 +1,6 @@
 <p>Configured default and supported variables</p>
         <p>{{ $topics[$topic] }}</p>
-        <form method="post" action="{{ route('admin.notices.save') }}" class="grid gap-3">
+        <form @isset($editor) id="management-form" @endisset method="post"  action="{{ route('admin.notices.save') }}" class="grid gap-3">
             @csrf
             <input type="hidden" name="topic" value="{{ $topic }}">
             <input type="hidden" name="channel" value="{{ $channel }}">
@@ -38,5 +38,5 @@
                 @endif
                 <button name="save_draft" value="1">Save draft</button>
             @endisset
-            <button>Save template</button>
+            @unless(isset($editor))<button>Save template</button>@endunless
         </form>

@@ -382,3 +382,48 @@ aside.bg-brand :focus-visible { outline: 3px solid #5eead4; outline-offset: 2px;
 [data-quote-error] { display: block; margin-top: .25rem; color: #991b1b; }
 :is(#main, [data-checkout]) [aria-invalid="true"] { border-color: #b91c1c; }
 .checkout-product .product-initial { display: inline-grid; place-items: center; width: 2rem; height: 2rem; margin-right: .5rem; border-radius: .5rem; color: #14213d; background: #e2e8f0; }
+
+#navigation-drawer { width: min(88vw, 20rem); height: 100dvh; max-height: none; margin: 0; border-radius: 0 1rem 1rem 0; }
+@media (width >= 64rem) {
+    aside:has(#administration) { position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
+}
+#administration { clear: both; font-size: .94rem; }
+#administration summary { display: flex; align-items: center; gap: .6rem; font-weight: 600; color: #ccfbf1; }
+#administration summary::after { content: ''; margin-left: auto; width: .5rem; height: .5rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#administration [open] summary::after { transform: rotate(225deg); }
+#administration summary:hover { color: #5eead4; }
+#administration details a { padding-left: 1.25rem; margin-top: .2rem; }
+@media (prefers-reduced-motion: no-preference) {
+    #administration summary::after { transition: transform .2s; }
+    #administration details::details-content { interpolate-size: allow-keywords; height: 0; overflow: clip; transition: height .2s, content-visibility .2s allow-discrete; }
+    #administration details[open]::details-content { height: auto; }
+}
+
+html:has(dialog:modal) { overflow: hidden; }
+dialog { border-radius: 1rem; box-shadow: 0 24px 80px #02061755; }
+dialog::backdrop { background: rgb(2 12 30 / 75%); }
+@keyframes reveal { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: no-preference) {
+    dialog[open] { animation: reveal .2s ease-out; }
+}
+.admin-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 1rem; }
+#main .admin-tools > :is(a,button) { display: inline-flex; justify-content: center; align-items: center; gap: .4rem; border: 1px solid #cbd5e1; background: white; color: #134e4a; padding: .7rem .85rem; border-radius: .6rem; font-size: .875rem; font-weight: 600; }
+#main .admin-tools > :is(.primary,[aria-expanded=true],[aria-pressed=true],a:hover,button:hover) { color: white; background: #115e59; border-color: #115e59; }
+.admin-badge { display: inline-block; border-radius: 2rem; padding: .3rem .7rem; background: #fef3c7; color: #78350f; font-size: .8rem; font-weight: 600; }
+.admin-badge[data-state=approved] { background: #ccfbf1; color: #134e4a; }
+.admin-badge:is([data-state=rejected],[data-state=hidden]) { background: #ffe4e6; color: #881337; }
+#main td { padding: 1rem; vertical-align: top; }
+
+[data-review-page] section { display: grid; gap: 1rem; padding: 1.25rem; background: white; border-radius: 1rem; overflow-wrap: anywhere; }
+
+#main :is(#management-form, #filters, [data-review-page]) :is(select, textarea) {
+    display: block; width: 100%; max-width: 100%; border-radius: .5rem; padding: .75rem; border: 1px solid #94a3b8; background: white;
+}
+#management-form textarea { min-height: 7rem; }
+#management-form :is(label, input, select, textarea) { scroll-margin-top: 10rem; }
+#main #management-form :is([type=checkbox],[type=radio]) { width: auto; display: inline-block; accent-color: #115e59; }
+#main [data-catalogue] button[data-tab][aria-pressed=false] { color: #134e4a; background: #f0fdfa; }
+#main #metadata-import [data-close], #main #confirmation [data-close] { background: #f1f5f9; color: #0f172a; width: 44px; height: 44px; font-size: 1.4rem; padding: 0; }
+#main #metadata-import form [data-close] { font-size: 1rem; width: auto; height: auto; padding-inline: 1rem; }
+#main #metadata-import input::file-selector-button { cursor: pointer; margin-right: .5rem; color: #115e59; font-weight: 600; }
+#main [aria-busy=true] { opacity: .75; cursor: progress; }

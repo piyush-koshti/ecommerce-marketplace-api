@@ -27,11 +27,23 @@
     <div class="product-detail">
         <section class="detail-gallery" aria-label="Product images">
             @if($cover = $product->media->first())
-                <img data-gallery-main fetchpriority="high" width="720" height="720" src="{{ Storage::disk($cover->disk)->url($cover->path) }}" alt="{{ $cover->alt_text ?: $product->name }}">
-                <button type="button" data-enlarge class="underline">Enlarge image</button>
-                <dialog data-enlarged class="m-auto max-h-[95vh] max-w-[95vw] rounded-xl p-3">
-                    <form method="dialog"><button autofocus>Close image</button></form>
-                    <img class="max-h-[80vh] object-contain" alt="">
+                <button type="button" data-enlarge aria-label="Enlarge image" title="Enlarge image">
+                    <img data-gallery-main fetchpriority="high" width="720" height="720" src="{{ Storage::disk($cover->disk)->url($cover->path) }}" alt="{{ $cover->alt_text ?: $product->name }}">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+                </button>
+                <dialog data-enlarged aria-label="Product image gallery">
+                    <div class="flex items-center justify-between">
+                        <span aria-live="polite" data-counter></span>
+                        <button type="button" data-close title="Close image" aria-label="Close image" autofocus>&times;</button>
+                    </div>
+                    <div class="relative">
+                        <img data-current-image alt="">
+                        @if($product->media->count()>1)
+                            <button type="button" data-step="-1" title="Previous image" aria-label="Previous image">&#8249;</button>
+                            <button type="button" data-step="1" title="Next image" aria-label="Next image">&#8250;</button>
+                        @endif
+                    </div>
+                    <div class="gallery-thumbs" data-viewer-thumbs></div>
                 </dialog>
                 @if($product->media->count() > 1)
                     <div class="gallery-thumbs">

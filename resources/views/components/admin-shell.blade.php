@@ -69,7 +69,13 @@
             @if(auth()->user()->hasRole('super_admin') && auth()->user()->hasAdminPermission('roles.view') && auth()->user()->hasAdminPermission('permissions.view'))
                 <a href="{{ route('admin.staff') }}">Staff access</a>
             @endif
+            @if(auth()->user()->hasAdminPermission('products.approve') && (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('operations_admin')))
+                <a href="{{ route('admin.ratings') }}">Product Reviews</a>
+            @endif
         </nav>
+        <dialog id="navigation-drawer" aria-label="Administration menu" class="bg-brand p-5 text-white">
+            <button type="button" data-close aria-label="Close menu" class="float-right p-2">&times;</button>
+        </dialog>
     @endunless
 </aside>
 <main id="main" class="mx-auto min-w-0 max-w-6xl flex-1 p-5 md:p-10 [&_input]:block [&_input]:w-full [&_input]:rounded-lg [&_input]:border [&_input]:border-slate-400 [&_input]:bg-white [&_input]:p-3 [&_button]:cursor-pointer [&_button]:rounded-lg [&_button]:bg-teal-800 [&_button]:px-5 [&_button]:py-3 [&_button]:text-white">
@@ -84,8 +90,11 @@
                 </details>
             </div>
         @endunless
-        <h1 class="mt-2 text-3xl font-semibold">{{ $title }}</h1>
     </header>
+    <div @class(['mb-5 flex flex-wrap items-center justify-between gap-2','sticky top-0 z-20 border-b border-slate-200 bg-slate-100 py-1'=>isset($actions)])>
+        <h1 class="min-w-0 text-2xl font-semibold [overflow-wrap:anywhere] md:text-3xl">{{ $title }}</h1>
+        {{ $actions ?? '' }}
+    </div>
     @if(session('status'))<p role="status" class="mb-4 text-teal-800">{{ session('status') }}</p>@endif
     @foreach($errors->getMessages() as $field => $messages)
         <p role="alert" id="form-error-{{ $loop->index }}" data-error-field="{{ $field }}" class="mb-4 text-sm text-red-800">{{ implode(' ', $messages) }}</p>
@@ -95,6 +104,7 @@
     @endif
     {{ $slot }}
     <dialog class="m-auto max-w-sm rounded-xl bg-white p-6 shadow-xl backdrop:bg-slate-900/60" aria-labelledby="confirmation-title" id="confirmation">
+        <button type="button" class="float-right" data-close title="Close" aria-label="Close">&times;</button>
         <h2 id="confirmation-title" class="text-lg font-semibold">Confirm this change</h2>
         <p class="my-4" data-summary></p>
         <form method="dialog" class="flex flex-wrap gap-3">

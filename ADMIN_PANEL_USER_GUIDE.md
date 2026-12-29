@@ -1,3 +1,14 @@
+## 30 December 2026 | Catalogue administration and product gallery
+
+Open Menu on small screens. Select a navigation group to expand it and close the previous group. On a fresh page, only the group for the current module opens. Use Tab and Enter to navigate and Escape to close the drawer.
+
+- **Catalogue > Products** opens the product list. Use Filter to adjust or clear search criteria. CSV and XLSX export the matching catalogue when your account has reporting access.
+- **Import** accepts a UTF-8 CSV up to 256 KB with up to 100 approved products. Use the exact header `id,meta_title,meta_description` and unique positive IDs. Add `,description` only when replacing descriptions. Blank cells clear included fields. The batch must pass validation together. Check the file before confirming. Select the file again after a validation error.
+- **Review** beside a product opens its staff review page. Check Overview, Variants and Seller Offers, Images, SEO, Merchandising, and Approval and History. Save metadata, schedules, offer changes and product decisions separately. Give a reason for any product decision other than approval. Your role and the current state determine the available actions.
+- **Administration > Product Reviews** is for verified customer feedback. Filter by product ID, customer ID, stars or status. Sort by date or rating. Review the history before saving a moderation decision. The customer can see the reason.
+- **Add and Edit** pages place Cancel and the primary action beside the title. Check all tabs before confirming. On Products, choose Primary in Images, save and reopen the product to check the order. Use Save draft for an email draft and Save template for the existing publication flow.
+- On the storefront, select a thumbnail or open the main photo. Navigate with arrows, thumbnails, keyboard or a horizontal swipe. Close with the cross, Escape or the backdrop. The selected image remains on the product page.
+
 ## 29 December 2026 | Media, orders and email
 
 **Edit Product > Images** shows saved files separately from pending uploads. Select new files together. Give them descriptive alt text and display positions. The primary selection wins over position. To replace an image, mark the old one for removal, select the new one and save together. Confirm the submission, check the persistence message and reopen. After a validation error, reselect the files. Existing images remain until a successful save.

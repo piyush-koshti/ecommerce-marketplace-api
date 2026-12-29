@@ -1,3 +1,14 @@
+## 30 December 2026 | Catalogue administration and product gallery
+
+Use synthetic fixtures in isolated storage and a disposable database. Repeat at 390, 768 and 1440 pixels.
+
+- [ ] Open Overview, switch groups by keyboard and close the active group. Refresh Products, Add, Edit, staff Review and customer Product Reviews. Check the active link and permitted groups for each staff role.
+- [ ] Confirm all five Products controls fit one desktop row. Apply and clear filters, change sort and page size, then compare matching CSV and XLSX rows. Try invalid headers, duplicate IDs, 101 rows and omitted versus blank descriptions.
+- [ ] Check focus return, focus containment, scroll lock, inside clicks, outside clicks, close icon, Escape and dirty-file confirmation in Import. Confirm one submission after double-clicking.
+- [ ] Check all six staff tabs, approval reasons, hidden inventory for restricted users, validation recovery, schedule, SEO and recorded decisions. Independently test feedback filtering and moderation rights.
+- [ ] Cancel a dirty edit, decline the warning, then save using the header. Reopen and verify five images, selected primary, alternative text and order. Verify draft and publishing actions separately.
+- [ ] Test zero, one and five approved photos, including arrow wrap, swipe, keyboard, counter, thumbnail synchronization, reduced motion and focus restoration. Check offer selection, cart, wishlist and checkout with simulated services only.
+
 ## 29 December 2026 | Local acceptance follow-up
 
 - Confirm a temporary SQLite database and temporary storage, synthetic identities and no external transports. Keep production indexing disabled.

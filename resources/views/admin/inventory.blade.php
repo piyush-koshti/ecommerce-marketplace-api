@@ -31,7 +31,7 @@
             @if($canViewProducts)
                 <div class="flex flex-wrap gap-3">
                     <a class="underline" href="{{ route('admin.products', ['product_id' => $item->product_id]) }}">View product #{{ $item->product_id }}</a>
-                    <a class="underline" href="{{ route('admin.products', ['product_id' => $item->product_id, 'variant_id' => $item->product_variant_id]) }}#variant-{{ $item->product_variant_id }}">View variant #{{ $item->product_variant_id }}</a>
+                    <a class="underline" href="{{ route('admin.product.show-review',$item->product_id) }}#variant-{{ $item->product_variant_id }}">View variant #{{ $item->product_variant_id }}</a>
                 </div>
             @endif
             <p>Available {{ $item->available }} · On hand {{ $item->quantity_on_hand }} · Reserved {{ $item->quantity_reserved }} · Damaged {{ $item->quantity_damaged }}</p>

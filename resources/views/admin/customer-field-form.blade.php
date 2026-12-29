@@ -1,6 +1,9 @@
 <x-admin-shell :title="$field ? 'Edit '.$field->label : 'Add customer field'">
-    <a class="underline" href="{{ route('admin.fields.index') }}">Cancel and return to customer fields</a>
-    <form action="{{ route('admin.fields.save',$field?->id) }}" method="post" class="mt-4 grid gap-4 sm:grid-cols-2">
+    <x-slot:actions>
+        <x-admin-form-actions :cancel="route('admin.fields.index')">{{ $field ? 'Update field' : 'Create field' }}</x-admin-form-actions>
+    </x-slot:actions>
+
+    <form id="management-form" action="{{ route('admin.fields.save',$field?->id) }}" method="post" class="mt-4 grid gap-4 sm:grid-cols-2">
         @csrf
         <input type="hidden" name="revision" value="{{ $field?->revision ?? 0 }}">
         @if(!$field)
@@ -26,6 +29,6 @@
                 <option value="1" @selected(old($key,$field?->{$key}))>Yes</option>
             </select></label>
         @endforeach
-        <button>{{ $field ? 'Update field' : 'Create field' }}</button>
+
     </form>
 </x-admin-shell>

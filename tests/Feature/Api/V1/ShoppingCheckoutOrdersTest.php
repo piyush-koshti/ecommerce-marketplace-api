@@ -1275,10 +1275,12 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $super = User::factory()->create();
         $super->roles()->attach(Role::where('name', 'super_admin')->firstOrFail());
         $offer->inventory()->update(['quantity_reserved' => 2, 'quantity_damaged' => 1]);
-        $this->actingAs($super, 'web')->get($url)->assertOk()->assertSee('17 available)')->assertSee('No stock record for offer');
+        $reviewPage = '/admin/products/'.$product->id.'/review';
+        $this->get($reviewPage)->assertOk()->assertDontSee('17 available)');
+        $this->actingAs($super, 'web')->get($reviewPage)->assertOk()->assertSee('17 available)')->assertSee('No stock record for offer');
         $inventory = '/admin/inventory?seller_offer_id='.$offer->id;
         $link = '/admin/products?product_id='.$product->id.'&variant_id='.$offer->product_variant_id;
-        $this->get($inventory)->assertOk()->assertSee($link.'#variant-'.$offer->product_variant_id);
+        $this->get($inventory)->assertOk()->assertSee($reviewPage.'#variant-'.$offer->product_variant_id);
         $this->get($link)->assertOk()->assertSee('Cart Product')->assertSee($link.'&format=csv');
         $this->get($link.'&barcode=00456')->assertOk()->assertDontSee('Cart Product');
         $this->getJson('/admin/products?variant_id=0')->assertUnprocessable();
@@ -1742,6 +1744,9 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $reviews = '/admin/ratings?product_id='.$product->id;
         $this->get($reviews)->assertOk()->assertSee('Edited review');
         $row = DB::table('product_reviews')->sole();
+        $this->get($reviews.'&rating='.$row->rating.'&sort=highest')->assertOk()->assertSee('Edited review');
+        $this->get($reviews.'&rating='.($row->rating === 1 ? 2 : 1))->assertOk()->assertSee('No matching reviews.');
+        $this->getJson('/admin/ratings?rating=6&sort=bad')->assertUnprocessable()->assertJsonValidationErrors(['rating', 'sort']);
         $url = '/admin/ratings/'.$row->id;
         $decision = ['status' => 'approved', 'reason' => 'Checked purchase', 'revision' => ReviewController::revision($row)];
         $this->post($url, ['revision' => str_repeat('0', 64)] + $decision)->assertConflict();
