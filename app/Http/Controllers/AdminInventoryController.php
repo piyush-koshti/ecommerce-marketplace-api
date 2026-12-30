@@ -33,11 +33,13 @@ class AdminInventoryController extends Controller
         $filters = $request->validate([...ReportFilters::dates($request), 'category_id' => 'nullable|integer|min:1|exists:categories,id', 'seller_account_id' => 'nullable|integer|min:1', 'product_id' => 'nullable|integer|min:1', 'product_variant_id' => 'nullable|integer|min:1', 'seller_offer_id' => 'nullable|integer|min:1', 'state' => 'nullable|in:low,empty,available,review', 'movements' => 'nullable|boolean', 'format' => 'nullable|in:csv,xlsx']);
         $stock = InventoryItem::query()->join('seller_offers as o', 'o.id', '=', 'inventory_items.seller_offer_id')
             ->join('product_variants as v', 'v.id', '=', 'o.product_variant_id')
-            ->select(['inventory_items.id', 'o.seller_account_id', 'v.product_id', 'o.product_variant_id', 'seller_offer_id', 'o.seller_sku', 'quantity_on_hand', 'quantity_reserved', 'quantity_damaged', 'low_stock_threshold'])
+            ->leftJoin('products as p', 'p.id', '=', 'v.product_id')
+            ->leftJoin('seller_accounts as seller', 'seller.id', '=', 'o.seller_account_id')
+            ->select(['p.name as product_name', 'v.name as variant_name', DB::raw("COALESCE(NULLIF(seller.display_name, ''), seller.legal_business_name) as seller_name"), 'inventory_items.id', 'o.seller_account_id', 'v.product_id', 'o.product_variant_id', 'seller_offer_id', 'o.seller_sku', 'quantity_on_hand', 'quantity_reserved', 'quantity_damaged', 'low_stock_threshold'])
             ->withReconciliation();
         ReportFilters::period($stock, $request, 'inventory_items.updated_at');
         if ($request->filled('category_id')) {
-            $stock->join('products as p', 'p.id', '=', 'v.product_id')->whereIn('p.category_id', ReportFilters::categoryIds($request->integer('category_id')));
+            $stock->whereIn('p.category_id', ReportFilters::categoryIds($request->integer('category_id')));
         }
         $available = 'CAST(quantity_on_hand AS SIGNED) - CAST(quantity_reserved AS SIGNED) - CAST(quantity_damaged AS SIGNED)';
         $checked = DB::query()->fromSub($stock, 'stock')
@@ -67,12 +69,12 @@ class AdminInventoryController extends Controller
 
             return app(MarketplaceExport::class)->download($query, ['id', 'seller_account_id', 'product_id', 'product_variant_id', 'seller_offer_id', 'seller_sku', 'quantity_on_hand', 'quantity_reserved', 'quantity_damaged', 'low_stock_threshold', 'active_holds', 'last_count', 'available', 'discrepancy'], 'inventory', $filters['format']);
         }
-        $items = $query->latest('id')->paginate(AdminPagination::size())->withQueryString();
+        $items = $query->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size())->withQueryString();
         $movements = null;
         $version = null;
         if (isset($filters['seller_offer_id']) && $items->isNotEmpty()) {
             $version = InventoryItem::whereKey($items->first()->id)->where('quantity_on_hand', $items->first()->quantity_on_hand)->value('lock_version');
-            $movements = DB::table('stock_movements')->where('inventory_item_id', $items->first()->id)->latest('id')->paginate(AdminPagination::size(), ['created_at', 'movement_type', 'quantity_before', 'quantity_after'], 'history')->withQueryString();
+            $movements = DB::table('stock_movements')->where('inventory_item_id', $items->first()->id)->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size(), ['created_at', 'movement_type', 'quantity_before', 'quantity_after'], 'history')->withQueryString();
         }
 
         $stockLabels = MarketplaceLabels::display(true);

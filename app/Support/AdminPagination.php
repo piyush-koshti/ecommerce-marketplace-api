@@ -24,6 +24,11 @@ class AdminPagination
         return $query->paginate(self::size())->withQueryString();
     }
 
+    public static function direction(): string
+    {
+        return request()->query('sequence') === 'oldest' ? 'asc' : 'desc';
+    }
+
     public static function size(): int
     {
         $size = filter_var(request()->query('per_page'), FILTER_VALIDATE_INT);

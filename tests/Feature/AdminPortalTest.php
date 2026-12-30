@@ -1085,6 +1085,19 @@ Two'])->assertSessionHas('status');
         $this->actingAs($operator->refresh())->get('/admin/staff')->assertForbidden();
     }
 
+    public function test_seller_toolbar_preserves_filtered_order_and_pagination(): void
+    {
+        $this->actingAs($this->account('operations_admin'));
+        foreach (range(1, 12) as $index) {
+            SellerAccount::create(['legal_business_name' => 'Sample seller '.$index, 'slug' => 'sample-'.$index, 'status' => 'approved']);
+        }
+
+        $url = '/admin/sellers?search=Sample&per_page=10';
+        $this->get($url)->assertOk()->assertSee('data-filter-toggle', false)->assertSeeInOrder(['Sample seller 12', 'Sample seller 11']);
+        $this->get($url.'&sequence=oldest')->assertOk()->assertDontSee('Sample seller 12')->assertSee('sequence=oldest');
+        $this->get($url.'&sequence=oldest&page=2')->assertOk()->assertSeeInOrder(['Sample seller 11', 'Sample seller 12']);
+    }
+
     public function test_catalogue_filters_preserve_order_and_scope_across_pages(): void
     {
         $this->actingAs($this->account('operations_admin'));

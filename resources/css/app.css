@@ -427,3 +427,86 @@ dialog::backdrop { background: rgb(2 12 30 / 75%); }
 #main #metadata-import form [data-close] { font-size: 1rem; width: auto; height: auto; padding-inline: 1rem; }
 #main #metadata-import input::file-selector-button { cursor: pointer; margin-right: .5rem; color: #115e59; font-weight: 600; }
 #main [aria-busy=true] { opacity: .75; cursor: progress; }
+
+/* Shared admin listings, management forms and report surfaces */
+#main { overflow-wrap: anywhere; }
+#main > header { margin-bottom: 1rem; }
+#main > :is(section,article,details,form:not(.admin-tools)), #main .overflow-x-auto:has(table) {
+    border: 1px solid #dbe4ef; background: white; border-radius: .9rem; margin-block: 1rem;
+}
+#main > :is(section,article,details,form:not(.admin-tools)) { padding: clamp(1rem,2vw,1.4rem); }
+#main :is(label,legend,summary,th) { font-size: .9rem; font-weight: 600; color: #253955; }
+#main summary { cursor: pointer; }
+#main :is(input,select,textarea) { min-width: 0; max-width: 100%; font-weight: 400; accent-color: #115e59; }
+#main :is(select,textarea) { display: block; width: 100%; padding: .7rem; border: 1px solid #94a3b8; border-radius: .5rem; background: white; }
+#main :is(input,select,textarea)[aria-invalid=true] { border: 2px solid #be123c; }
+#main :is([role=alert],[role=status]):not(:empty) { border-radius: .6rem; padding: .75rem; background: #f0fdfa; }
+#main [role=alert]:not(:empty) { background: #fff1f2; }
+#main :is(a,button,input,select,textarea,summary):focus-visible { outline: 3px solid #0d9488; outline-offset: 3px; }
+#main .admin-filter form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); align-items: end; gap: 1rem; margin: 0; }
+#main .admin-filter :is(input,select):not([type=checkbox]) { margin-top: .35rem; min-height: 48px; }
+#main .admin-filter a { align-self: center; color: #115e59; text-decoration: underline; }
+#main .admin-filter label { min-width: 0; }
+#main .admin-filter input[type=checkbox] { display: inline; width: auto; }
+#main table { width: 100%; background: white; font-size: .9rem; text-align: left; overflow-wrap: normal; }
+#main table th { background: #edf3f8; color: #34465d; padding: 1rem; text-align: left; }
+#main table td { border-top: 1px solid #e2e8f0; }
+#main table tbody tr:hover { background: #f8fafc; }
+#main table td[colspan] { text-align: center; padding: 2rem 1rem; color: #475569; }
+#main td a:not(.bg-teal-800), #main > nav a { color: #115e59; font-weight: 600; text-underline-offset: .2em; }
+#main > nav:not([aria-label="Breadcrumb"]) { display: flex; flex-wrap: wrap; gap: .75rem; padding-block: .75rem; }
+#main .admin-tools > a { text-decoration: none; }
+#main #management-form { max-width: 100%; }
+#main #management-form > :is(label,fieldset), #main .admin-filter, #main section { min-width: 0; }
+#main #management-form fieldset { border-radius: .75rem; padding: 1rem; background: #f8fafc; }
+#main #management-form legend { color: #115e59; }
+#main .admin-badge { white-space: nowrap; }
+@media (width >= 48rem) {
+    #main #management-form.grid:not(:has([data-sections])) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #main #management-form.grid > :is(div,p,fieldset,label:has(textarea),details,button) { grid-column: 1 / -1; }
+}
+
+.admin-badge:is([data-state=active],[data-state=published],[data-state=approved],[data-state=delivered],[data-state=paid],[data-state=confirmed],[data-state=processed]) { background: #ccfbf1; color: #134e4a; }
+.admin-badge:is([data-state=inactive],[data-state=default],[data-state=draft]) { background: #e2e8f0; color: #334155; }
+.admin-badge:is([data-state=failed],[data-state=cancelled],[data-state=suspended]) { background: #ffe4e6; color: #881337; }
+#main .admin-filter form > :is(h2, p) { grid-column: 1 / -1; }
+#main .admin-filter form label:has(input[type=checkbox]) { align-self: center; }
+#main .admin-filter form > button { min-height: 48px; }
+#main .admin-filter form > a { padding-block: .7rem; }
+#main :is(.admin-filter, #management-form) label:has(:required)::before { color: #9f1239; }
+#main #management-form :is([data-sections],section) { margin-block: .25rem; }
+
+#main .admin-records { margin-block: 1rem; border: 1px solid #dce5ed; border-radius: .8rem; background: white; }
+#main table :is(td, th) { padding: .75rem .9rem; vertical-align: top; font-size: .875rem; }
+#main table th { background: #eff5f8; color: #27425b; font-weight: 650; white-space: nowrap; }
+#main tbody tr { border-top: 1px solid #e3ebf1; }
+#main tbody tr:is(:hover,:focus-within) { background: #f1fbfa; }
+#main .admin-records td { min-width: 10rem; overflow-wrap: anywhere; }
+#main .admin-records td:has(form) { min-width: 19rem; }
+#main .admin-records small { display: block; color: #52677a; font-size: .8rem; }
+#main .admin-quantity { text-align: right; font-variant-numeric: tabular-nums; }
+#main .admin-actions { display: flex; flex-wrap: wrap; gap: .375rem; }
+#main .admin-records:focus-visible { outline: 3px solid #0d9488; }
+
+#main [data-action-icon] svg { display: inline-block; margin-inline-end: .35rem; vertical-align: -.25em; pointer-events: none; }
+#main td a[data-action-icon] {
+    display: inline-flex; align-items: center; margin: .125rem; padding: .4rem .6rem;
+    border: 1px solid #bcdad7; border-radius: .5rem; background: #f4fbfa; color: #115e59;
+    text-decoration: none; font-weight: 600; line-height: 1.35;
+}
+#main td a[data-action-icon] svg { flex: none; }
+#main td a[data-action-icon]:hover { background: #d6f5ef; border-color: #0f766e; }
+#main :is(button,a):is([data-action-icon=delete],[data-action-icon=reject]) { background: #9f1239; color: white; }
+#main dialog { margin: auto; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; }
+#main dialog [data-close] { min-width: 2.5rem; min-height: 2.5rem; }
+#main dialog h2:first-of-type { padding-inline-end: 3rem; margin-bottom: 1rem; }
+#main > :is([role=status],[role=alert]) { padding: .85rem 1rem; background: #ecfdf5; border-inline-start: .25rem solid currentColor; border-radius: .5rem; }
+#main > [role=alert] { background: #fff1f2; }
+#main :is(input,textarea,select)[aria-invalid=true] { border-color: #be123c; }
+#main :focus-visible { outline: 3px solid #0d9488; outline-offset: 2px; }
+
+#main .admin-more { padding: .35rem .5rem; border-radius: .5rem; color: #115e59; }
+#main .admin-more[open] { background: #eef6f7; }
+#main .admin-more summary { cursor: pointer; font-weight: 600; }
+#main .admin-more > button { margin-block: .5rem; }
+#main .admin-more + dialog { text-align: left; color: #132b40; white-space: normal; overflow-wrap: anywhere; }

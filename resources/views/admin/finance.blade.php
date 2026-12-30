@@ -1,8 +1,8 @@
 <x-admin-shell :title="str($section)->headline()">
-    <nav aria-label="Financial reports" class="mb-6 flex flex-wrap gap-4">
+    <nav aria-label="Financial reports" class="mb-4 flex flex-wrap gap-3 text-sm">
         <a class="underline" href="{{ route('admin.vouchers') }}">Voucher drafts</a>
         @foreach($sections as $report)
-            <a class="underline" href="{{ route('admin.finance',['section'=>$report]+request()->only($report==='webhooks'?['from','until']:['from','until','seller_account_id'])) }}">{{ str($report)->headline() }}</a>
+            <a @if($report === $section) aria-current="page" class="font-semibold" @else class="underline" @endif href="{{ route('admin.finance',['section'=>$report]+request()->only($report==='webhooks'?['from','until']:['from','until','seller_account_id'])) }}">{{ str($report)->headline() }}</a>
         @endforeach
     </nav>
     @if(in_array($section,['payments','discrepancies','transactions','gst-review','order-summaries'],true))
@@ -67,8 +67,13 @@
         </details>
     @endif
     <p class="mb-3">Dates include both days in {{ $financeTimezone }} and apply to record creation. Exports and other timestamps use {{ config('app.timezone') }}.</p>
+    <x-admin-filters>
+        <x-slot:exports>
+            <a href="{{ route('admin.finance',['section'=>$section,'format'=>'csv']+($section==='ledger'?['references'=>1]:[])+request()->only([...$filters,'from','until'])) }}"><x-admin-icon name="download" /> Export filtered CSV</a>
+            <a href="{{ route('admin.finance',['section'=>$section,'format'=>'xlsx']+($section==='ledger'?['references'=>1]:[])+request()->only([...$filters,'from','until'])) }}"><x-admin-icon name="download" /> Export filtered Excel</a>
+        </x-slot:exports>
     <form class="mb-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <x-admin-size />
+        <x-admin-size :chronological="true" />
         @foreach([...$filters,'from','until'] as $field)
             @if($field === 'currency' && $currencyLabels)
                 <label>Currency<input name="currency" list="currency-options" maxlength="3" value="{{ request('currency') }}"></label>
@@ -89,9 +94,8 @@
         @endforeach
         <button>Apply filters</button>
         <a class="underline" href="{{ route('admin.finance',$section) }}">Clear filters</a>
-        <a class="underline" href="{{ route('admin.finance',['section'=>$section,'format'=>'csv']+($section==='ledger'?['references'=>1]:[])+request()->only([...$filters,'from','until'])) }}">Export filtered CSV</a>
-        <a class="underline" href="{{ route('admin.finance',['section'=>$section,'format'=>'xlsx']+($section==='ledger'?['references'=>1]:[])+request()->only([...$filters,'from','until'])) }}">Export filtered Excel</a>
     </form>
+    </x-admin-filters>
     @if($totals)
         <section class="mb-5" aria-label="Filtered totals">
             <h2 class="text-xl font-semibold">All filtered records</h2>
@@ -193,8 +197,10 @@
                             </td>
                         @endif
                         @foreach($columns as $column)
-                            <td>
-                                @if($column === 'created_at' && $row->$column && $financeTimezone !== config('app.timezone'))
+                            <td @class(['admin-quantity' => str_ends_with($column, '_minor') || str_ends_with($column, '_total') || $column === 'amount'])>
+                                @if(($column === 'status' || str_ends_with($column, '_status')) && filled($row->$column))
+                                    <span class="admin-badge" data-state="{{ $row->$column }}">{{ $row->$column }}</span>
+                                @elseif($column === 'created_at' && $row->$column && $financeTimezone !== config('app.timezone'))
                                     {{ \Carbon\CarbonImmutable::parse($row->$column)->setTimezone($financeTimezone)->format('Y-m-d H:i:s P') }}
                                 @else
                                     {{ $row->$column ?? '—' }}

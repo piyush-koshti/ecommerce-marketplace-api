@@ -6,6 +6,11 @@
         <p>Registered customers only. Unassigned customers use the active default group when available.</p>
     @endif
     <x-admin-filters>
+        <x-slot:exports>
+            @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
+            <a href="{{ route('admin.reports', [...request()->only('report','from','until','category_id','seller_account_id','status','sort','direction'),'format'=>$format]) }}"><x-admin-icon name="download" /> {{ $label }}</a>
+            @endforeach
+        </x-slot:exports>
     <form class="my-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" method="get">
         <x-admin-size />
         <label>Group by
@@ -49,12 +54,6 @@
         </div>
     </form>
     </x-admin-filters>
-    <div class="mb-4 flex flex-wrap gap-3">
-        Export applied filters
-        @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
-            <a class="underline" href="{{ route('admin.reports', [...request()->only('report','from','until','category_id','seller_account_id','status','sort','direction'),'format'=>$format]) }}">{{ $label }}</a>
-        @endforeach
-    </div>
     @foreach($totals as $total)
         <p class="mb-3 font-semibold">{{ $total->currency }} {{ number_format($total->gross,2) }} gross / {{ $total->orders }} distinct orders / {{ $total->units }} units</p>
     @endforeach

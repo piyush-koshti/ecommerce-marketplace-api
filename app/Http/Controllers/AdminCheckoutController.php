@@ -44,7 +44,7 @@ class AdminCheckoutController extends Controller
         if ($request->filled('code')) {
             $query->where('code', $type === 'coupon' ? strtoupper($request->input('code')) : $request->input('code'));
         }
-        $rules = $query->latest('id')->paginate(AdminPagination::size())->withQueryString();
+        $rules = $query->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size())->withQueryString();
         $revision = $editing ? $this->revision($editing) : 'new';
         $redemptions = null;
         if ($type === 'coupon') {

@@ -288,7 +288,7 @@ class AdminFinanceController extends Controller
         if ($section === 'ledger') {
             $query->addSelect('lines');
         }
-        $records = $query->latest('id')->paginate(AdminPagination::size())->withQueryString();
+        $records = $query->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size())->withQueryString();
         if ($project !== null) {
             if ($project instanceof InvoiceTaxReport) {
                 $project->prepare($records->getCollection());
@@ -430,12 +430,12 @@ class AdminFinanceController extends Controller
         $canPrepare = $request->user()->hasAdminPermission('finance.reconcile')
             && $seller->status === 'approved' && ! $seller->users()->whereKey($request->user()->id)->exists();
         abort_if($selected && ! $canPrepare, 403);
-        $orders = DB::table('seller_orders')->where('seller_account_id', $seller->id)->where('status', 'delivered')->latest('id')->paginate(AdminPagination::size(), ['id'], 'orders')->appends($request->except('selected', 'orders'));
+        $orders = DB::table('seller_orders')->where('seller_account_id', $seller->id)->where('status', 'delivered')->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size(), ['id'], 'orders')->appends($request->except('selected', 'orders'));
         $lines = $review->eligible($seller->id, $orders->getCollection()->pluck('id')->all(), null, false);
         $preview = $lines->only($selected);
         abort_unless($preview->count() === count($selected), 409, 'Selection is not eligible on this page.');
         $fingerprint = $review->fingerprint($seller->id, $preview);
-        $batches = DB::table('seller_settlements')->where('seller_account_id', $seller->id)->latest('id')->paginate(AdminPagination::size(), ['*'], 'batches')->withQueryString();
+        $batches = DB::table('seller_settlements')->where('seller_account_id', $seller->id)->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size(), ['*'], 'batches')->withQueryString();
         $entries = DB::table('settlement_entries as e')->join('seller_ledger as l', 'l.id', '=', 'e.ledger_id')->where('l.seller_account_id', $seller->id)->whereIn('e.seller_settlement_id', $batches->getCollection()->pluck('id'))->get(['e.seller_settlement_id', 'e.ledger_id', 'e.claimed_ledger_id', 'l.seller_account_id', 'l.id', 'l.seller_order_id', 'l.amount_minor', 'l.commission_minor'])->groupBy('seller_settlement_id');
         $counts = DB::table('settlement_entries')->whereIn('seller_settlement_id', $batches->getCollection()->pluck('id'))
             ->selectRaw('seller_settlement_id, count(*) as total')->groupBy('seller_settlement_id')->pluck('total', 'seller_settlement_id');

@@ -1,3 +1,45 @@
+## 30 December 2026 | Admin presentation regression
+
+Final isolated SQLite regression passed 233 tests with 4,094 assertions. The previous baseline was 233 with 4,093. The extra assertion checks the Inventory reconciliation column. The final focused run passed 14 tests with 295 assertions and overlaps the full suite. HTTPS Chromium passed 87 authenticated cases at five widths. The local screenshot index contains 989 PNG files, including comparison and intermediate states. Acceptance remains 43/44 and 359/366.
+
+The HTTPS matrix passed 87 authenticated cases with 390, 768, 1024, 1440 and 1920 px viewport checks, plus a login layout check. The matrix verified active navigation where applicable, filter disclosure, connected header submit buttons and page overflow. A follow-up eight-case run included the offer-specific Inventory page, product preview and Escape focus return. Screenshots were reviewed as contact sheets with selected larger views. Empty fixtures provide layout evidence only. The detailed coverage table and changed file inventory are in ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md.
+
+Isolated operations passed at all five widths with low-stock filtering, CSV and XLSX, movement CSV, synthetic adjustments, carts and email outcomes. The voucher draft check passed. Isolated finance passed at five widths with ledger, discrepancy, payment and payout reports and masked exports. Additional checks covered synthetic credit, payment review, payout rejection, seller statements, refund messaging and commission reversal. No live funds or communications were used.
+
+The initial focused and consolidated PHPUnit runs each encountered a Windows compiled-view rename conflict. The browser now compiles Blade into its own temporary folder. A separate retry of the location and Inventory cases passed 2 tests with 74 assertions. A first screenshot sweep also found System Health overflow at 390 px. The grid was corrected and the subsequent five-width pass succeeded. An exploratory capture left a locked temporary SQLite file at cleanup. The two temporary fixture files were removed after the lock cleared. Later runs used fresh temporary directories. The independent admin workflow passed at 390, 768 and 1440 px, including product approval, metadata import, filtering, support, seller groups and template management. A separate run exercised the compact campaign actions through archive in memory. The screenshot index covers 989 PNG files across nine directories. The frontend build passed with an optional fontaine warning. Pint, all five JS syntax checks and Git whitespace checks passed. No change to the 43/44 or 359/366 acceptance registers.
+
+## 30 December 2026 | Admin coverage and checkout recovery
+
+### Recovered verification
+
+| Check | Evidence and outcome |
+|---|---|
+| Focused PHPUnit | 6 tests, 123 assertions. Overlaps the consolidated run. |
+| One consolidated PHPUnit run | In-memory SQLite. 233 of 233 tests passed, 4,093 assertions, 241.414 seconds. Previous baseline 232 and 4,085. Exit 0. |
+| Stable inputs | The newest application, test or template timestamp was 01:14:00 IST. The build manifest was written at 01:14:19. The full test log was created at 01:14:29 and completed at 01:18:45. No later writes in app, resources, tests, public/build, routes, config or database/migrations were found on recovery. This is timestamp evidence, without a pre-run checksum. |
+| Browser matrix | Exit 0. Sign-in and 87 authenticated cases at 390, 768 and 1440 px. 49 filter panels checked closed and open. The admin-only run passed customer filters, taxonomy, pagination, moderation, simulated voucher history, restricted staff denials and activity. |
+| Forms and modals | Category and product persistence, five images and primary selection after refresh, unsaved edit warning, invalid CSV recovery, metadata import, confirmation, focus return and outside click. Settings panels and form associations checked. Additional screen coverage and limits are in the route matrix. |
+| Checkout | Synthetic HTTPS service with temporary SQLite, isolated storage and test identities. Both guest and member reached all four steps at each width. Verified separate billing, malformed PIN blocking, network failure, preserved fields on retry, expired quote and server refresh. Separate missing-tax and missing-shipping tests returned the expected pending component and no payment controls, including after retry. |
+| Multiple sellers | Synthetic INR 272.00 COD order, two seller groups, coupon rejection and removal, applied coupon, no available methods, stale response, quote refresh and stock isolation passed. No real payment. Razorpay retry, capture and expiry are covered by automated doubles, without a live provider or webhook test. |
+| Lightbox | Visual inspection at all three widths. Chromium measured 24 px SVGs in equal 46 px controls, with less than 1 px center deviation. Previous and next also matched the image area center. Covered keyboard, swipe events, wraparound, thumbnail state, counter, Escape and backdrop dismissal. |
+| Static checks | Pint dirty formatting passed. Both changed JavaScript files passed node syntax checks. Vite built successfully with an optional fontaine optimization warning. Git whitespace check passed. No schema change or MySQL migration run. |
+
+The manual base fixture returned 201 with shipping and tax pending. The immediate click reached Review. Clock advance reproduced the Address reset on expiry. History restoration had a second reset path. Both now require fresh server pricing instead of discarding the checkout step. The exact timing of the owner's click was not observed. The valid fixture uses paid delivery, seller registration and per-offer tax. One INR 94.50 paperback order was below the configured INR 100 COD minimum. Tests used the eligible hardcover without changing the minimum.
+
+At recovery, the full, matrix and admin-only processes had already exited successfully. Their temporary logs were ui-full.log, ui-matrix.log and ui-ADMIN.log. No duplicate full run was started. Checkout JavaScript had changed after the earlier browser runs. Only the quote, no-tax, no-shipping and multi journeys were repeated against the final bundle. All four returned exit 0. Temporary logs use recovery- followed by the journey name and .log.
+
+### Evidence
+
+The private archive `storage/app/private/qa-admin-checkout.zip` contains 229 unique PNG names. File signatures, end markers, named viewport widths and archive integrity were checked. Original captures are under `storage/app/private/qa-admin-checkout/`. The 35 refreshed checkout captures in `storage/app/private/qa-admin-checkout-final/` take precedence in the archive. No screenshots are staged.
+
+- Admin files are mapped by route in ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md. Examples include `admin-customers-filter-390.png`, `admin-finance-ledger-filter-768.png` and `admin-catalogue-categories-filter-1440.png`.
+- Gallery examples include `enlarged-390.png`, `enlarged-768.png` and `enlarged-1440.png`.
+- Four-step evidence uses `guest-` or `member-`, followed by `address`, `delivery`, `review` or `payment`, then the width. Examples include `guest-payment-390.png` and `member-review-1440.png`. Negative cases are `no-tax.png` and `no-shipping.png`. The multi-seller receipt is `confirmation.png`.
+
+No known failure remains in the exercised paths. The matrix does not claim all write operations or exports were individually executed. Chromium touch events are synthetic. Physical devices, assistive technology, other engines, real integrations and production settings were outside this pass.
+
+Original acceptance remains **43/44** and supplementary acceptance **359/366**. No additional requirement was marked complete. Razorpay webhook integration, eight Composer advisory reviews, production infrastructure and provider approvals remain separate pending work.
+
 ## 30 December 2026 | Admin and gallery regression
 
 - Clean Git baseline development 130b405. No changes to schema, dependencies, global PHP settings or the development database. No production services used.

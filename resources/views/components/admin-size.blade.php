@@ -1,4 +1,12 @@
-@props(['sortable' => false, 'reset' => false])
+@props(['sortable' => false, 'reset' => false, 'chronological' => false])
+@if($chronological)
+    <label>Sort records
+        <select name="sequence">
+            <option value="">Newest first</option>
+            <option value="oldest" @selected(request('sequence')==='oldest')>Oldest first</option>
+        </select>
+    </label>
+@endif
 @if($sortable)
     <label>Sort by
         <select name="sort" class="block rounded-lg border p-3">

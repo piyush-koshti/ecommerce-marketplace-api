@@ -34,13 +34,13 @@
                 <dialog data-enlarged aria-label="Product image gallery">
                     <div class="flex items-center justify-between">
                         <span aria-live="polite" data-counter></span>
-                        <button type="button" data-close title="Close image" aria-label="Close image" autofocus>&times;</button>
+                        <button type="button" data-close title="Close image" aria-label="Close image" autofocus><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
                     </div>
                     <div class="relative">
                         <img data-current-image alt="">
                         @if($product->media->count()>1)
-                            <button type="button" data-step="-1" title="Previous image" aria-label="Previous image">&#8249;</button>
-                            <button type="button" data-step="1" title="Next image" aria-label="Next image">&#8250;</button>
+                            <button type="button" data-step="-1" title="Previous image" aria-label="Previous image"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l-8 8 8 8"/></svg></button>
+                            <button type="button" data-step="1" title="Next image" aria-label="Next image"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4l8 8-8 8"/></svg></button>
                         @endif
                     </div>
                     <div class="gallery-thumbs" data-viewer-thumbs></div>

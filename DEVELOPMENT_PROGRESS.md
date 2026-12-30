@@ -1,3 +1,15 @@
+## 30 December 2026 | Admin record tables
+
+Final isolated SQLite regression passed 233 tests with 4,094 assertions. The previous baseline was 233 with 4,093. The extra assertion checks the Inventory reconciliation column. The final focused run passed 14 tests with 295 assertions and overlaps the full suite. HTTPS Chromium passed 87 authenticated cases at five widths. The local screenshot index contains 989 PNG files, including comparison and intermediate states. Acceptance remains 43/44 and 359/366.
+
+Converted ten record screens in Inventory, Customers, Sellers, Support, Campaigns, Vouchers, seller statements and the three checkout rule lists. Added tables for customer and order history, payment attempts, case records, variant review, movement history, permission references, settings revisions, marketing and delivery data, and dashboard records. Shared icons, compact controls, status treatment, scrollable regions and a product preview extend the existing admin shell. No additional mutation endpoints were introduced. Review the dated matrix at the top of ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md for the route breakdown.
+
+## 30 December 2026 | Admin coverage and checkout recovery
+
+Recovered development at 5854973. Implemented checkout quote recovery and synthetic delivery and GST fixtures, centered lightbox controls and standardized admin pages using the Products toolbar. The final isolated PHPUnit regression passed 233 tests with 4,093 assertions. The admin sweep passed 87 authenticated cases plus a separate login layout check. Guest and member checkout reached Payment at 390, 768 and 1440 px. Separate missing-tax and missing-shipping fixtures blocked payment. See ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md for the full path inventory and PHASE_15_FINAL_QA_REPORT.md for limitations and evidence.
+
+Original acceptance remains **43/44** and supplementary acceptance **359/366**. No additional requirement was marked complete. Razorpay webhook integration, eight Composer advisory reviews, production infrastructure and provider approvals remain separate pending work.
+
 ## 30 December 2026 | Admin and storefront follow-up
 
 The starting tree was clean on development at 130b405. All six requested areas are implemented locally. The shared admin navigation, toolbar, import modal, customer feedback list, staff review page, management form headers, storefront gallery and modal handling are ready for owner review.

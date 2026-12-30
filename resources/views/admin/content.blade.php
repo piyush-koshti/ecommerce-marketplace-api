@@ -4,14 +4,18 @@
             <a class="underline" href="{{ route('admin.content',['kind'=>$key]) }}">{{ $label }}</a>
         @endforeach
     </nav>
+    <x-admin-filters>
+        <x-slot:create>
+            <a class="primary" href="{{ route('admin.content.create',['kind'=>$kind]) }}"><x-admin-icon name="plus" /> Add New {{ $kind }}</a>
+        </x-slot:create>
     <form class="my-5 flex flex-wrap items-end gap-4">
         <input type="hidden" name="kind" value="{{ $kind }}">
         <label>Title<input name="search" value="{{ request('search') }}"></label>
         <x-admin-size :sortable="true" />
         <button>Search</button>
         <a href="{{ route('admin.content',['kind'=>$kind]) }}">Reset filters</a>
-        <a class="ms-auto underline" href="{{ route('admin.content.create',['kind'=>$kind]) }}">Add New {{ $kind }}</a>
     </form>
+    </x-admin-filters>
     <div class="overflow-x-auto">
         <table class="w-full bg-white text-left [&_td]:p-4 [&_th]:p-4">
             <thead><tr><th>Position</th><th>Publication</th><th>Title</th></tr></thead>

@@ -1,4 +1,10 @@
 <x-admin-shell title="Seller balance">
+    <x-admin-filters>
+        <form class="grid gap-4">
+            <x-admin-size :chronological="true" :reset="true" />
+            <button>Apply filters</button>
+        </form>
+    </x-admin-filters>
     <h2 class="mb-5 text-xl font-semibold">{{ $seller->legal_business_name }}</h2>
     <a class="mb-4 inline-block underline" href="{{ route('admin.settlements',$seller) }}">Settlement statements</a>
     <a class="ml-3 underline" href="{{ route('admin.finance', ['section'=>'ledger','seller_account_id'=>$seller->id]) }}">Seller ledger</a>
@@ -19,27 +25,39 @@
     @if($payouts)
         <h2 class="mb-3 text-xl font-semibold">Account statement</h2>
         <p>Amounts in paise. Refunded reversals are included in total reversals. Settlements do not reduce earnings. Unreserved earnings include pending orders.</p>
-        <form class="grid gap-3 sm:grid-cols-2 mb-5" method="get" action="{{ route('admin.balance.statement',$seller) }}">
+        <form class="admin-tools" method="get" action="{{ route('admin.balance.statement',$seller) }}">
             <label>From<input required type="date" name="from" value="{{ today()->startOfMonth()->toDateString() }}"></label>
             <label>Through<input required type="date" name="until" value="{{ today()->toDateString() }}"></label>
-            <button name="format" value="csv">Download statement CSV</button>
-            <button name="format" value="xlsx">Download statement Excel</button>
+            <button name="format" value="csv"><x-admin-icon name="download" /> Download statement CSV</button>
+            <button name="format" value="xlsx"><x-admin-icon name="download" /> Download statement Excel</button>
         </form>
         <h2 class="mb-3 text-xl font-semibold">Payout references</h2>
         <p>Requests and approvals reserve funds at seller level. A statement or approval does not confirm a transfer.</p>
+        <x-admin-table label="Payout" :headings="['Payout', 'Status and amount']">
         @forelse($payouts as $payout)
-            <p class="break-all"><a class="underline" href="{{ route('admin.finance',['section'=>'payouts','seller_account_id'=>$seller->id,'payout_id'=>$payout->id]) }}">Payout #{{ $payout->id }} · ****{{ substr($payout->request_key,-6) }}</a> · {{ $payout->status }} · {{ $payout->amount_minor }} paise</p>
+            <tr><td>
+                <p class="break-all"><a class="underline" href="{{ route('admin.finance',['section'=>'payouts','seller_account_id'=>$seller->id,'payout_id'=>$payout->id]) }}">Payout #{{ $payout->id }} · ****{{ substr($payout->request_key,-6) }}</a></p>
+                </td><td>
+                <p>{{ $payout->status }} · {{ $payout->amount_minor }} paise</p>
+            </td></tr>
         @empty
-            <p>No payout requests.</p>
+            <tr><td colspan="2"><p>No payout requests.</p></td></tr>
         @endforelse
+    </x-admin-table>
         <x-admin-pages :records="$payouts" />
     @endif
     <h2 class="mb-3 text-xl font-semibold">Seller-specific commission history</h2>
-    @forelse($rules as $rule)
-        <p class="mb-3">{{ $rule->created_at }} · {{ $rule->category_id ? 'Category #'.$rule->category_id : 'All categories' }} · {{ $rule->rate_bps }} basis points · Hold {{ $rule->hold_days }} days</p>
-    @empty
-        <p>No seller-specific rules recorded.</p>
-    @endforelse
+    <x-admin-table label="Effective date" :headings="['Effective date', 'Commission']">
+        @forelse($rules as $rule)
+            <tr><td>
+            <p class="mb-3">{{ $rule->created_at }}</p>
+                </td><td>
+                <p>{{ $rule->category_id ? 'Category #'.$rule->category_id : 'All categories' }} · {{ $rule->rate_bps }} basis points · Hold {{ $rule->hold_days }} days</p>
+            </td></tr>
+        @empty
+            <tr><td colspan="2"><p>No seller-specific rules recorded.</p></td></tr>
+        @endforelse
+    </x-admin-table>
     <x-admin-pages :records="$rules" />
     @if(auth()->user()->hasAdminPermission('finance.reconcile'))
         <details class="mt-6 rounded-xl bg-white p-5">

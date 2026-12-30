@@ -59,8 +59,12 @@
             <label>Current password<input type="password" autocomplete="current-password" required name="current_password"></label>
         </form>
     @else
+    <x-admin-filters>
+        <x-slot:create>
+            <a class="primary" href="{{ route('admin.checkout.create',$type) }}"><x-admin-icon name="plus" /> New marketplace rule</a>
+        </x-slot:create>
     <form class="mb-5 grid gap-4 sm:grid-cols-3">
-        <x-admin-size />
+        <x-admin-size :chronological="true" />
         <label>Exact code<input name="code" value="{{ request('code') }}"></label>
         @if($type === 'tax')
             <label>Filter by tax class<input name="tax_class" maxlength="80" value="{{ request('tax_class') }}"></label>
@@ -68,37 +72,47 @@
         <label>Seller ID (0 for marketplace)<input type="number" name="seller" min="0" value="{{ request('seller') }}"></label>
         <button>Filter rules</button>
         <a class="underline" href="{{ route('admin.checkout',$type) }}">Reset filters</a>
-        <a class="underline" href="{{ route('admin.checkout.create',$type) }}">New marketplace rule</a>
     </form>
+    </x-admin-filters>
 
-    @forelse($rules as $rule)
-        <article class="mt-4 rounded-xl bg-white p-5 [overflow-wrap:anywhere]">
+    <x-admin-table label="Rule" :headings="['Rule', 'Configuration', 'Actions']">
+        @forelse($rules as $rule)
+            <tr><td>
             <h2 class="font-semibold">{{ $rule->code }} · {{ $rule->scope ? 'Seller #'.$rule->scope : 'Marketplace' }}</h2>
-            <dl class="my-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                @foreach(array_intersect_key($rule->settings,$fields+$options) as $key=>$setting)
-                    <div><dt class="text-sm text-slate-600">{{ str($key)->headline() }}</dt>
-                        <dd>{{ is_array($setting)?implode(', ',$setting):(is_bool($setting)?($setting?'Yes':'No'):($setting??'—')) }}</dd>
-                    </div>
-                @endforeach
-            </dl>
-            @if(!$rule->scope)
-                <a class="underline" href="{{ route('admin.checkout.edit',[$type,$rule->id]) }}">Edit {{ $rule->code }}</a>
-                @if($type === 'tax' && !empty($rule->settings['tax_class']))
-                    <a class="ml-3 underline" href="{{ route('admin.checkout',['type'=>$type,'copy'=>$rule->id]) }}">Reuse class from offer #{{ $rule->code }}</a>
+                </td><td>
+                <dl class="my-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach(array_intersect_key($rule->settings,$fields+$options) as $key=>$setting)
+                        <div><dt class="text-sm text-slate-600">{{ str($key)->headline() }}</dt>
+                            <dd>{{ is_array($setting)?implode(', ',$setting):(is_bool($setting)?($setting?'Yes':'No'):($setting??'—')) }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+                </td><td>
+                @if(!$rule->scope)
+                    <a class="underline" href="{{ route('admin.checkout.edit',[$type,$rule->id]) }}">Edit {{ $rule->code }}</a>
+                    @if($type === 'tax' && !empty($rule->settings['tax_class']))
+                        <a class="ml-3 underline" href="{{ route('admin.checkout',['type'=>$type,'copy'=>$rule->id]) }}">Reuse class from offer #{{ $rule->code }}</a>
+                    @endif
                 @endif
-            @endif
-        </article>
-    @empty
-        <p>No rules found.</p>
-    @endforelse
+            </td></tr>
+        @empty
+            <tr><td colspan="3"><p>No rules found.</p></td></tr>
+        @endforelse
+    </x-admin-table>
     <x-admin-pages :records="$rules" />
     @if($redemptions)
         <h2 class="mt-6 font-semibold">Redemptions for coupons on this page</h2>
+        <x-admin-table label="Coupon" :headings="['Coupon', 'Order']">
         @forelse($redemptions as $usage)
-            <p>{{ $usage->code }} · Order #{{ $usage->order_id }} · {{ $usage->created_at }}</p>
+            <tr><td>
+                <p>{{ $usage->code }}</p>
+                </td><td>
+                <p>Order #{{ $usage->order_id }} · {{ $usage->created_at }}</p>
+            </td></tr>
         @empty
-            <p>No recorded redemptions.</p>
+            <tr><td colspan="2"><p>No recorded redemptions.</p></td></tr>
         @endforelse
+    </x-admin-table>
         <x-admin-pages :records="$redemptions" />
     @endif
     @endif

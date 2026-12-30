@@ -1,3 +1,21 @@
+## 30 December 2026 | Admin coverage and checkout recovery
+
+### Working with the admin lists
+
+The navy menu opens the current module. On a phone, open Menu first. Choosing another group closes the previous one. Use the page title and highlighted link to confirm where you are. Customer fields and groups belong to Customers, locations to Settings, campaigns to Marketing, and seller balances, statements and voucher drafts to Finance.
+
+Use **Filter** to open the panel. Active means a filter or ordering choice is present. Change the criteria, page size and available ordering, then apply. Use Reset or Clear to return to the module defaults. An export link uses applied filters. Inventory and voucher export buttons submit their filter form. Apply changes first to compare the displayed rows with a download. Some downloads include summary rows or data from the whole matching order. Check each report's scope before using totals.
+
+An Add or Create button is shown only where the operation exists and your role permits it. On edit pages, use the primary action beside the title. Settings groups fields under General, Returns and Display labels. The tabs share one form. Review changes across tabs, enter the current password and confirm. Notification template saving is separate from preview, retry and draft actions. Commission, settlement, payout, inventory, approval, access and password operations retain their own confirmation rules.
+
+### Checkout support
+
+An estimate with pending shipping or GST cannot proceed to payment. Check the offer ID and its effective GST classification, seller GST profile, destination state, delivery PIN and applicable seller or marketplace shipping rule. For paid shipping, check delivery GST too. A serviceability error may require a different address. Never set a zero charge or rate just to remove an error.
+
+For a valid quote, select **Review order** on Delivery, check the addresses, seller groups and total, then continue to Payment. A customer can edit the address or coupon explicitly. After a timeout or connection failure, refresh the quote and compare the new costs before continuing. No available payment method can also mean the order is outside the configured amount, seller or PIN policy. The presence of a valid estimate alone does not guarantee COD.
+
+For the isolated manual fixture, use the hardcover in Browser fixture, Gujarat and PIN 380001. A single paperback totaled INR 94.50 in this run, below the INR 100 COD minimum. Use synthetic identities only. Recreate the disposable manual fixture to pick up the new setup. Existing databases were left untouched.
+
 ## 30 December 2026 | Catalogue administration and product gallery
 
 Open Menu on small screens. Select a navigation group to expand it and close the previous group. On a fresh page, only the group for the current module opens. Use Tab and Enter to navigate and Escape to close the drawer.
@@ -374,3 +392,13 @@ Review scheduled simulations in Campaigns. Missing approval data or revoked perm
 In Notifications select Email and filter by review. An exception during submission or an interrupted email worker can leave delivery uncertain. Automatic recovery leaves these rows untouched. Record the delivery ID, attempt count and time. Ask the authorized operator to reconcile the provider outcome before considering a new message. The manual retry control is limited to failed in-app notices.
 
 A cancelled queued submission can retry with its original revision while the recipient remains eligible. After the retry limit inspect the failure before taking action. A signed-in customer may see a temporary verification error if submission cannot be confirmed. Reset and OTP screens keep the same response for eligible and unknown accounts. Neither response confirms delivery. Never ask for a verification link, reset token or OTP.
+
+
+## Working with admin tables
+
+Use Filter to open the criteria and records-per-page controls. Apply filters before navigating pages. Export buttons appear on supported screens. Check which filters are active before exporting. On a narrow screen, scroll inside the table to see later columns. Keyboard users can focus the table region and scroll with the arrow keys.
+
+- Inventory groups each SKU with its seller and offer ID. The Stock column separates available, on-hand, reserved and damaged units. Reconciliation shows active reservations and the latest count. Use Movement history to inspect a single offer. Product and variant links depend on access.
+- Products keeps Edit and Review in the row. More actions opens the preview option and, for approved products, the storefront link. Close a preview with Escape. Import accepts the existing metadata CSV format. Confirm only after checking the selected file.
+- Seller review opens within the row. Staff access includes a separate permission table. Orders contain payment attempts, line items, adjustments and status changes. Review permissions and financial safeguards still apply.
+- Campaign drafts keep their simulation and archive controls under More actions. Check the selected row and recipient before confirming.

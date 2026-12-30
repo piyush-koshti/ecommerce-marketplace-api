@@ -1,6 +1,10 @@
 <x-admin-shell title="Notifications">
+    <x-slot:actions>
+        <x-admin-form-actions :cancel="route('admin.notices',['topic'=>$topic,'channel'=>$channel])">Save template</x-admin-form-actions>
+    </x-slot:actions>
+    <x-admin-filters>
     <form class="grid gap-3 sm:grid-cols-2">
-        <x-admin-size :reset="true" />
+        <x-admin-size :chronological="true" :reset="true" />
         <label>Event<select name="topic">
             @foreach(array_keys($topics) as $event)<option @selected($event===$topic)>{{ $event }}</option>@endforeach
         </select></label>
@@ -11,6 +15,7 @@
         <label><input type="checkbox" name="event_only" value="1" @checked($eventOnly)> Only this event family (marketing shows simulations)</label>
         <button>Load settings</button>
     </form>
+    </x-admin-filters>
     <section class="my-5 grid gap-4 rounded-xl bg-white p-5 [overflow-wrap:anywhere]">
         <h2 class="font-semibold">{{ ucfirst($topic) }} · {{ $channel }}</h2>
         @if(isset(\App\Services\NoticeEmail::SECURITY[$topic]))
@@ -22,7 +27,7 @@
         @elseif($family !== $topic)
             <p>When disabled, this event uses the active {{ $family }} template or its configured default. Delivery history groups all {{ $family }} events.</p>
         @endif
-        @include('admin.notice-form')
+        @include('admin.notice-form',['editor'=>true])
         @if($channel === 'email' && $current)
             <form method="post" action="{{ route('admin.notices.preview', $current->id) }}" class="grid gap-3">
                 @csrf
@@ -33,11 +38,17 @@
         @endif
         <details>
             <summary>Version history</summary>
-            @forelse($history as $entry)
-                <p>{{ $entry->created_at }} · #{{ $entry->actor_id }} · {{ $entry->active?'Override':'Default' }} · {{ $entry->body }}</p>
-            @empty
-                <p>No overrides recorded.</p>
-            @endforelse
+            <x-admin-table label="Revision" :headings="['Revision', 'Changes']">
+        @forelse($history as $entry)
+            <tr><td>
+                    <p>{{ $entry->created_at }}</p>
+                </td><td>
+                <p>#{{ $entry->actor_id }} · {{ $entry->active?'Override':'Default' }} · {{ $entry->body }}</p>
+            </td></tr>
+        @empty
+            <tr><td colspan="2"><p>No overrides recorded.</p></td></tr>
+        @endforelse
+    </x-admin-table>
             <x-admin-pages :records="$history" />
         </details>
     </section>
@@ -51,17 +62,22 @@
     @if(isset($outcomes['review']))
         <p>Check uncertain submissions with the provider before taking any action. Automatic replay is disabled.</p>
     @endif
-    @forelse($deliveries as $delivery)
-        <p>#{{ $delivery->id }} · {{ $delivery->updated_at }} · {{ $delivery->status }} · Attempts {{ $delivery->attempts }}</p>
-        @if($channel==='in_app' && $delivery->status==='failed')
-            <form method="post" action="{{ route('admin.notices.retry',$delivery->id) }}">
-                @csrf
-                <label>Current password<input required type="password" name="current_password" autocomplete="current-password"></label>
-                <button>Retry in-app delivery #{{ $delivery->id }}</button>
-            </form>
-        @endif
-    @empty
-        <p>No matching deliveries.</p>
-    @endforelse
+    <x-admin-table label="Delivery" :headings="['Delivery', 'Actions']">
+        @forelse($deliveries as $delivery)
+            <tr><td>
+            <p>#{{ $delivery->id }} · {{ $delivery->updated_at }} · <span class="admin-badge" data-state="{{ $delivery->status }}">{{ $delivery->status }}</span> · Attempts {{ $delivery->attempts }}</p>
+                </td><td>
+            @if($channel==='in_app' && $delivery->status==='failed')
+                <form method="post" action="{{ route('admin.notices.retry',$delivery->id) }}">
+                    @csrf
+                    <label>Current password<input required type="password" name="current_password" autocomplete="current-password"></label>
+                    <button>Retry in-app delivery #{{ $delivery->id }}</button>
+                </form>
+            @endif
+            </td></tr>
+        @empty
+            <tr><td colspan="2"><p>No matching deliveries.</p></td></tr>
+        @endforelse
+    </x-admin-table>
     <x-admin-pages :records="$deliveries" />
 </x-admin-shell>

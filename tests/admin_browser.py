@@ -17,6 +17,7 @@ from playwright.sync_api import sync_playwright, expect
 
 
 def check_campaign(page, origin, password, env):
+    page.locator('[data-filter-toggle]').click()
     page.locator('select[name=topic]').select_option(label="marketing")
     page.get_by_role("button", name="Load settings").click()
     expect(page.get_by_text("Draft email preview only.", exact=False)).to_be_visible()
@@ -42,11 +43,13 @@ def check_campaign(page, origin, password, env):
     page.get_by_role("button", name="Save draft", exact=True).click()
     page.get_by_role("button", name="Confirm", exact=True).click()
     expect(page.get_by_text("Campaign draft saved.")).to_be_visible()
-    page.locator("article input[name=current_password]").fill(password)
+    page.locator("tbody .admin-more summary").click()
+    page.locator("tbody input[name=current_password]").fill(password)
     page.get_by_role("button", name="Test in memory").click()
     page.get_by_role("button", name="Confirm", exact=True).click()
     expect(page.get_by_text("Test captured in memory. No external message sent.")).to_be_visible()
-    page.locator("article input[name=current_password]").fill(password)
+    page.locator("tbody .admin-more summary").click()
+    page.locator("tbody input[name=current_password]").fill(password)
     page.get_by_label("Eligible customer ID for queue test").fill("2")
     page.get_by_role("button", name="Queue simulation").click()
     page.get_by_role("button", name="Confirm", exact=True).click()
@@ -105,7 +108,7 @@ def check(page, origin, password, width, env):
 
     def navigate(label):
         open_navigation()
-        target = page.locator('#administration').get_by_text(label, exact=True)
+        target = page.locator('#administration a').filter(has_text=re.compile(r'^' + re.escape(label) + r'$'))
         if not target.is_visible():
             target.locator('..').locator('summary').click()
         target.click()
@@ -166,12 +169,14 @@ def check(page, origin, password, width, env):
             expect(page.get_by_text("Seller group Books", exact=True)).to_be_visible()
         if link == "Notifications" and width == 390:
             check_campaign(page, origin, password, env)
-            page.locator("article input[name=current_password]").fill(password)
+            page.locator("tbody .admin-more summary").click()
+            page.locator("tbody input[name=current_password]").fill(password)
             page.get_by_role("button", name="Archive draft").click()
             page.get_by_role("button", name="Confirm", exact=True).click()
             expect(page.get_by_text("Campaign archived.", exact=True)).to_be_visible()
             expect(page.get_by_role("button", name="Test in memory")).to_have_count(0)
         if link == "Marketing":
+            page.locator('[data-filter-toggle]').click()
             page.get_by_label("Cart inactivity before").fill("2000-01-01")
             if width == 390:
                 page.get_by_label("Audience group").select_option(label="Readers")
@@ -282,11 +287,13 @@ def check(page, origin, password, width, env):
                     page.locator(f'textarea[name="directory[{key}]"]').fill(value)
                 page.locator("select[name=length_unit]").select_option("in")
                 page.locator("select[name=weight_unit]").select_option("g")
+                page.locator('[aria-controls=returns]').click()
                 page.locator('select[name="return_reasons[faulty]"]').select_option("required")
-                page.get_by_text("Stock and order display labels, returns and actions", exact=True).click()
+                page.locator('[aria-controls=labels]').click()
                 page.locator('input[name="display_labels[confirmed][label]"]').fill("Accepted QA")
                 page.locator('input[name="display_labels[return_accepted][label]"]').fill("Awaiting QA parcel")
                 page.locator('input[name="display_labels[refund_completed][label]"]').fill("Refund recorded")
+                page.locator('[aria-controls=general]').click()
                 page.locator('input[name="brand_name"]').fill("QA Marketplace")
                 page.get_by_label("Current password").fill(password)
                 page.get_by_role("button", name="Save settings").click()
@@ -305,6 +312,8 @@ def check(page, origin, password, width, env):
                     page.get_by_role("button", name="Confirm", exact=True).click()
                     expect(page.get_by_role("status")).to_have_text("Marketplace settings saved.")
                     page.goto(origin + "/admin/products")
+                    page.locator('[data-review]').first.click()
+                    page.get_by_role('button', name='Variants and Seller Offers').click()
                     expect(page.locator("main")).to_contain_text(f"Length 254 mm / Weight {expected} {unit}")
                     page.goto(origin + "/admin/settings")
             page.get_by_role("link", name="Manage store locations").click()
@@ -331,7 +340,7 @@ def check(page, origin, password, width, env):
             expect(page.locator("main")).to_contain_text("Length 25.4 cm / Weight 1 kg" if width == 390 else "Length 10 in / Weight 1000 g")
             page.get_by_text('Back to Products').click()
             if width == 390:
-                page.locator("[data-dialog]").click()
+                page.locator("[data-dialog=metadata-import]").click()
                 page.locator('input[name="sheet"]').set_input_files({"name":"seo.csv","mimeType":"text/csv","buffer":b"id,meta_title,meta_description\n1,Edited in browser,Summary\n"})
                 page.get_by_role("button", name="Import metadata", exact=True).click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
@@ -485,13 +494,15 @@ def manual_password():
 def run(directory, analytics=False):
     if Path("bootstrap/cache/config.php").exists():
         raise RuntimeError("Use uncached QA configuration")
+    views = Path(directory, "views")
+    views.mkdir()
     db = Path(directory, "browser.sqlite")
     db.touch(exist_ok=False)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         address = "127.0.0.1:" + str(sock.getsockname()[1])
     origin = "http://" + address
-    env = dict(os.environ, DB_CONNECTION="sqlite", DB_DATABASE=str(db), QA_BROWSER_DATABASE=str(db.resolve()), DB_URL="(null)",
+    env = dict(os.environ, VIEW_COMPILED_PATH=str(views.resolve()), DB_CONNECTION="sqlite", DB_DATABASE=str(db), QA_BROWSER_DATABASE=str(db.resolve()), DB_URL="(null)",
                APP_CONFIG_CACHE=str(db.parent / "config.php"), SESSION_CONNECTION="sqlite",
                APP_ENV="testing", APP_DEBUG="false", APP_URL=origin, SESSION_DRIVER="database",
                SESSION_DOMAIN="(null)", SESSION_SECURE_COOKIE="true" if analytics else "false", MAIL_MAILER="array",

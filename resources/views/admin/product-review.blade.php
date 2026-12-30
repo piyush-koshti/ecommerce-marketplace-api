@@ -24,7 +24,9 @@
             @endforeach
         </section>
         <section id="offers">
+            <x-admin-table label="Variants and seller offers" :headings="['Variant','Seller offers and inventory']">
                 @forelse($record->variants as $variant)
+                    <tr><td>
                     <h2 id="variant-{{ $variant->id }}" class="font-semibold">{{ $variant->name }} (#{{ $variant->id }})</h2>
                     @if($measurements = \App\Support\ProductMeasurements::describe($variant,$displayUnits))
                         <p>{{ $measurements }}</p>
@@ -33,7 +35,9 @@
                     @foreach($variant->attribute_values ?? [] as $option=>$value)
                         <p>{{ $option }} / {{ is_scalar($value) ? $value : json_encode($value) }}</p>
                     @endforeach
-                    @foreach($variant->offers as $offer)
+                    </td><td>
+                    @forelse($variant->offers as $offer)
+                        <div class="border-b border-slate-200 py-3 last:border-0">
                         <p>Seller #{{ $offer->seller_account_id }} · {{ $offer->seller_sku }} · {{ $offer->price }} · {{ $offer->status }}</p>
                         @if($offer->relationLoaded('inventory'))
                             @if($offer->inventory)
@@ -51,10 +55,15 @@
                                 <button>{{ $offer->status === 'active' ? 'Suspend offer' : 'Release to seller as inactive' }}</button>
                             </form>
                         @endif
-                    @endforeach
+                        </div>
+                    @empty
+                        No offers.
+                    @endforelse
+                    </td></tr>
                 @empty
-                    <p>No variants.</p>
+                    <tr><td colspan="2">No variants.</td></tr>
                 @endforelse
+            </x-admin-table>
         </section>
         <section id="images">
             @forelse($record->media as $image)

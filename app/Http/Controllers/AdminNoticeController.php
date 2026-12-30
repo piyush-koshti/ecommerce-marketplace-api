@@ -58,7 +58,7 @@ class AdminNoticeController extends Controller
         $rows = DB::table('notice_templates')->where('channel', 'email')
             ->whereIn('topic', array_merge($keys, array_map(fn (string $key): string => 'draft_'.$key, $keys)))
             ->when($request->filled('search'), fn ($q) => $q->where(fn ($match) => $match->where('topic', 'like', '%'.$request->input('search').'%')->orWhere('template_name', 'like', '%'.$request->input('search').'%')))
-            ->latest('id')->paginate(AdminPagination::size())->withQueryString();
+            ->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size())->withQueryString();
 
         return view('admin.email-templates', compact('rows', 'topics'));
     }
@@ -99,7 +99,7 @@ class AdminNoticeController extends Controller
         $draft = isset(self::DRAFTS[$topic]);
         $emailOnly = isset((OrderNotices::EMAIL_EVENTS + NoticeEmail::SECURITY)[$topic]);
         $channel = $draft || $emailOnly ? 'email' : $filters['channel'] ?? 'in_app';
-        $history = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->paginate(AdminPagination::size(), ['*'], 'history')->withQueryString();
+        $history = DB::table('notice_templates')->where(compact('topic', 'channel'))->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size(), ['*'], 'history')->withQueryString();
         $current = DB::table('notice_templates')->where(compact('topic', 'channel'))->latest('id')->first();
         $body = $current->body ?? $topics[$topic];
         $samples = CampaignPreview::SAMPLES;
@@ -119,7 +119,7 @@ class AdminNoticeController extends Controller
             }
         }
         $outcomes = (clone $query)->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
-        $deliveries = $query->when($request->filled('status'), fn ($query) => $query->where('status', $filters['status']))->latest('id')->paginate(AdminPagination::size(), ['id', 'status', 'attempts', 'created_at', 'updated_at'])->withQueryString();
+        $deliveries = $query->when($request->filled('status'), fn ($query) => $query->where('status', $filters['status']))->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size(), ['id', 'status', 'attempts', 'created_at', 'updated_at'])->withQueryString();
 
         return view('admin.notices', compact('emailOnly', 'draft', 'topics', 'topic', 'family', 'channel', 'channels', 'current', 'body', 'preview', 'history', 'deliveries', 'samples', 'outcomes', 'eventOnly'));
     }
@@ -199,7 +199,7 @@ class AdminNoticeController extends Controller
         $groups = DB::table('customer_groups')->where('active', true)->orderBy('name')->get();
         $campaigns = DB::table('marketing_campaigns as c')->join('notice_templates as t', 'c.template_id', '=', 't.id')->leftJoin('customer_groups as g', 'g.id', '=', 'c.group_id')
             ->when(isset($filters['group']), fn ($query) => $query->where('c.group_id', $filters['group']))
-            ->latest('c.id')->paginate(AdminPagination::size(), ['c.*', 't.subject', 't.body', 't.topic', 'g.name as audience'])->withQueryString();
+            ->orderBy('c.id', AdminPagination::direction())->paginate(AdminPagination::size(), ['c.*', 't.subject', 't.body', 't.topic', 'g.name as audience'])->withQueryString();
         $samples = CampaignPreview::SAMPLES;
 
         $attempts = DB::table('notice_deliveries')->where('channel', CampaignPreview::CHANNEL)->whereIn('event_key', $campaigns->pluck('id')->map(fn ($id) => (string) $id));

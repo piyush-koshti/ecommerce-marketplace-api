@@ -8,9 +8,15 @@
         <p>{{ $record->created_at }} · {{ $record->payment_method }} · {{ $record->payment_status }}</p>
         <p>Subtotal {{ $record->subtotal }} · Discount {{ $record->discount_total }} · Tax {{ $record->tax_total }} · Shipping {{ $record->shipping_total }}</p>
         <strong>Order total {{ $record->currency }} {{ $record->grand_total }}</strong>
-        @foreach($record->paymentIntents as $attempt)
-            <p>Payment attempt #{{ $attempt->id }} · {{ $attempt->provider }} · {{ $attempt->status }} · {{ $attempt->created_at }}</p>
-        @endforeach
+        <x-admin-table label="Payment attempts" :headings="['Attempt', 'Provider', 'Status and date']">
+        @forelse($record->paymentIntents as $attempt)
+            <tr><td>
+            <p>Payment attempt #{{ $attempt->id }}</p></td><td><p>{{ $attempt->provider }}</p></td><td><p>{{ $attempt->status }} · {{ $attempt->created_at }}</p>
+            </td></tr>
+        @empty
+            <tr><td colspan="3">No payment attempts recorded.</td></tr>
+        @endforelse
+        </x-admin-table>
         @if($canDocument)
             @foreach(['Shipping'=>$record->shipping_address_snapshot,'Billing'=>$record->billing_address_snapshot] as $label=>$address)
                 <p>{{ $label }} · {{ collect($address)->only(['address_line_1','address_line_2','city','state','postal_code','country_code'])->filter()->implode(', ') ?: 'Snapshot unavailable' }}</p>
@@ -25,8 +31,10 @@
                     <button>Download seller invoice</button>
                 </form>
             @endif
-            @foreach($group->items as $item)
-                <p>{{ $item->product_name }} · {{ $item->variant_name }} · {{ $item->quantity }} × {{ $item->unit_price }} · Line total {{ $item->line_total }}</p>
+            <x-admin-table label="Items" :headings="['Product and variant', 'Quantity and totals']">
+            @forelse($group->items as $item)
+                <tr><td>
+                <p>{{ $item->product_name }} · {{ $item->variant_name }}</p></td><td><p>{{ $item->quantity }} × {{ $item->unit_price }} · Line total {{ $item->line_total }}</p>
                 @if(isset($item->tax_snapshot['discount'],$item->tax_snapshot['taxable_amount'],$item->tax_snapshot['cgst'],$item->tax_snapshot['sgst'],$item->tax_snapshot['utgst'],$item->tax_snapshot['igst']))
                     <p>Line discount {{ $item->tax_snapshot['discount'] }} · Taxable {{ $item->tax_snapshot['taxable_amount'] }}
                         @foreach(['cgst','sgst','utgst','igst'] as $component)
@@ -51,7 +59,11 @@
                         @endif
                     </section>
                 @endif
-            @endforeach
+                </td></tr>
+            @empty
+                <tr><td colspan="2">No items recorded.</td></tr>
+            @endforelse
+            </x-admin-table>
             @forelse($group->shipments as $shipment)
                 <x-parcel-summary :shipment="$shipment">
                     @if($canDocument && in_array($group->status,['packed','shipped'],true) && in_array($shipment->status,['created','in_transit'],true) && !$shipment->delivered_at)
@@ -86,8 +98,12 @@
                     <button>Review cancellation</button>
                 </form>
             @endif
-            @foreach($adjustments->get($group->id,[]) as $case)
+            <x-admin-table label="Adjustments" :headings="['Case', 'Review and documents']">
+            @forelse($adjustments->get($group->id,[]) as $case)
+                <tr><td>
+                <p>{{ $case->created_at }} · {{ $case->kind }} · {{ $case->status }} · {{ $record->currency }} {{ number_format($case->amount_minor / 100,2) }}</p>
                 <p>Units restored for case #{{ $case->id }} · {{ $restored->get($case->id, 0) }}</p>
+                </td><td>
                 @if($canDocument)
                     @if($case->has_evidence)
                         <a href="{{ route('admin.case.evidence', $case->id) }}">Download evidence for case #{{ $case->id }}</a>
@@ -136,13 +152,23 @@
                         <button>Download credit note #{{ $case->id }}</button>
                     </form>
                 @endif
-                <p>{{ $case->created_at }} · {{ $case->kind }} · {{ $case->status }} · {{ $record->currency }} {{ number_format($case->amount_minor / 100,2) }}</p>
-            @endforeach
+
+                </td></tr>
+            @empty
+                <tr><td colspan="2">No adjustments recorded.</td></tr>
+            @endforelse
+            </x-admin-table>
         @endforeach
         <h2 class="font-semibold">Status history</h2>
-        @foreach($record->histories as $change)
-            <p>{{ $record->sellerOrders->find($change->seller_order_id)?->seller_order_number }} {{ $change->created_at }} · {{ $change->from_status }} → {{ $change->to_status }}</p>
-        @endforeach
+        <x-admin-table label="Status changes" :headings="['Order and date', 'Transition']">
+        @forelse($record->histories as $change)
+            <tr><td>
+            <p>{{ $record->sellerOrders->find($change->seller_order_id)?->seller_order_number }} {{ $change->created_at }}</p></td><td><p>{{ $change->from_status }} → {{ $change->to_status }}</p>
+            </td></tr>
+        @empty
+            <tr><td colspan="2">No status changes recorded.</td></tr>
+        @endforelse
+        </x-admin-table>
         @isset($publishedNotes)
             @foreach($publishedNotes->get($record->id,[]) as $published)
                 <p class="wrap-anywhere">Published {{ $published->created_at }} &middot; {{ $published->body }}</p>

@@ -1390,7 +1390,7 @@ class ShoppingCheckoutOrdersTest extends TestCase
             ]], JSON_THROW_ON_ERROR),
             'created_at' => now(),
         ]);
-        $this->actingAs($warehouse, 'web')->withoutVite()->get('/admin/inventory?state=low')->assertOk()->assertSee('Available 1')->assertSee('Ready <now>')->assertSee('<b>Available</b>')->assertDontSee('<b>Available</b>', false)->assertSee('Review required')->assertDontSee($other->seller_sku);
+        $this->actingAs($warehouse, 'web')->withoutVite()->get('/admin/inventory?state=low')->assertOk()->assertSee('<th scope="col">Reconciliation</th>', false)->assertSee('Available 1')->assertSee('Ready <now>')->assertSee('<b>Available</b>')->assertDontSee('<b>Available</b>', false)->assertSee('Review required')->assertDontSee($other->seller_sku);
         $this->get('/admin/inventory?state=empty')->assertOk()->assertSee('Out of stock')->assertDontSee('Obsolete')->assertSee($other->seller_sku)->assertDontSee('=unsafe');
         $this->get('/admin/inventory?state=available')->assertOk()->assertSeeInOrder(['Out of stock', 'Ready <now>'])
             ->assertSee('=unsafe')->assertDontSee($other->seller_sku);

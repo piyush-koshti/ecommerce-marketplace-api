@@ -102,6 +102,9 @@
     @if(request()->routeIs('admin.*.create','admin.*.edit'))
         <p class="mb-4 text-sm text-slate-600">Fields marked * are required.</p>
     @endif
+    @foreach(['edit','view','delete','review','approve','reject','history','reset','save','print','more','plus','filter','upload','download'] as $icon)
+        <template id="action-{{ $icon }}"><x-admin-icon :name="$icon" /></template>
+    @endforeach
     {{ $slot }}
     <dialog class="m-auto max-w-sm rounded-xl bg-white p-6 shadow-xl backdrop:bg-slate-900/60" aria-labelledby="confirmation-title" id="confirmation">
         <button type="button" class="float-right" data-close title="Close" aria-label="Close">&times;</button>

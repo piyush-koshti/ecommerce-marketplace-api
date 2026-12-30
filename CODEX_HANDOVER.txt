@@ -1,3 +1,22 @@
+Admin table standardization | 30 December 2026 | development 5854973
+
+Final isolated SQLite regression passed 233 tests with 4,094 assertions. The previous baseline was 233 with 4,093. The extra assertion checks the Inventory reconciliation column. The final focused run passed 14 tests with 295 assertions and overlaps the full suite. HTTPS Chromium passed 87 authenticated cases at five widths. The local screenshot index contains 989 PNG files, including comparison and intermediate states. Acceptance remains 43/44 and 359/366.
+
+The existing 52 modified files were retained. Review the 34-file change inventory and the 53-screen matrix at the top of ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md. Include the untracked resources/views/components/admin-table.blade.php when reviewing. No staging or commit. The pending local migration remains separate. No development database, .env, dependency or workbook changes. Acceptance remains 43/44 and 359/366. Use the private local screenshot folder storage/app/admin-qa. Confirm visual preferences on a populated admin before sign-off. Suggested commit message is feat(admin): standardize record tables, inventory reconciliation and product actions.
+
+30 December 2026 | Recovered and verified | development 5854973
+
+Recovered development at 5854973. Implemented checkout quote recovery and synthetic delivery and GST fixtures, centered lightbox controls and standardized admin pages using the Products toolbar. The final isolated PHPUnit regression passed 233 tests with 4,093 assertions. The admin sweep passed 87 authenticated cases plus a separate login layout check. Guest and member checkout reached Payment at 390, 768 and 1440 px. Separate missing-tax and missing-shipping fixtures blocked payment. See ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md for the full path inventory and PHASE_15_FINAL_QA_REPORT.md for limitations and evidence.
+
+Original acceptance remains 43/44 and supplementary acceptance 359/366. No additional requirement was marked complete. Razorpay webhook integration, eight Composer advisory reviews, production infrastructure and provider approvals remain separate pending work.
+
+The manual QA base fixture lacked shipping and GST rules. Its estimate was valid as an estimate. Expiry reproduced the Address reset. The immediate click by itself did not. Recreate the isolated QA_JOURNEY=manual fixture for the new setup. Use the hardcover with Gujarat PIN 380001 for COD. A single paperback was below the existing INR 100 minimum. No development database, .env or global settings changed.
+
+Recovered ui-full.log, ui-matrix.log and ui-ADMIN.log with exit 0. No interrupted regression remains. The final bundle passed the four checkout rechecks. The private archive storage/app/private/qa-admin-checkout.zip contains 229 verified PNG files, including 35 refreshed checkout captures. No staging, commit, push, merge or deployment. Owner review is pending.
+
+Suggested commit message
+fix: preserve checkout progress, center gallery controls and standardize admin workflows
+
 30 December 2026 | Admin and gallery handover
 
 The starting tree was clean on development at 130b405. All six requested areas are implemented locally. The shared admin navigation, toolbar, import modal, customer feedback list, staff review page, management form headers, storefront gallery and modal handling are ready for owner review.

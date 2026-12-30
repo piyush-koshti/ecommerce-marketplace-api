@@ -48,9 +48,9 @@ class AdminVoucherController extends Controller
             return app(MarketplaceExport::class)->download($export, $columns, 'voucher-drafts', $filters['format']);
         }
         $totals = (clone $query)->select(['currency', 'synthetic'])->selectRaw('COUNT(*) as drafts,SUM(value_minor) as face_total')->groupBy('currency', 'synthetic')->get();
-        $vouchers = $query->latest('id')->paginate(AdminPagination::size())->withQueryString();
+        $vouchers = $query->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size())->withQueryString();
         $spent = DB::table('gift_voucher_redemptions')->whereIn('voucher_id', $vouchers->pluck('id'))->groupBy('voucher_id')->selectRaw('voucher_id,sum(amount_minor) as spent')->pluck('spent', 'voucher_id');
-        $history = isset($filters['voucher']) && $vouchers->isNotEmpty() ? DB::table('gift_voucher_redemptions')->where('voucher_id', $filters['voucher'])->latest('id')->paginate(AdminPagination::size(), ['created_at', 'amount_minor', 'remaining_minor'], 'journal')->withQueryString() : null;
+        $history = isset($filters['voucher']) && $vouchers->isNotEmpty() ? DB::table('gift_voucher_redemptions')->where('voucher_id', $filters['voucher'])->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size(), ['created_at', 'amount_minor', 'remaining_minor'], 'journal')->withQueryString() : null;
 
         $template = DB::table('notice_templates')->where('topic', 'gift_voucher')->where('channel', 'email')->whereNotNull('subject')->whereNotNull('template_name')->latest('id')->value('id');
         $previews = DB::table('notice_deliveries')->where('channel', GiftVouchers::PREVIEW)->whereIn('event_key', $vouchers->pluck('id')->map(fn ($id) => (string) $id))->pluck('status', 'event_key');

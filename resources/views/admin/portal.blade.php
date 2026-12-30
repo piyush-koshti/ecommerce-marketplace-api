@@ -32,11 +32,20 @@
         <a class="underline" href="{{ route('admin.orders',['customer'=>$account->id]) }}">View order details</a>
     </section>
     <h2 class="mb-3 text-lg font-semibold">Orders, cancellations and returns · current status</h2>
+    <x-admin-filters>
+        <form class="grid gap-4">
+            <x-admin-size :chronological="true" :reset="true" />
+            <button>Apply filters</button>
+        </form>
+    </x-admin-filters>
+    <x-admin-table label="Customer history" :headings="['Recorded','Order','Event','Status']">
     @forelse($events as $event)
-        <p class="mb-2 break-words rounded-lg bg-white p-4">{{ $event->created_at }} · {{ $event->order_number }} · {{ $event->kind }} · {{ $event->status }}</p>
+        <tr><td>{{ $event->created_at }}</td><td>{{ $event->order_number }}</td>
+            <td>{{ $event->kind }}</td><td><x-admin-badge :state="$event->status" /></td></tr>
     @empty
-        <p>No order activity.</p>
+        <tr><td colspan="4">No order activity.</td></tr>
     @endforelse
+    </x-admin-table>
     <x-admin-pages :records="$events" />
 @elseif(isset($customers))
     <p>Only accounts without staff or seller access appear here.</p>
@@ -45,8 +54,15 @@
         <a class="my-4 block underline" href="{{ route('admin.groups.index') }}">Manage customer groups</a>
     @endif
     <x-admin-filters>
+        <x-slot:exports>
+            @if(auth()->user()->hasAdminPermission('reports.view'))
+            @foreach(['csv','xlsx'] as $format)
+            <a href="{{ route('admin.customers', request()->only(['group','status','search','customer_id']) + ['format'=>$format]) }}"><x-admin-icon name="download" /> {{ strtoupper($format) }}</a>
+            @endforeach
+            @endif
+        </x-slot:exports>
     <form class="my-5 flex flex-wrap items-end gap-4">
-        <x-admin-size />
+        <x-admin-size :chronological="true" />
         <label>Customer group<select name="group" class="block rounded border bg-white p-3">
             <option value="">All groups</option>
             <option value="0" @selected(request('group')==='0')>No group</option>
@@ -64,66 +80,65 @@
         <button>Apply Filters</button> <a class="underline" href="{{ request()->url() }}">Clear Filters</a>
     </form>
     </x-admin-filters>
-    @if(auth()->user()->hasAdminPermission('reports.view'))
-        <p class="mb-4">Export filtered group counts
-            @foreach(['csv','xlsx'] as $format)
-                <a class="mx-2 underline" href="{{ route('admin.customers', request()->only(['group','status','search','customer_id']) + ['format'=>$format]) }}">{{ strtoupper($format) }}</a>
-            @endforeach
-        </p>
-    @endif
     @php($canUpdate = auth()->user()->hasAdminPermission('customers.update'))
-    @forelse($customers as $customer)
-        <article class="mb-3 rounded-xl bg-white p-5">
+    <x-admin-table label="Customer" :headings="['Customer', 'Group', 'Account and actions']">
+        @forelse($customers as $customer)
+            <tr><td>
             <h2 class="break-words font-semibold">#{{ $customer->id }} · {{ $customer->name }}</h2>
-            <p>Group {{ $groups->get($customer->group_id ?? $defaultGroup)?->name ?? 'None' }} {{ $customer->group_id ? '(assigned)' : '(automatic)' }}</p>
-            @if($canUpdate)
-                <form method="post" action="{{ route('admin.groups.assign',$customer->id) }}" class="my-3 flex flex-wrap items-end gap-3">
-                    @csrf
-                    @method('PATCH')
-                    <input type="hidden" name="previous" value="{{ $customer->group_id ?? 0 }}">
-                    <label>Assignment for #{{ $customer->id }}<select name="group_id" class="block rounded border p-3">
-                        <option value="">Follow default</option>
-                        @foreach($groups as $group)
-                            @if($group->active || $customer->group_id===$group->id)
-                                <option value="{{ $group->id }}" @selected($customer->group_id===$group->id)>{{ $group->name }}{{ $group->active ? '' : ' (inactive)' }}</option>
-                            @endif
-                        @endforeach
-                    </select></label>
-                    <button>Update assignment</button>
-                </form>
-            @endif
-            <p>{{ $customer->suspended_at ? 'Suspended' : 'Active' }} · {{ $customer->email_verified_at ? 'Email verified' : 'Email unverified' }}</p>
-                <p>Registered {{ $customer->created_at }}</p>
-                @foreach($customer->addresses as $address)
-                    <p>{{ $address->city }}, {{ $address->state }} · {{ $address->postal_code }} · {{ $address->country_code }}</p>
-                @endforeach
-                <a class="underline" href="{{ route('admin.customer.history',$customer) }}">Order and return history</a>
-                <x-admin-notes subject="customer" :record="$customer->id" :notes="$notes->get($customer->id, [])" />
-            @if($canUpdate)
-                <details class="mt-3">
-                    <summary class="cursor-pointer">{{ $customer->suspended_at ? 'Activate' : 'Suspend' }} account</summary>
-                    <form class="mt-4 grid max-w-md gap-3" method="post" action="{{ route('admin.customers.update', $customer) }}">
+                </td><td>
+                <p>Group {{ $groups->get($customer->group_id ?? $defaultGroup)?->name ?? 'None' }} {{ $customer->group_id ? '(assigned)' : '(automatic)' }}</p>
+                @if($canUpdate)
+                    <form method="post" action="{{ route('admin.groups.assign',$customer->id) }}" class="my-3 flex flex-wrap items-end gap-3">
                         @csrf
                         @method('PATCH')
-                        <input type="hidden" name="status" value="{{ $customer->suspended_at ? 'active' : 'suspended' }}">
-                        <label>Your password<input name="current_password" type="password" autocomplete="current-password" required></label>
-                        <button>Confirm {{ $customer->suspended_at ? 'activation' : 'suspension' }} for #{{ $customer->id }}</button>
+                        <input type="hidden" name="previous" value="{{ $customer->group_id ?? 0 }}">
+                        <label>Assignment for #{{ $customer->id }}<select name="group_id" class="block rounded border p-3">
+                            <option value="">Follow default</option>
+                            @foreach($groups as $group)
+                                @if($group->active || $customer->group_id===$group->id)
+                                    <option value="{{ $group->id }}" @selected($customer->group_id===$group->id)>{{ $group->name }}{{ $group->active ? '' : ' (inactive)' }}</option>
+                                @endif
+                            @endforeach
+                        </select></label>
+                        <button>Update assignment</button>
                     </form>
-                </details>
-            @endif
-        </article>
-    @empty
-        <p>No matching customers.</p>
-    @endforelse
+                @endif
+                </td><td>
+                <p><span class="admin-badge">{{ $customer->suspended_at ? 'Suspended' : 'Active' }}</span> · {{ $customer->email_verified_at ? 'Email verified' : 'Email unverified' }}</p>
+                    <p>Registered {{ $customer->created_at }}</p>
+                    @foreach($customer->addresses as $address)
+                        <p>{{ $address->city }}, {{ $address->state }} · {{ $address->postal_code }} · {{ $address->country_code }}</p>
+                    @endforeach
+                    <a class="underline" href="{{ route('admin.customer.history',$customer) }}">Order and return history</a>
+                    <x-admin-notes subject="customer" :record="$customer->id" :notes="$notes->get($customer->id, [])" />
+                @if($canUpdate)
+                    <details class="mt-3">
+                        <summary class="cursor-pointer">{{ $customer->suspended_at ? 'Activate' : 'Suspend' }} account</summary>
+                        <form class="mt-4 grid max-w-md gap-3" method="post" action="{{ route('admin.customers.update', $customer) }}">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="status" value="{{ $customer->suspended_at ? 'active' : 'suspended' }}">
+                            <label>Your password<input name="current_password" type="password" autocomplete="current-password" required></label>
+                            <button>Confirm {{ $customer->suspended_at ? 'activation' : 'suspension' }} for #{{ $customer->id }}</button>
+                        </form>
+                    </details>
+                @endif
+            </td></tr>
+        @empty
+            <tr><td colspan="3"><p>No matching customers.</p></td></tr>
+        @endforelse
+    </x-admin-table>
     <x-admin-pages :records="$customers" />
 @elseif(isset($audits))
+    <x-admin-filters>
     <form class="mb-6 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <x-admin-size :reset="true" />
+        <x-admin-size :chronological="true" :reset="true" />
         @foreach(['actor_id'=>'number','action'=>'text','module'=>'text','from'=>'date','until'=>'date'] as $key=>$type)
             <label>{{ str($key)->headline() }}<input type="{{ $type }}" name="{{ $key }}" value="{{ is_string(request($key)) ? request($key) : '' }}"></label>
         @endforeach
         <button>Filter activity</button>
     </form>
+    </x-admin-filters>
     <div class="mb-4 overflow-x-auto rounded-xl bg-white p-4" tabindex="0" role="region" aria-label="Audit records">
         <table class="w-full whitespace-nowrap text-left text-sm [&_td]:p-3 [&_th]:p-3">
             <thead><tr><th>Time</th><th>Actor ID</th><th>Action</th><th>References</th><th>Transition</th><th>HTTP</th></tr></thead>
@@ -143,6 +158,14 @@
     <x-admin-pages :records="$audits" />
 @else
     @if(isset($metrics['Orders']) || $finance)
+    <x-admin-filters>
+        <x-slot:exports>
+            @if($finance && !request()->filled('seller_account_id') && auth()->user()->hasAdminPermission('reports.view'))
+            @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
+            <a href="{{ route('admin.home', [...request()->only('from','until'),'conversion'=>$format]) }}"><x-admin-icon name="download" /> Conversion {{ $label }}</a>
+            @endforeach
+            @endif
+        </x-slot:exports>
         <form class="mb-6 flex flex-wrap items-end gap-4">
         <x-admin-size />
             <label>Orders created from<input type="date" name="from" value="{{ request('from') }}"></label>
@@ -152,6 +175,7 @@
             <a class="underline" href="{{ route('admin.home') }}">Clear order filters</a>
             <p class="w-full">Dates include both days in {{ config('app.timezone') }}. Order counts and financial snapshots exclude shared orders when a seller is selected. Other dashboard counts are marketplace-wide.</p>
         </form>
+    </x-admin-filters>
     @endif
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         @foreach($metrics as $label=>$count)
@@ -174,11 +198,6 @@
                 <p>First recorded visit {{ $finance['coverage'] }}. Coverage may be partial. Conversion counts visits starting in each period with at least one resulting order, including later placements.</p>
             @else
                 <p>Visitor statistics unavailable. No measured sessions.</p>
-            @endif
-            @if(!request()->filled('seller_account_id') && auth()->user()->hasAdminPermission('reports.view'))
-                @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
-                    <a class="mr-3 underline" href="{{ route('admin.home', [...request()->only('from','until'),'conversion'=>$format]) }}">Conversion {{ $label }}</a>
-                @endforeach
             @endif
             @foreach($finance['comparison'] as $period)
                 <section aria-label="{{ $loop->first ? 'Selected period' : 'Previous period' }}" class="my-3 rounded-lg border border-line p-3">
@@ -241,20 +260,34 @@
                     @endif
                 </div>
             @endif
-            @foreach($finance['sellers'] as $seller)
+            <x-admin-table label="Seller balances" :headings="['Seller','Actions']">
+            @forelse($finance['sellers'] as $seller)
+                <tr><td>{{ $seller->legal_business_name }}</td><td>
                 <a class="underline" href="{{ route('admin.home',['balance_seller'=>$seller->id]+request()->only('from','until','balances','seller_account_id')) }}">#{{ $seller->id }} · {{ $seller->legal_business_name }}</a>
-            @endforeach
+                </td></tr>
+            @empty
+                <tr><td colspan="2">No matching sellers.</td></tr>
+            @endforelse
+            </x-admin-table>
             {{ $finance['sellers']->links() }}
         </section>
     @endif
-    @foreach($registrations as $row)
-        @if($loop->first)<h2 class="mb-3 text-xl font-semibold">Recent seller registrations</h2>@endif
-        <p class="mb-3 break-words">{{ $row->created_at }} · {{ $row->legal_business_name }} · {{ $row->status }}</p>
-    @endforeach
-    @foreach($activity as $row)
-        @if($loop->first)<h2 class="mb-3 text-xl font-semibold">Recent staff activity</h2>@endif
-        <p class="mb-3 break-words">{{ $row->created_at }} · #{{ $row->actor_id }} · {{ $row->action }}</p>
-    @endforeach
+    @if(count($registrations))
+        <h2 class="mb-3 text-xl font-semibold">Recent seller registrations</h2>
+        <x-admin-table label="Recent seller registrations" :headings="['Date','Seller','Status']">
+            @foreach($registrations as $row)
+                <tr><td>{{ $row->created_at }}</td><td>{{ $row->legal_business_name }}</td><td><x-admin-badge :state="$row->status" /></td></tr>
+            @endforeach
+        </x-admin-table>
+    @endif
+    @if(count($activity))
+        <h2 class="mb-3 text-xl font-semibold">Recent staff activity</h2>
+        <x-admin-table label="Recent staff activity" :headings="['Date','Staff','Action']">
+            @foreach($activity as $row)
+                <tr><td>{{ $row->created_at }}</td><td>#{{ $row->actor_id }}</td><td>{{ $row->action }}</td></tr>
+            @endforeach
+        </x-admin-table>
+    @endif
     @if(isset($metrics['Orders']))
         <section class="mb-6 rounded-xl bg-white p-6">
             <h2 class="mb-4 text-xl font-semibold">Recent orders</h2>
@@ -268,7 +301,7 @@
                                     <a class="underline" href="{{ route('admin.orders', ['search' => $order->order_number]) }}">{{ $order->order_number }}</a>
                                 </th>
                                 <td class="pr-3">{{ $order->created_at }}</td>
-                                <td>{{ $order->status }}</td>
+                                <td><span class="admin-badge">{{ $order->status }}</span></td>
                             </tr>
                         @empty
                             <tr><td colspan="3">No orders in this period.</td></tr>

@@ -84,10 +84,10 @@ class SupportTicketController extends Controller
         foreach (array_filter($filters) as $key => $value) {
             $query->where($key === 'ticket' ? 'id' : $key, $value);
         }
-        $tickets = $query->latest('updated_at')->latest('id')->paginate(AdminPagination::size())->withQueryString();
+        $tickets = $query->orderBy('updated_at', AdminPagination::direction())->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size())->withQueryString();
         $messages = null;
         if (isset($filters['ticket']) && $tickets->isNotEmpty()) {
-            $messages = DB::table('support_messages')->where('support_ticket_id', $filters['ticket'])->latest('id')->paginate(AdminPagination::size(), ['*'], 'conversation')->withQueryString();
+            $messages = DB::table('support_messages')->where('support_ticket_id', $filters['ticket'])->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size(), ['*'], 'conversation')->withQueryString();
         }
 
         return view('admin.support', ['tickets' => $tickets, 'messages' => $messages, 'categories' => self::CATEGORIES, 'priorities' => self::PRIORITIES]);

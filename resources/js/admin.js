@@ -128,6 +128,11 @@ document.addEventListener('submit', (event) => {
     const button = event.submitter;
     if (!button || form.method === 'dialog' || form.action.endsWith('/document')) return;
 
+    if (form.hasAttribute('aria-busy')) {
+        event.preventDefault();
+        return;
+    }
+
     if (form.method === 'post' && !/\/(login|logout)$/.test(form.action) && confirmedForm !== form) {
         event.preventDefault();
         confirmation.returnValue = '';
@@ -146,10 +151,6 @@ document.addEventListener('submit', (event) => {
 
     if (form.method === 'get' && button.name === 'format' && ['csv', 'xlsx'].includes(button.value)) return;
 
-    if (form.hasAttribute('aria-busy')) {
-        event.preventDefault();
-        return;
-    }
     form.setAttribute('aria-busy', 'true');
     button.dataset.originalLabel = button.textContent;
     button.textContent = 'Loading…';
@@ -163,14 +164,14 @@ window.addEventListener('pageshow', () => {
     }
 });
 
-document.querySelectorAll('[data-filter-toggle]').forEach(toggle => {
-    const sync = () => toggle.setAttribute('aria-expanded', String(toggle.parentElement.open))
-    toggle.parentElement.addEventListener('toggle', sync)
-    sync()
-})
-
 for (const button of document.querySelectorAll('[data-panel]')) {
     const panel = document.getElementById(button.dataset.panel);
+    panel.querySelector('form')?.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.target.matches('input:not([type=submit])')) {
+            event.preventDefault();
+            event.currentTarget.requestSubmit(event.currentTarget.querySelector('button:not([type=button])'));
+        }
+    });
     const sync = () => button.setAttribute('aria-expanded', String(!panel.hidden));
     button.onclick = () => { panel.hidden = !panel.hidden; sync(); };
     sync();
@@ -235,8 +236,7 @@ document.querySelectorAll('[data-insert-token], [data-format-tag]').forEach(butt
     }
 })
 
-const reviewPage = document.querySelector('[data-review-page]');
-if (reviewPage) {
+for (const reviewPage of document.querySelectorAll('[data-review-page], [data-sections]')) {
     const buttons = [...reviewPage.querySelectorAll('button[aria-controls]')];
     const activate = id => buttons.forEach(button => {
         const section = document.getElementById(button.getAttribute('aria-controls'));
@@ -244,7 +244,13 @@ if (reviewPage) {
         button.setAttribute('aria-pressed', String(!section.hidden));
     });
     buttons.forEach(button => button.onclick = () => activate(button.getAttribute('aria-controls')));
-    activate(location.hash.startsWith('#variant-') ? 'offers' : reviewPage.dataset.initial);
+    const form = reviewPage.closest('form');
+    const invalid = form?.querySelector('[aria-invalid=true]')?.closest('section');
+    activate(invalid?.id || (location.hash.startsWith('#variant-') && !form ? 'offers' : reviewPage.dataset.initial || 'general'));
+    form?.addEventListener('invalid', event => {
+        const section = event.target.closest('section');
+        if (section && event.target === form.querySelector(':invalid')) activate(section.id);
+    }, true);
 }
 
 const management = document.querySelector('#management-form');
@@ -258,4 +264,39 @@ if (management) {
     window.addEventListener('beforeunload', event => {
         if (dirty) { event.preventDefault(); event.returnValue = true; }
     });
+}
+
+for (const tool of document.querySelectorAll('.admin-tools > :is(button,a)')) {
+    if (!tool.title) tool.title = tool.textContent.trim();
+}
+
+for (const badge of document.querySelectorAll('.admin-badge:not([data-state])')) {
+    badge.dataset.state = badge.textContent.trim().toLowerCase();
+}
+
+const actionIcons = {
+    add: 'plus', create: 'plus', edit: 'edit', view: 'view', delete: 'delete',
+    review: 'review', approve: 'approve', reject: 'reject', history: 'history',
+    import: 'upload', export: 'download', csv: 'download', xlsx: 'download',
+    filter: 'filter', filters: 'filter', reset: 'reset', clear: 'reset',
+    save: 'save', print: 'print', more: 'more',
+};
+
+for (const action of document.querySelectorAll('#main :is(a,button,summary)')) {
+    if (action.querySelector('svg') || action.closest('nav') || action.matches('[aria-controls]')) continue;
+    const label = action.textContent.trim().toLowerCase();
+    const icon = label.endsWith('history') ? 'history' : actionIcons[label.split(/\s+/)[0]];
+    const template = document.getElementById('action-' + icon);
+    if (!template) continue;
+    action.prepend(template.content.cloneNode(true));
+    action.dataset.actionIcon = icon;
+}
+
+for (const table of document.querySelectorAll('#main table')) {
+    const container = table.closest('.overflow-x-auto');
+    if (container && !container.hasAttribute('tabindex')) {
+        container.tabIndex = 0;
+        container.setAttribute('role', 'region');
+        container.setAttribute('aria-label', table.caption?.innerText || table.querySelector('th')?.innerText || 'Records');
+    }
 }

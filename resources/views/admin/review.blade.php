@@ -1,7 +1,4 @@
 <x-admin-shell :title="ucfirst($section)">
-    @if($section === 'sellers' && auth()->user()->hasAdminPermission('sellers.approve'))
-        <a class="mb-4 block underline" href="{{ route('admin.seller.group.create') }}">Create seller group</a>
-    @endif
     @if($section === 'products' && $canReview)
         <dialog id="metadata-import" aria-labelledby="import-title" class="m-auto w-lg max-w-[92vw] p-6" @if($errors->hasAny(['sheet','rows','rows.*'])) data-auto-open @endif>
             <button class="float-right" type="button" data-close aria-label="Close" title="Close">&times;</button>
@@ -20,8 +17,13 @@
             </form>
         </dialog>
     @endif
-    <x-admin-filters :toolbar="$section==='products'">
+    <x-admin-filters>
         <x-slot:exports>
+            @if($section==='orders' && auth()->user()->hasAdminPermission('finance.view') && auth()->user()->hasAdminPermission('reports.view'))
+            @foreach(['csv','xlsx'] as $format)
+                <a href="{{ route('admin.orders', request()->only(['search','customer','seller','split','tracking','payment','status','from','until','sort'])+['format'=>$format]) }}"><x-admin-icon name="download" /> {{ strtoupper($format) }}</a>
+            @endforeach
+            @endif
             @if($section==='products' && $canReview)
                 <button type="button" data-dialog="metadata-import"><x-admin-icon name="upload" /> Import</button>
             @endif
@@ -32,12 +34,15 @@
             @endif
         </x-slot:exports>
         <x-slot:create>
+    @if($section === 'sellers' && auth()->user()->hasAdminPermission('sellers.approve'))
+        <a class="primary" href="{{ route('admin.seller.group.create') }}"><x-admin-icon name="plus" /> Create seller group</a>
+    @endif
             @if($section==='products' && $canReview && auth()->user()->hasAdminPermission('products.create'))
                 <a class="primary" href="{{ route('admin.product.create') }}"><x-admin-icon name="plus" /> Add Product</a>
             @endif
         </x-slot:create>
     <form class="mb-6 grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <x-admin-size />
+        <x-admin-size :chronological="$section==='sellers'" />
         @if($section === 'sellers')
             <label>Seller group<select name="group">
                 <option value="">All groups</option>
@@ -104,9 +109,6 @@
     </x-admin-filters>
     @if($section==='orders' && auth()->user()->hasAdminPermission('finance.view') && auth()->user()->hasAdminPermission('reports.view'))
         <p class="mb-4">Export filtered orders. Amounts cover the entire order, including other sellers in matching orders.
-            @foreach(['csv','xlsx'] as $format)
-                <a class="mx-2 underline" href="{{ route('admin.orders', request()->only(['search','customer','seller','split','tracking','payment','status','from','until','sort'])+['format'=>$format]) }}">{{ strtoupper($format) }}</a>
-            @endforeach
         </p>
     @endif
     @if($section==='products' && $canReview && $records->getCollection()->contains('status','pending_review'))
@@ -130,8 +132,8 @@
                             <td>{{ ($order->placed_at ?? $order->created_at)?->format('d M Y H:i') }}</td>
                             <td>{{ $order->seller_orders_count }}</td>
                             <td>{{ $order->payment_method }} / {{ $order->payment_status }}</td>
-                            <td>{{ ($orderLabels[$order->status]['active']??false) ? $orderLabels[$order->status]['label'] : str($order->status)->headline() }}</td>
-                            <td>{{ $order->currency }} {{ $order->grand_total }}</td>
+                            <td><span class="admin-badge">{{ ($orderLabels[$order->status]['active']??false) ? $orderLabels[$order->status]['label'] : str($order->status)->headline() }}</span></td>
+                            <td class="admin-quantity">{{ $order->currency }} {{ $order->grand_total }}</td>
                             <td><a class="underline" href="{{ route('admin.orders.show',$order) }}">View order</a></td>
                         </tr>
                     @empty <tr><td colspan="8">No matching orders.</td></tr> @endforelse
@@ -143,6 +145,9 @@
     <div class="overflow-x-auto rounded-xl border bg-white">
     <table class="w-full text-left text-sm [&_td]:p-3 [&_th]:p-3">
     <thead class="bg-slate-100"><tr><th>Product</th><th>Category / Brand</th><th>Variants / Seller offers</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+    @else
+    <div class="admin-records overflow-x-auto" tabindex="0">
+        <table><thead><tr><th>Seller</th><th>Status</th><th>Review and actions</th></tr></thead><tbody>
     @endif
     @forelse($records as $record)
         @if($section==='products')
@@ -157,8 +162,33 @@
         @if($canReview && auth()->user()->hasAdminPermission('products.update'))
         <a class="block underline" href="{{ route('admin.product.edit',$record) }}">Edit</a>
         @endif
-        @if($record->status==='approved') <a class="block underline" href="{{ route('storefront.product',$record->slug) }}">View product</a> @endif
-        <a class="inline-block rounded-lg bg-teal-800 px-4 py-2 text-white" data-review href="{{ route('admin.product.show-review',$record) }}">Review</a>
+
+        <a data-review href="{{ route('admin.product.show-review',$record) }}">Review</a>
+        <details class="admin-more">
+            <summary>More actions</summary>
+            <button type="button" data-dialog="preview-{{ $record->id }}">View details</button>
+            @if($record->status==='approved')
+                <a href="{{ route('storefront.product',$record->slug) }}">View product</a>
+            @endif
+        </details>
+        <dialog id="preview-{{ $record->id }}" class="w-lg max-w-[92vw] p-6" aria-labelledby="preview-title-{{ $record->id }}">
+            <button type="button" class="float-right" data-close aria-label="Close" title="Close">&times;</button>
+            <h2 class="text-xl font-semibold" id="preview-title-{{ $record->id }}">{{ $record->name }}</h2>
+            <x-admin-badge :state="$record->status" />
+            <dl class="my-4 grid gap-3 sm:grid-cols-2">
+                <div><dt class="text-sm text-slate-600">Product ID</dt><dd>#{{ $record->id }}</dd></div>
+                <div><dt class="text-sm text-slate-600">Variants</dt><dd>{{ $record->variants->count() }}</dd></div>
+                <div><dt class="text-sm text-slate-600">Category</dt><dd>{{ $record->category?->name ?? 'Unassigned' }}</dd></div>
+                <div><dt class="text-sm text-slate-600">Brand</dt><dd>{{ $record->brand?->name ?? 'Unassigned' }}</dd></div>
+            </dl>
+            @if(filled($record->description))
+                <p class="my-4 wrap-anywhere">{{ $record->description }}</p>
+            @endif
+            <div class="admin-actions">
+                <a href="{{ route('admin.product.show-review',$record) }}">Review product</a>
+                <button type="button" data-close>Back to listing</button>
+            </div>
+        </dialog>
         @endif
         @if($section==='products' && $canReview && $record->status==='pending_review')
             <label class="mb-2 flex items-center gap-2"><input class="max-w-5" type="checkbox" name="products[]" form="bulk-review" value="{{ $record->id }}">Select #{{ $record->id }} for bulk review</label>
@@ -166,11 +196,10 @@
         @if($section==='products')
             </td></tr>
         @else
-        <details class="mb-4 rounded-xl border border-line bg-white p-5 [overflow-wrap:anywhere]">
-            <summary class="cursor-pointer font-semibold">
-                #{{ $record->id }} · {{ $record->order_number ?? $record->name ?? $record->legal_business_name }}
-                <span class="ml-2 rounded-full bg-teal-50 px-3 py-1 text-sm text-teal-900">{{ ($orderLabels[$record->status]['active']??false) ? $orderLabels[$record->status]['label'] : str($record->status)->headline() }}</span>
-            </summary>
+        <tr><td>#{{ $record->id }} {{ $record->legal_business_name }}<small>{{ $record->display_name }}</small></td>
+        <td><x-admin-badge :state="$record->status" /></td>
+        <td><details>
+            <summary class="cursor-pointer font-semibold">Review {{ $record->legal_business_name }}</summary>
             <div class="mt-4 grid gap-3 border-t border-line pt-4">
             @if($section === 'sellers')
                 @php $membership = $memberships->get($record->id); @endphp
@@ -222,14 +251,14 @@
             @endisset
             @include('admin.review-decision')
             </div>
-        </details>
+        </details></td></tr>
         @endif
     @empty
-        @if($section==='products') <tr><td colspan="5"> @endif
+        <tr><td colspan="{{ $section==='products' ? 5 : 3 }}">
         <p class="mb-6">No matching {{ $section }}.</p>
-        @if($section==='products') </td></tr> @endif
+        </td></tr>
     @endforelse
-    @if($section==='products') </tbody></table></div> @endif
+    </tbody></table></div>
     @endif
     <x-admin-pages :records="$records" />
 </x-admin-shell>

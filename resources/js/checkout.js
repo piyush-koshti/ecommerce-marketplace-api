@@ -32,6 +32,38 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         });
     }
 
+    let lastQuote;
+
+    function recoverQuote(message) {
+        window.clearTimeout(expires);
+        formVersion++;
+        form.hidden = true;
+        markStep(1);
+        progress[0].onclick = editAddress;
+        result.replaceChildren();
+        const notice = document.createElement('p');
+        notice.setAttribute('role', 'alert');
+        notice.textContent = message;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'button button-primary';
+        retry.dataset.retryQuote = '';
+        retry.textContent = 'Refresh delivery and prices';
+        retry.onclick = refreshQuote;
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.dataset.editAddress = '';
+        edit.textContent = 'Edit address or coupon';
+        edit.onclick = editAddress;
+        result.append(notice, retry, edit);
+        retry.focus();
+    }
+
+    function refreshQuote() {
+        if (submit.disabled) return;
+        form.requestSubmit();
+    }
+
     function editAddress() {
         window.clearTimeout(expires);
         formVersion++;
@@ -255,11 +287,12 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         const deadline = Date.parse(quote.expires_at);
         function isCurrent() {
             if (Number.isFinite(deadline) && Date.now() < deadline) return true;
-            editAddress();
-            result.textContent = 'Your quote expired. Review your order again for a new quote.';
+            recoverQuote('Your quote expired. Refresh to check current prices, availability and shipping before you pay.');
             return false;
         }
         if (!isCurrent()) return;
+        const previous = lastQuote;
+        lastQuote = quote;
         const snapshot = quote.pricing_snapshot;
         const pending = snapshot.rules_pending.map(esc);
         const canPlace = !pending.length && quote.payment_methods.includes('cod');
@@ -291,7 +324,14 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             '<dt>Total GST (including embedded GST)</dt><dd>' + money(quote.tax_total) + '</dd>',
             ...Object.entries(snapshot.gst).filter(([, value]) => Number(value)).map(([type, value]) => '<dt>' + esc(type.toUpperCase()) + '</dt><dd>' + money(value) + '</dd>'),
             '<dt>' + (pending.length ? 'Estimated total' : 'Total') + '</dt><dd><strong>' + money(quote.grand_total) + '</strong></dd></dl>',
-            ...(pending.length ? ['<p>Configuration pending for ' + pending.join(' and ') + '.</p>'] : []),
+            pending.length ? '<p role="alert">We cannot confirm ' +
+                (pending.includes('shipping') && pending.includes('tax') ? 'shipping costs and GST' :
+                    pending.includes('shipping') ? 'shipping costs' : 'GST') +
+                ' for this order yet. This is an estimate. Payment is unavailable. Retry or contact support if this continues.</p>' : '',
+            previous && !pending.length ? '<p role="status">' +
+                (['subtotal', 'shipping_total', 'tax_total', 'discount_total', 'grand_total'].some(key => previous[key] !== quote[key])
+                    ? 'Your costs changed. Previous total ' + money(previous.grand_total) + ', new total ' + money(quote.grand_total) + '. Check shipping, GST and discounts before continuing.'
+                    : 'Prices refreshed. Check your items and delivery details before continuing.') + '</p>' : '',
             '<p>Quote expires at ' + esc(new Date(quote.expires_at).toLocaleTimeString()) + '.</p>',
             '<div data-step-actions><button class="button button-secondary" type="button" data-back>Back</button><button class="button button-primary" type="button" data-next>Continue</button></div>',
             '<div data-methods hidden>',
@@ -301,7 +341,7 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             '</div>',
             !pending.length && !canPay && !canPlace ? (Number(quote.grand_total) === 0
                 ? '<p>This checkout requires a positive total. Remove the coupon or change your cart.</p>'
-                : '<p>No payment method is available for this order.</p>') : '',
+                : '<p>No payment method is available for this order. Check your PIN and order amount, or change your cart.</p>') : '',
             '<p data-placement-message role="status"></p></aside>',
         ].join('');
         form.hidden = true;
@@ -311,6 +351,7 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         function showStep(index) {
             if (index === 0) return editAddress();
             if (!isCurrent()) return;
+            if (pending.length && index > 1) return;
             if (index > 3 || (index === 3 && !canPay && !canPlace)) return;
             step = index;
             markStep(index);
@@ -318,7 +359,7 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
             heading.textContent = ['', 'Delivery', 'Order review', 'Payment'][index];
             for (const control of result.querySelectorAll('[data-methods] button')) control.disabled = index !== 3;
             next.hidden = index === 3 || (index === 2 && !canPay && !canPlace);
-            next.textContent = index === 1 ? 'Review order' : 'Continue to payment';
+            next.textContent = pending.length ? 'Retry delivery and prices' : index === 1 ? 'Review order' : 'Continue to payment';
             $('[data-methods]', result).hidden = index !== 3;
             heading.focus();
         }
@@ -327,11 +368,13 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         });
         $('[data-edit-address]', result).onclick = editAddress;
         $('[data-back]', result).onclick = () => showStep(step - 1);
-        next.onclick = () => showStep(step + 1);
+        next.onclick = pending.length ? refreshQuote : () => showStep(step + 1);
         showStep(1);
 
         function scheduleExpiry() {
-            expires = window.setTimeout(isCurrent, Math.max(0, deadline - Date.now()));
+            expires = window.setTimeout(() => {
+                if (isCurrent()) scheduleExpiry();
+            }, Math.max(1, deadline - Date.now()));
         }
         scheduleExpiry();
         if (canPay) {
@@ -352,8 +395,11 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
                 } catch (error) {
                     if (error.status && error.status < 500) {
                         sessionStorage.removeItem(paymentKey);
-                        message.textContent = errorMessage(error);
-                        scheduleExpiry();
+                        if (error.status === 409) recoverQuote(errorMessage(error));
+                        else {
+                            message.textContent = errorMessage(error);
+                            scheduleExpiry();
+                        }
                     } else {
                         renderPayment(quote.public_id, null, errorMessage(error));
                     }
@@ -383,8 +429,11 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
                     showReceipt({ ...order, items: quote.items }, result, snapshot.shipping_address);
                     refreshCartCount();
                 } catch (error) {
-                    message.textContent = errorMessage(error);
-                    scheduleExpiry();
+                    if (error.status === 409) recoverQuote(errorMessage(error));
+                    else {
+                        message.textContent = errorMessage(error);
+                        scheduleExpiry();
+                    }
                 } finally {
                     for (const control of controls) control.disabled = false;
                 }
@@ -435,7 +484,9 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
         form.hidden = false;
         result.textContent = '';
         window.addEventListener('pageshow', event => {
-            if (event.persisted && !steps.hidden) editAddress();
+            if (event.persisted && form.hidden && !steps.hidden && !sessionStorage.getItem(paymentKey)) {
+                recoverQuote('Check delivery and prices again before continuing.');
+            }
         });
         form.addEventListener('input', () => {
             clearFieldErrors();
@@ -466,7 +517,8 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
                 if (billingSelect.value) data.billing_address_id = Number(billingSelect.value);
                 else data.billing = inline(billing);
             }
-            const version = formVersion;
+            const version = ++formVersion;
+            if (form.hidden) markStep(1);
             window.clearTimeout(expires);
             remove.disabled = submit.disabled = true;
             result.textContent = 'Calculating…';
@@ -475,12 +527,22 @@ export async function loadCheckout({ api, token, esc, money, refreshCartCount })
                 if (version === formVersion) renderQuote(quote);
             } catch (error) {
                 if (version === formVersion) {
-                    showFieldErrors(error.fields);
-                    result.textContent = error.status >= 500
+                    const message = error.status >= 500
                         ? 'Checkout is temporarily unavailable. Try again shortly.'
                         : error instanceof TypeError
                             ? 'Unable to get a quote. Check your connection and retry.'
                             : errorMessage(error);
+                    const addressError = Object.keys(error.fields || {}).some(key =>
+                        /^(shipping[.]|billing[.]|address_id|billing_address_id|email|coupon_code)/.test(key) ||
+                        (key === 'shipping' && /PIN|postal|address/i.test(message)));
+                    if (addressError) {
+                        editAddress();
+                        showFieldErrors(error.fields);
+                        result.textContent = message;
+                        form.querySelector('[aria-invalid]')?.focus();
+                    } else {
+                        recoverQuote(message);
+                    }
                 }
             } finally {
                 remove.disabled = submit.disabled = false;

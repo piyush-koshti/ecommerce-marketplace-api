@@ -141,10 +141,10 @@ class AdminReviewController extends Controller
         $balance = $finance->balance($seller->id, $issues);
         $history = DB::table('commission_rules')->where('seller_account_id', $seller->id);
         $latestRule = (int) (clone $history)->max('id');
-        $rules = $history->latest('id')->paginate(AdminPagination::size())->withQueryString();
+        $rules = $history->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size())->withQueryString();
 
         $payouts = auth()->user()->hasAdminPermission('payouts.view')
-            ? DB::table('seller_payouts')->where('seller_account_id', $seller->id)->latest('id')
+            ? DB::table('seller_payouts')->where('seller_account_id', $seller->id)->orderBy('id', AdminPagination::direction())
                 ->paginate(AdminPagination::size(), ['id', 'request_key', 'amount_minor', 'status'], 'payout_page')->withQueryString()
             : null;
 
@@ -384,7 +384,9 @@ class AdminReviewController extends Controller
             $query->where('status', $filters['status']);
         }
 
-        if (! in_array($section, ['products', 'orders'], true) || $request->input('sort') !== 'oldest') {
+        if ($section === 'sellers') {
+            $query->orderBy('id', AdminPagination::direction());
+        } elseif ($request->input('sort') !== 'oldest') {
             $query->latest('id');
         }
         $records = $query->paginate(AdminPagination::size())->withQueryString();

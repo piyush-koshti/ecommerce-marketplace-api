@@ -1,3 +1,15 @@
+## 30 December 2026 | Admin coverage and checkout recovery
+
+Use the isolated test harness and synthetic records. Never use a development or production database. The implementation report lists the admin paths and evidence filenames. Repeat responsive checks at 390, 768 and 1440 pixels.
+
+- [ ] Check Overview and profile, active nested navigation, single-open groups and mobile drawer. Confirm restricted staff cannot see or directly open unauthorized routes.
+- [ ] For every filter panel check initial collapse, persistence, ordering, page size, filters, active indicator, clear action and empty results. Inspect the export scope, filename, row data and permissions. Confirm admin dialogs keep focus, resist accidental dismissal and restore focus.
+- [ ] Submit valid and invalid edits. Check tab restoration, unsaved changes, duplicate clicks, multipart persistence, Settings tabs and independent approval or finance controls.
+- [ ] Select each gallery thumbnail, check SVG center alignment on both arrows and close, swipe, use arrow keys, close by Escape and backdrop, then reopen.
+- [ ] Use separate guest and member carts, different shipping and billing lines, Gujarat 380001 and the eligible hardcover. Verify Address, Delivery, Review order and Payment. Stop before any real payment.
+- [ ] Exercise a malformed PIN, unavailable PIN, changed coupon, two sellers, a stale response, network loss and expiry. Verify inputs survive refresh and changed costs require renewed review.
+- [ ] Run the no-tax and no-shipping fixtures separately. Confirm Payment stays inaccessible on retry. Check below-minimum COD independently. Keep Razorpay mocked and real messaging disabled.
+
 ## 30 December 2026 | Catalogue administration and product gallery
 
 Use synthetic fixtures in isolated storage and a disposable database. Repeat at 390, 768 and 1440 pixels.
@@ -177,3 +189,14 @@ Use a staging or disposable environment. Do not perform destructive tests agains
 | OPS-10 | Queue worker running | Dispatch inventory import/export | Queue processes job; failed jobs are visible | Pending |
 | OPS-11 | Operations command | Run `php artisan marketplace:ops-status` | DB, migrations, queue, failed jobs and low-stock status are reported | Pending |
 | UX-01 | Frontend build available | Review keyboard, contrast, mobile, loading/empty/error states | Record frontend-specific results; not testable from this backend ZIP | Blocked: frontend absent |
+
+
+## Admin listings and dialogs
+
+Use the disposable SQLite harness with array mail and synthetic records. Run `py -3.13 -B tests/admin_browser.py` after building assets. For HTTPS use `tests/visit_browser.py` with QA_OPENSSL set to Git's OpenSSL executable and QA_SCREENSHOTS pointing to a private capture directory. Run QA_JOURNEY=matrix, QA_OPERATIONS_REPORTS=1 and QA_FINANCE_ONLY=1 in separate processes with only the relevant journey flag set.
+
+- [ ] At 390, 768, 1024, 1440 and 1920 px, compare the matrix in ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md with the screenshots. Tab into wide tables and scroll to the last action without moving the page.
+- [ ] Check populated, empty and permission-limited rows. Exercise long names, sorting, page size, second-page filters, export scope, validation and focus on the first invalid field.
+- [ ] Compare available units, on-hand, reservations, damage and the movement history for two distinct sellers. Verify a restricted account cannot access protected links or corrections.
+- [ ] Open Products, More actions and View details. Check Escape and focus return. Check outside click, keyboard cycling, selected-file dismissal, confirmation cancellation and duplicate submission prevention on import.
+- [ ] Review seller and customer controls, staff permissions, case history, ledger and payout masking with synthetic data only. Never connect this run to a provider.

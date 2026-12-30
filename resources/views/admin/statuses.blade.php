@@ -1,6 +1,8 @@
 <x-admin-shell title="Order Statuses">
-    <a class="mb-4 inline-block rounded-lg bg-teal-800 p-3 text-white" href="{{ route('admin.statuses.create') }}">Add Order Status</a>
     <x-admin-filters>
+        <x-slot:create>
+            <a class="primary" href="{{ route('admin.statuses.create') }}"><x-admin-icon name="plus" /> Add Order Status</a>
+        </x-slot:create>
         <form class="flex flex-wrap items-end gap-3">
             <x-admin-size />
             <label>Search<input name="search" value="{{ request('search') }}"></label>
@@ -15,7 +17,7 @@
         @forelse($records as $row)
         <tr class="border-t"><td>{{ $row['position'] }}</td><td>{{ $row['code'] }}</td>
         <td><span style="color:{{ $row['colour'] }}">&#9679;</span> {{ $row['label'] }}<br>{{ $row['description'] }}</td>
-        <td>{{ !$row['configured'] ? 'Default' : ($row['active'] ? 'Active' : 'Inactive') }}</td>
+        <td><span class="admin-badge">{{ !$row['configured'] ? 'Default' : ($row['active'] ? 'Active' : 'Inactive') }}</span></td>
         <td><a class="underline" href="{{ route('admin.statuses.edit',$row['code']) }}">Edit</a></td></tr>
         @empty <tr><td colspan="5">No matching statuses</td></tr> @endforelse
         </tbody>

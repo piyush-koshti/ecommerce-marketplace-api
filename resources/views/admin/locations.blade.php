@@ -1,6 +1,10 @@
 <x-admin-shell title="Store locations">
     <p>Publish only approved public addresses and contact details. Seller locations are visible only while the seller is approved. Ownership and code are permanent.</p>
     <a class="underline" href="{{ route('storefront.locations') }}">Public directory</a>
+    <x-admin-filters>
+        <x-slot:create>
+            <a class="primary" href="{{ route('admin.locations.create') }}"><x-admin-icon name="plus" /> New location</a>
+        </x-slot:create>
     <form class="my-4 flex flex-wrap items-end gap-3">
         <x-admin-size :sortable="true" />
         <label>Location name<input name="search" value="{{ request('search') }}"></label>
@@ -13,8 +17,8 @@
         </select></label>
         <button>Filter locations</button>
         <a href="{{ route('admin.locations') }}">Reset filters</a>
-        <a class="ms-auto underline" href="{{ route('admin.locations.create') }}">New location</a>
     </form>
+    </x-admin-filters>
     <div class="overflow-x-auto">
         <table class="w-full bg-white text-left [&_td]:p-4 [&_th]:p-4">
             <thead><tr><th>Location / Code / Status</th><th>Actions</th></tr></thead>

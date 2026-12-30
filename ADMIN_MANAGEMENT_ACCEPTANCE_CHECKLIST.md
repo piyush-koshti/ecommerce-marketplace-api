@@ -1,3 +1,16 @@
+## 30 December 2026 | Admin table follow-up
+
+Final isolated SQLite regression passed 233 tests with 4,094 assertions. The previous baseline was 233 with 4,093. The extra assertion checks the Inventory reconciliation column. The final focused run passed 14 tests with 295 assertions and overlaps the full suite. HTTPS Chromium passed 87 authenticated cases at five widths. The local screenshot index contains 989 PNG files, including comparison and intermediate states. Acceptance remains 43/44 and 359/366.
+
+- [x] Reconciled the 115 admin web routes with the original inventory. The other 38 admin path matches are API routes.
+- [x] Reviewed the five-width Chromium matrix and the synthetic Inventory card and row comparison. The ten converted surfaces are identified in ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md.
+- [x] Exercised filtered inventory downloads, stock movements, masked finance exports and the product preview and import controls in isolated Chromium.
+- [ ] Owner visual sign-off and exhaustive permission and data-state combinations remain open. Existing acceptance totals stay at 43/44 and 359/366.
+
+## 30 December 2026 | Admin coverage and checkout recovery
+
+Local regression evidence is in PHASE_15_FINAL_QA_REPORT.md and the route matrix in ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md. All 44 original and 366 supplementary requirements are retained. Verified counts remain **43/44** and **359/366**. Admin layout checks, checkout recovery and SVG centering did not close additional requirements. Owner acceptance, Razorpay webhook integration, eight Composer advisory reviews and production dependencies stay open separately.
+
 ## 30 December 2026 | Catalogue administration and product gallery
 
 Keep all 44 original and 366 supplementary requirements. Verified totals remain **43/44 original** and **359/366 supplementary**. Local coverage of navigation, catalogue review, management forms and storefront media is recorded in PHASE_15_FINAL_QA_REPORT.md. No additional acceptance item was closed. Owner acceptance, the eight Composer advisory reviews and external production requirements remain separate.

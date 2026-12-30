@@ -1,6 +1,6 @@
 <x-admin-shell title="Product Reviews">
     <p>Moderate verified customer feedback. Catalogue approval is under Products.</p>
-    <x-admin-filters :toolbar="true">
+    <x-admin-filters>
     <form class="grid gap-4 sm:grid-cols-2">
         <x-admin-size :reset="true" />
         <label>Product ID<input type="number" min="1" name="product_id" value="{{ request('product_id') }}"></label>

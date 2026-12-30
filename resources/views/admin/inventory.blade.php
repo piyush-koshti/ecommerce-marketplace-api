@@ -1,7 +1,11 @@
 <x-admin-shell title="Inventory">
     <x-admin-filters>
-    <form class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <x-admin-size />
+        <x-slot:exports>
+            <button form="listing-filters" name="format" value="csv"><x-admin-icon name="download" /> Export filtered CSV</button>
+            <button form="listing-filters" name="format" value="xlsx"><x-admin-icon name="download" /> Export filtered Excel</button>
+        </x-slot:exports>
+    <form id="listing-filters" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <x-admin-size :chronological="true" />
         <label>Stock updated from (UTC)<input type="date" name="from" value="{{ request('from') }}"></label>
         <label>Through (UTC)<input type="date" name="until" value="{{ request('until') }}"></label>
         <label>Category ID including descendants<input type="number" min="1" name="category_id" value="{{ request('category_id') }}"></label>
@@ -19,35 +23,42 @@
             @endforeach
         </select></label>
         <button>Apply Filters</button> <a class="underline" href="{{ request()->url() }}">Clear Filters</a>
-        <button name="format" value="csv">Export filtered CSV</button>
-        <button name="format" value="xlsx">Export filtered Excel</button>
     </form>
     </x-admin-filters>
     @php $canViewProducts = (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('operations_admin')) && auth()->user()->hasAdminPermission('products.view'); @endphp
-    @forelse($items as $item)
-        <article class="my-4 grid gap-2 rounded-xl bg-white p-5 [overflow-wrap:anywhere]">
-            <h2 class="font-semibold">{{ $item->seller_sku }} · Seller #{{ $item->seller_account_id }}</h2>
-            <p>Product #{{ $item->product_id }} · Variant #{{ $item->product_variant_id }} · Offer #{{ $item->seller_offer_id }}</p>
-            @if($canViewProducts)
-                <div class="flex flex-wrap gap-3">
-                    <a class="underline" href="{{ route('admin.products', ['product_id' => $item->product_id]) }}">View product #{{ $item->product_id }}</a>
-                    <a class="underline" href="{{ route('admin.product.show-review',$item->product_id) }}#variant-{{ $item->product_variant_id }}">View variant #{{ $item->product_variant_id }}</a>
-                </div>
-            @endif
-            <p>Available {{ $item->available }} · On hand {{ $item->quantity_on_hand }} · Reserved {{ $item->quantity_reserved }} · Damaged {{ $item->quantity_damaged }}</p>
+    <x-admin-table label="Inventory" :headings="['SKU / Seller', 'Product / Variant', 'Stock', 'Availability', 'Reconciliation', 'Actions']">
+        @forelse($items as $item)
             @php $stockLabel = $stockLabels[$item->available > 0 ? 'in_stock' : 'out_of_stock']; @endphp
-            <p><strong>{{ $stockLabel['label'] }}</strong> {{ $stockLabel['description'] }}</p>
-            @if($item->available > 0 && $item->available <= $item->low_stock_threshold)
-                <strong>Low stock · Threshold {{ $item->low_stock_threshold }}</strong>
-            @endif
-            @if($item->discrepancy)
-                <strong>Review required · Active reservations {{ $item->active_holds }} · Last recorded count {{ $item->last_count ?? 'Unavailable' }}</strong>
-            @endif
-            <a class="underline" href="{{ route('admin.inventory',['seller_offer_id'=>$item->seller_offer_id]) }}">Movement history</a>
-        </article>
-    @empty
-        <p>No matching stock.</p>
-    @endforelse
+            <tr>
+                <td><strong>{{ $item->seller_sku }}</strong><small>{{ $item->seller_name }} · Seller #{{ $item->seller_account_id }}</small>Offer #{{ $item->seller_offer_id }}</td>
+                <td>{{ $item->product_name }} <small>Product #{{ $item->product_id }}</small>{{ $item->variant_name }} <small>Variant #{{ $item->product_variant_id }}</small></td>
+                <td class="admin-quantity"><strong>Available {{ $item->available }}</strong><small>On hand {{ $item->quantity_on_hand }}</small><small>Reserved {{ $item->quantity_reserved }}</small><small>Damaged {{ $item->quantity_damaged }}</small></td>
+                <td>
+                    <span class="admin-badge" data-state="{{ $item->available > 0 ? 'active' : 'inactive' }}">{{ $stockLabel['label'] }}</span>
+                    <small>{{ $stockLabel['description'] }}</small>
+                    @if($item->available > 0 && $item->available <= $item->low_stock_threshold)
+                        <strong>Low stock · Threshold {{ $item->low_stock_threshold }}</strong>
+                    @endif
+                </td>
+                <td>
+                    <span class="admin-badge" data-state="{{ $item->discrepancy ? 'pending' : 'active' }}">{{ $item->discrepancy ? 'Review required' : 'Matched' }}</span>
+                    <small>Active reservations {{ $item->active_holds }}</small>
+                    <small>Last recorded count {{ $item->last_count ?? 'Unavailable' }}</small>
+                </td>
+                <td>
+                    @if($canViewProducts)
+                        <div class="admin-actions">
+                            <a class="underline" href="{{ route('admin.products', ['product_id' => $item->product_id]) }}">View product #{{ $item->product_id }}</a>
+                            <a class="underline" href="{{ route('admin.product.show-review',$item->product_id) }}#variant-{{ $item->product_variant_id }}">View variant #{{ $item->product_variant_id }}</a>
+                        </div>
+                    @endif
+                    <a class="underline" href="{{ route('admin.inventory',['seller_offer_id'=>$item->seller_offer_id]) }}">Movement history</a>
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="6">No matching stock.</td></tr>
+        @endforelse
+    </x-admin-table>
     <x-admin-pages :records="$items" />
     @if($movements)
         @if($version !== null && auth()->user()->hasAdminPermission('inventory.manage'))
@@ -69,11 +80,13 @@
         @foreach(['csv'=>'CSV','xlsx'=>'Excel'] as $format=>$label)
             <a class="mr-3 underline" href="{{ route('admin.inventory', ['seller_offer_id'=>$items->first()->seller_offer_id,'movements'=>1,'format'=>$format]) }}">Movements {{ $label }}</a>
         @endforeach
+        <x-admin-table label="Movement history" :headings="['Recorded', 'Movement', 'Stock change']">
         @forelse($movements as $movement)
-            <p>{{ $movement->created_at }} · {{ $movement->movement_type }} · {{ $movement->quantity_before }} → {{ $movement->quantity_after }}</p>
+            <tr><td>{{ $movement->created_at }}</td><td>{{ $movement->movement_type }}</td><td class="admin-quantity">{{ $movement->quantity_before }} → {{ $movement->quantity_after }}</td></tr>
         @empty
-            <p>No stock movements recorded.</p>
+            <tr><td colspan="3">No stock movements recorded.</td></tr>
         @endforelse
+        </x-admin-table>
         <x-admin-pages :records="$movements" />
     @endif
 </x-admin-shell>

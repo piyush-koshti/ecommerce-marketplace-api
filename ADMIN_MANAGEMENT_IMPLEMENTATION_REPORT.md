@@ -1,3 +1,367 @@
+## Admin listing review on 30 December 2026
+
+Final isolated SQLite regression passed 233 tests with 4,094 assertions. The previous baseline was 233 with 4,093. The extra assertion checks the Inventory reconciliation column. The final focused run passed 14 tests with 295 assertions and overlaps the full suite. HTTPS Chromium passed 87 authenticated cases at five widths. The local screenshot index contains 989 PNG files, including comparison and intermediate states. Acceptance remains 43/44 and 359/366.
+
+The route inventory at `5854973` on development remains 115 web routes including 61 GET patterns. The additional 38 API matches from the broad Artisan path search are excluded. The five binary GET patterns remain outside layout QA. The earlier route register below includes the individual Add and Edit paths. This matrix counts 53 distinct admin screens with records, including 49 filtered listings and four embedded record views. It counts the three storefront content types and 17 finance reports separately. Profile and sign-in are account forms. Seller groups are managed through Sellers, roles through Staff, and return and replacement cases through Orders.
+
+The new Blade table wraps records in a labelled, keyboard-scrollable region. The shared shell supplies action icons and the admin stylesheet covers native tables, badges, feedback, dialogs and focus. Existing filters, pagination, breadcrumbs, form actions, tabs and native confirmation behavior remain in use. The ten converted listing surfaces replace seven article-based templates and the expandable seller panel layout. Inventory uses the existing offer and variant joins plus product and seller names. Its quantity, discrepancy, stock correction and export logic remain in the existing controller.
+
+### Evidence limits
+
+Screenshots are local in `storage/app/admin-qa/`. The initial working-tree capture is under `before`. The synthetic comparison under `baseline` uses HEAD listing templates with the working shell and assets, including a populated Inventory card. It is not a full historical build. The matching first table capture is under `after`. Use `matrix` for the HTTPS run. A five-width review covers 390, 768, 1024, 1440 and 1920 pixels. The layout column records table and screenshot review. It does not certify every action or data state. Some financial and operational fixtures are empty. Confirm on POST describes the shared form handler where an authorized change exists. N/A read means no mutation dialog on the report, N/A report means no standalone record editor and N/A fixed identifies an embedded history or detail without a listing filter. Contextual changes depend on permissions and record state.
+
+| Module | Route | Listing design | Filter | Actions | Add/Edit | Modal | Responsive QA | Verification status |
+|---|---|---|---|---|---|---|---|---|
+| Dashboard and recent records | `/admin` | Embedded tables | Panel | Reports and seller balance | N/A report | N/A read | 5 widths | Layout reviewed |
+| Staff activity | `/admin/activity` | Table | Panel | Inspect audit transitions | N/A report | N/A read | 5 widths | Layout reviewed |
+| Seller balance | `/admin/balances/1` | Table | Panel | Statement and commission history | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Campaign drafts | `/admin/campaigns` | Converted table | Panel | Simulation and archive | Create and inline | Confirm on POST | 5 widths | Layout reviewed |
+| Customers | `/admin/customers` | Converted table | Panel | Group, status, notes and history | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Customer history | `/admin/customers/2/history` | Table | Panel | Read only | N/A report | N/A read | 5 widths | Layout reviewed |
+| System health | `/admin/health` | Embedded tables | N/A fixed | Inspect logs and backup information | N/A report | N/A read | 5 widths | Layout reviewed |
+| Inventory | `/admin/inventory` | Converted table | Panel | Product, variant and movement history | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Marketing | `/admin/marketing` | Table | Panel | Consent and cart review | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Notifications | `/admin/notices` | Table | Panel | Template and delivery review | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Orders | `/admin/orders` | Table | Panel | View order and export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Order detail | `/admin/orders/1` | Embedded tables | N/A fixed | Payments, items, cases and changes | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Product reviews | `/admin/ratings` | Table | Panel | Moderate eligible reviews | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Sales reports | `/admin/reports` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Sellers | `/admin/sellers` | Converted table | Panel | Review and group assignment | Group and review | Confirm on POST | 5 widths | Layout reviewed |
+| Settings | `/admin/settings` | Embedded tables | N/A fixed | Recent revision history | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Seller settlements | `/admin/settlements/1` | Converted table | Panel | Preview, review and statements | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Support tickets | `/admin/support` | Converted table | Panel | Conversation and assignment | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Gift voucher drafts | `/admin/vouchers` | Converted table | Panel | History and simulation | Create and inline | Confirm on POST | 5 widths | Layout reviewed |
+| Product review | `/admin/products/1/review` | Embedded tables | N/A fixed | Offers, inventory and approval | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Storefront questions | `/admin/content?kind=faq` | Table | Panel | Manage FAQs | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Storefront banners | `/admin/content?kind=banner` | Table | Panel | Manage banners | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Categories | `/admin/catalogue/categories` | Table | Panel | Manage records | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Attributes | `/admin/catalogue/attributes` | Table | Panel | Manage records | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Brands | `/admin/catalogue/brands` | Table | Panel | Manage records | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Shipping rules | `/admin/checkout/shipping` | Converted table | Panel | Edit marketplace terms | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| GST rules | `/admin/checkout/tax` | Converted table | Panel | Edit and reuse where eligible | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Coupons | `/admin/checkout/coupon` | Converted table | Panel | Edit and inspect redemptions | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Storefront pages | `/admin/content` | Table | Panel | Manage pages | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Customer Fields | `/admin/customer-fields` | Table | Panel | Manage records | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Customer Groups | `/admin/customer-groups` | Table | Panel | Manage records | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Email Templates | `/admin/email-templates` | Table | Panel | Manage records | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Store locations | `/admin/locations` | Table | Panel | Edit directory entries | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Order statuses | `/admin/order-statuses` | Table | Panel | Edit display labels | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Products | `/admin/products` | Table | Panel | Edit, review, import and export | Add / Edit | Preview, import, confirm | 5 widths | Layout reviewed |
+| Staff access | `/admin/staff` | Table | Panel | Edit and inspect role permissions | Add / Edit | Confirm on POST | 5 widths | Layout reviewed |
+| Finance / Ledger | `/admin/finance/ledger` | Table | Panel | Export and review | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Finance / Invoice Gst | `/admin/finance/invoice-gst` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Seller Gst | `/admin/finance/seller-gst` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Gst Review | `/admin/finance/gst-review` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Commissions | `/admin/finance/commissions` | Table | Panel | Export and review | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Finance / Issued Invoices | `/admin/finance/issued-invoices` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Credit Notes | `/admin/finance/credit-notes` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Order Summaries | `/admin/finance/order-summaries` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Earned Commissions | `/admin/finance/earned-commissions` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Settlements | `/admin/finance/settlements` | Table | Panel | Export and review | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Finance / Payouts | `/admin/finance/payouts` | Table | Panel | Export and review | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Finance / Payments | `/admin/finance/payments` | Table | Panel | Export and review | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Finance / Discrepancies | `/admin/finance/discrepancies` | Table | Panel | Export and review | Contextual | Confirm on POST | 5 widths | Layout reviewed |
+| Finance / Transactions | `/admin/finance/transactions` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Collections | `/admin/finance/collections` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Webhooks | `/admin/finance/webhooks` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+| Finance / Adjustments | `/admin/finance/adjustments` | Table | Panel | Export | N/A report | N/A read | 5 widths | Layout reviewed |
+
+### Local screenshot index
+
+The evidence folder contains 989 PNG files including overlapping and intermediate states. It is excluded from Git. The 486 matrix files include five widths for each of 87 pages, one login capture, 35 expanded filters, ten modal views and five additional offer-history views. The other captures are grouped below.
+
+| Directory under `storage/app/admin-qa` | PNGs | Use |
+|---|---:|---|
+| before | 35 | Original working-tree states, including empty Inventory |
+| baseline | 51 | HEAD templates with shared assets and synthetic data |
+| after | 331 | Initial comparison sweep, including the populated inventory counterpart |
+| matrix | 486 | Main HTTPS sweep and targeted refresh |
+| original | 25 | Populated comparison using HEAD listing templates |
+| examples | 25 | Long ticket subjects, page two, rule, voucher and initial campaign table |
+| operations | 11 | Stock movements, marketing and voucher draft |
+| finance | 20 | Populated payments, discrepancies, payouts and ledger |
+| campaign | 5 | Final compact campaign controls after simulating and checking the receipt |
+
+Compare `baseline/admin_inventory1440.png` and `after/admin_inventory1440.png` for the same offer. Use `matrix/admin-inventory.png` for two variants and `operations/movement-1440.png` for movement history. The original and examples folders use the same 12 tickets with mixed statuses and long text. The second page retained the page size of ten and oldest-first ordering. Campaign controls were subsequently collapsed into More actions. See the campaign folder for the final state.
+
+### Changed files in this pass
+
+This list separates the 34 touched files from the wider pre-existing working tree. The shared table component is new and untracked.
+
+- `ADMIN_MANAGEMENT_ACCEPTANCE_CHECKLIST.md`
+- `ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md`
+- `ADMIN_PANEL_USER_GUIDE.md`
+- `CODEX_HANDOVER.txt`
+- `DEVELOPMENT_PROGRESS.md`
+- `PHASE_15_FINAL_QA_REPORT.md`
+- `app/Http/Controllers/AdminInventoryController.php`
+- `docs/implementation/MANUAL_QA_CHECKLIST.md`
+- `resources/css/app.css`
+- `resources/js/admin.js`
+- `resources/views/admin/balance.blade.php`
+- `resources/views/admin/campaigns.blade.php`
+- `resources/views/admin/checkout.blade.php`
+- `resources/views/admin/finance.blade.php`
+- `resources/views/admin/health.blade.php`
+- `resources/views/admin/inventory.blade.php`
+- `resources/views/admin/marketing.blade.php`
+- `resources/views/admin/notices.blade.php`
+- `resources/views/admin/order.blade.php`
+- `resources/views/admin/portal.blade.php`
+- `resources/views/admin/product-review.blade.php`
+- `resources/views/admin/review.blade.php`
+- `resources/views/admin/settings.blade.php`
+- `resources/views/admin/settlements.blade.php`
+- `resources/views/admin/staff.blade.php`
+- `resources/views/admin/support.blade.php`
+- `resources/views/admin/taxonomy.blade.php`
+- `resources/views/admin/vouchers.blade.php`
+- `resources/views/components/admin-icon.blade.php`
+- `resources/views/components/admin-shell.blade.php`
+- `resources/views/components/admin-table.blade.php`
+- `tests/Feature/Api/V1/ShoppingCheckoutOrdersTest.php`
+- `tests/admin_browser.py`
+- `tests/visit_browser.py`
+
+Suggested commit message: `feat(admin): standardize record tables, inventory reconciliation and product actions`
+
+## 30 December 2026 | Admin UI and checkout correction at 5854973
+
+### What changed
+
+The Products toolbar now serves the other applicable admin lists. Shared Blade slots keep authorized exports on the left and filter and creation actions on the right. The shared panel retains submitted criteria and the existing page-size options. Where no custom sort existed, the paginated queries now accept oldest or newest ordering using a fixed direction mapping. Domain-specific sorts, report aggregation, export scope and access checks remain independent. Dashboard and report controls share spacing with the lists. Cards remain for richly structured records. Transactions, audit detail, statements and approvals keep their own actions.
+
+Settings has General, Returns and Display labels panels with one multipart form and validation-aware selection. Settings and notification editing use the header action component. The shared form logic guards unsaved edits and duplicate submissions. The navigation still uses the longest matching module path and explicit parent links. No new production API, table, payment transition or dependency was added.
+
+The isolated manual QA base fixture returned HTTP 201 with both tax and shipping pending. It created offers and stock without the corresponding pricing rules. The immediate Review click reached step 3 in reproduction. Expiry explicitly called editAddress and reproduced the step 1 reset. A persisted pageshow also called that reset. The exact event timing on the owner's device was unavailable. No failed quote request was required for the observed estimate.
+
+The client now keeps incomplete estimates on Delivery, names missing costs, omits payment controls and offers retry or address editing. Expiry and history restoration invalidate the displayed quote and prompt a new server quote. A retry preserves valid inputs. Request versions suppress stale replies and changed costs are shown for renewed review. Server pricing, PIN eligibility, seller GST requirements, placement locks and COD limits remain authoritative. The new tax, seller profile and paid delivery rules exist only in disposable QA data. The lightbox uses centered 24 px SVGs in 46 px buttons with equal horizontal offsets.
+
+### Admin route coverage
+
+Artisan listed 115 web routes under /admin, including 61 GET patterns. All 56 HTML patterns were visited. The remaining five GET patterns serve protected files. The browser covered the sign-in screen and 87 authenticated cases, expanding dynamic catalogue, checkout, content and finance routes. Each case was checked at 390, 768 and 1440 px for document overflow. The 49 cases with filters also checked collapsed and expanded states, page-size selection availability and panel toggling. The authenticated pages used synthetic staff data. Single active navigation was checked except on the account profile.
+
+The table records observed interactions. A header association check does not establish persistence for every form. Financial reports include empty fixtures. No real transfer, payment or communication was exercised. The file column refers to the desktop capture in `storage/app/private/qa-admin-checkout/`. Selected open panels have additional `-filter-390`, `-filter-768` and `-filter-1440` captures.
+
+| Admin path | Active link | UI surface | Chromium | Functional evidence or limit | Screenshot |
+|---|---|---|---|---|---|
+| /admin/login | - | Sign-in form | 3 widths | Signed in with synthetic staff | `admin-login.png` |
+| /admin | Overview | Dashboard and filters | 3 widths | Dashboard metrics rendered | `admin-overview.png` |
+| /admin/activity | Activity | Toolbar and filters | 3 widths | Staff activity and restricted access | `admin-activity.png` |
+| /admin/balances/1 | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-balances-1.png` |
+| /admin/campaigns | Marketing | Toolbar and filters | 3 widths | Toggle and size control | `admin-campaigns.png` |
+| /admin/campaigns/create | Marketing | Header and form | 3 widths | Render only | `admin-campaigns-create.png` |
+| /admin/customers | Customers | Toolbar and filters | 3 widths | Customer filter and restricted role check | `admin-customers.png` |
+| /admin/customers/2/history | Customers | Toolbar and filters | 3 widths | Toggle and size control | `admin-customers-2-history.png` |
+| /admin/health | System health | Diagnostics and cards | 3 widths | Render only | `admin-health.png` |
+| /admin/inventory | Inventory | Toolbar and filters | 3 widths | Offer-specific stock link and isolation | `admin-inventory.png` |
+| /admin/marketing | Marketing | Toolbar and filters | 3 widths | Toggle and size control | `admin-marketing.png` |
+| /admin/notices | Notifications | Toolbar, filters and template actions | 3 widths | Toggle and size control | `admin-notices.png` |
+| /admin/orders | Orders | Toolbar and filters | 3 widths | Status filter and order link | `admin-orders.png` |
+| /admin/orders/1 | Orders | Detail and controls | 3 widths | Opened from list | `admin-orders-1.png` |
+| /admin/profile | - | Account and password form | 3 widths | Account menu, no sidebar module | `admin-profile.png` |
+| /admin/ratings | Product Reviews | Toolbar and filters | 3 widths | Filtered, approved and hid synthetic feedback. Support role denied | `admin-ratings.png` |
+| /admin/reports | Sales reports | Toolbar and filters | 3 widths | Toggle and size control | `admin-reports.png` |
+| /admin/sellers | Sellers | Toolbar and filters | 3 widths | Toggle and size control | `admin-sellers.png` |
+| /admin/sellers/groups/create | Sellers | Header and form | 3 widths | Header button targets form | `admin-sellers-groups-create.png` |
+| /admin/settings | Settings | Header and form | 3 widths | General, Returns and Display labels toggled | `admin-settings.png` |
+| /admin/settlements/1 | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-settlements-1.png` |
+| /admin/support | Support | Toolbar and filters | 3 widths | Toggle and size control | `admin-support.png` |
+| /admin/vouchers | Finance | Toolbar and filters | 3 widths | Synthetic history and draft only | `admin-vouchers.png` |
+| /admin/vouchers/create | Finance | Header and form | 3 widths | Header button targets form | `admin-vouchers-create.png` |
+| /admin/products/1/review | Products | Review panels | 3 widths | Six panels, image preview and restricted role denial | `admin-products-1-review.png` |
+| /admin/content?kind=faq | Storefront content | Toolbar and filters | 3 widths | Toggle and size control | `admin-content-kind-faq.png` |
+| /admin/content?kind=banner | Storefront content | Toolbar and filters | 3 widths | Toggle and size control | `admin-content-kind-banner.png` |
+| /admin/content/create?kind=banner | Storefront content | Header and form | 3 widths | Synthetic banner saved | `admin-content-create-kind-banner.png` |
+| /admin/content/create?kind=faq | Storefront content | Header and form | 3 widths | Header button targets form | `admin-content-create-kind-faq.png` |
+| /admin/catalogue/categories | Categories | Toolbar and filters | 3 widths | Toggle and size control | `admin-catalogue-categories.png` |
+| /admin/catalogue/categories/create | Categories | Header and form | 3 widths | Taxonomy save checked in separate fixture | `admin-catalogue-categories-create.png` |
+| /admin/catalogue/categories/1/edit | Categories | Header and form | 3 widths | Taxonomy save checked in separate fixture | `admin-catalogue-categories-1-edit.png` |
+| /admin/catalogue/attributes | Attributes | Toolbar and filters | 3 widths | Toggle and size control | `admin-catalogue-attributes.png` |
+| /admin/catalogue/attributes/create | Attributes | Header and form | 3 widths | Taxonomy save checked in separate fixture | `admin-catalogue-attributes-create.png` |
+| /admin/catalogue/attributes/1/edit | Attributes | Header and form | 3 widths | Taxonomy save checked in separate fixture | `admin-catalogue-attributes-1-edit.png` |
+| /admin/catalogue/brands | Brands | Toolbar and filters | 3 widths | Filter order and pagination | `admin-catalogue-brands.png` |
+| /admin/catalogue/brands/create | Brands | Header and form | 3 widths | Taxonomy save checked in separate fixture | `admin-catalogue-brands-create.png` |
+| /admin/catalogue/brands/1/edit | Brands | Header and form | 3 widths | Taxonomy save checked in separate fixture | `admin-catalogue-brands-1-edit.png` |
+| /admin/checkout/shipping | Shipping rules | Toolbar and filters | 3 widths | Toggle and size control | `admin-checkout-shipping.png` |
+| /admin/checkout/shipping/create | Shipping rules | Header and form | 3 widths | Header button targets form | `admin-checkout-shipping-create.png` |
+| /admin/checkout/shipping/1/edit | Shipping rules | Header and form | 3 widths | Header button targets form | `admin-checkout-shipping-1-edit.png` |
+| /admin/checkout/tax | GST rules | Toolbar and filters | 3 widths | Toggle and size control | `admin-checkout-tax.png` |
+| /admin/checkout/tax/create | GST rules | Header and form | 3 widths | GST class saved for eligible offer | `admin-checkout-tax-create.png` |
+| /admin/checkout/tax/3/edit | GST rules | Header and form | 3 widths | Rule fields and reuse path checked in separate fixture | `admin-checkout-tax-3-edit.png` |
+| /admin/checkout/coupon | Coupons | Toolbar and filters | 3 widths | Toggle and size control | `admin-checkout-coupon.png` |
+| /admin/checkout/coupon/create | Coupons | Header and form | 3 widths | Header button targets form | `admin-checkout-coupon-create.png` |
+| /admin/checkout/coupon/5/edit | Coupons | Header and form | 3 widths | Header button targets form | `admin-checkout-coupon-5-edit.png` |
+| /admin/content | Storefront content | Toolbar and filters | 3 widths | Toggle and size control | `admin-content.png` |
+| /admin/content/create | Storefront content | Header and form | 3 widths | Header button targets form | `admin-content-create.png` |
+| /admin/content/1/edit | Storefront content | Header and form | 3 widths | Header button targets form | `admin-content-1-edit.png` |
+| /admin/customer-fields | Customers | Toolbar and filters | 3 widths | Toggle and size control | `admin-customer-fields.png` |
+| /admin/customer-fields/create | Customers | Header and form | 3 widths | Header button targets form | `admin-customer-fields-create.png` |
+| /admin/customer-fields/1/edit | Customers | Header and form | 3 widths | Header button targets form | `admin-customer-fields-1-edit.png` |
+| /admin/customer-groups | Customers | Toolbar and filters | 3 widths | Toggle and size control | `admin-customer-groups.png` |
+| /admin/customer-groups/create | Customers | Header and form | 3 widths | Header button targets form | `admin-customer-groups-create.png` |
+| /admin/customer-groups/1/edit | Customers | Header and form | 3 widths | Header button targets form | `admin-customer-groups-1-edit.png` |
+| /admin/email-templates | Email Templates | Toolbar and filters | 3 widths | Toggle and size control | `admin-email-templates.png` |
+| /admin/email-templates/create | Email Templates | Header and form | 3 widths | Header button targets form | `admin-email-templates-create.png` |
+| /admin/email-templates/order_confirmation/edit | Email Templates | Header and form | 3 widths | Header button targets form | `admin-email-templates-order_confirmation-edit.png` |
+| /admin/locations | Settings | Toolbar and filters | 3 widths | Toggle and size control | `admin-locations.png` |
+| /admin/locations/create | Settings | Header and form | 3 widths | Header button targets form | `admin-locations-create.png` |
+| /admin/locations/1/edit | Settings | Header and form | 3 widths | Header button targets form | `admin-locations-1-edit.png` |
+| /admin/order-statuses | Order Statuses | Toolbar and filters | 3 widths | Toggle and size control | `admin-order-statuses.png` |
+| /admin/order-statuses/create | Order Statuses | Header and form | 3 widths | Header button targets form | `admin-order-statuses-create.png` |
+| /admin/order-statuses/confirmed/edit | Order Statuses | Header and form | 3 widths | Header button targets form | `admin-order-statuses-confirmed-edit.png` |
+| /admin/products | Products | Toolbar and filters | 3 widths | Import validation, metadata submission and desktop toolbar | `admin-products.png` |
+| /admin/products/create | Products | Header and form | 3 widths | Header button targets form | `admin-products-create.png` |
+| /admin/products/1/edit | Products | Header and form | 3 widths | Five saved images, primary and caption after reload | `admin-products-1-edit.png` |
+| /admin/staff | Staff access | Toolbar and filters | 3 widths | Toggle and size control | `admin-staff.png` |
+| /admin/staff/create | Staff access | Header and form | 3 widths | Header button targets form | `admin-staff-create.png` |
+| /admin/staff/4/edit | Staff access | Header and form | 3 widths | Synthetic agent role change and audit | `admin-staff-4-edit.png` |
+| /admin/finance/ledger | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-ledger.png` |
+| /admin/finance/invoice-gst | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-invoice-gst.png` |
+| /admin/finance/seller-gst | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-seller-gst.png` |
+| /admin/finance/gst-review | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-gst-review.png` |
+| /admin/finance/commissions | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-commissions.png` |
+| /admin/finance/issued-invoices | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-issued-invoices.png` |
+| /admin/finance/credit-notes | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-credit-notes.png` |
+| /admin/finance/order-summaries | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-order-summaries.png` |
+| /admin/finance/earned-commissions | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-earned-commissions.png` |
+| /admin/finance/settlements | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-settlements.png` |
+| /admin/finance/payouts | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-payouts.png` |
+| /admin/finance/payments | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-payments.png` |
+| /admin/finance/discrepancies | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-discrepancies.png` |
+| /admin/finance/transactions | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-transactions.png` |
+| /admin/finance/collections | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-collections.png` |
+| /admin/finance/webhooks | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-webhooks.png` |
+| /admin/finance/adjustments | Finance | Toolbar and filters | 3 widths | Toggle and size control | `admin-finance-adjustments.png` |
+
+### Protected GET responses
+
+These routes are file responses, so the page layout and filter checks do not apply. The browser verified product preview bytes. The remaining downloads were inventoried without a separate browser check in this sweep.
+
+- `/admin/balances/{seller}/statement`
+- `/admin/cases/{adjustment}/evidence`
+- `/admin/products/{product}/images/{image}`
+- `/admin/sellers/{sellerAccount}/profiles/{profile}/{field}`
+- `/admin/settlements/{seller}/{batch}/statement`
+
+### Action inventory
+
+These existing handler routes have no separate management page. They retain their server-side permissions and business validation. Inclusion records route discovery only. The page table and QA report identify exercised operations.
+
+| Method | Path | Handler route name |
+|---|---|---|
+| POST | `/admin/balances/{seller}/commission` | `admin.commission` |
+| POST | `/admin/campaigns/deliveries/{delivery}/reconcile` | `admin.campaigns.reconcile` |
+| POST | `/admin/campaigns/{campaign?}` | `admin.campaigns.save` |
+| POST | `/admin/cancellations/{group}` | `admin.cancellation` |
+| POST | `/admin/cases/{adjustment}` | `admin.case.decide` |
+| POST | `/admin/catalogue/{section}/{record?}` | `admin.taxonomy.save` |
+| POST | `/admin/categories/{category}/feature` | `admin.category.feature` |
+| POST | `/admin/categories/{category}/mapping` | `admin.taxonomy.map` |
+| POST | `/admin/checkout/{type}` | `admin.checkout.save` |
+| POST | `/admin/content/{content?}` | `admin.content.save` |
+| POST | `/admin/customer-fields/{field?}` | `admin.fields.save` |
+| POST | `/admin/customer-groups/{group?}` | `admin.groups.save` |
+| PATCH | `/admin/customers/{customer}` | `admin.customers.update` |
+| PATCH | `/admin/customers/{customer}/membership` | `admin.groups.assign` |
+| POST | `/admin/finance/commissions` | `admin.finance.rule` |
+| POST | `/admin/finance/commissions/{rule}` | `admin.finance.toggle` |
+| POST | `/admin/finance/ledger` | `admin.finance.adjust` |
+| POST | `/admin/finance/payments/{intent}/review` | `admin.finance.review` |
+| POST | `/admin/finance/payouts/{payout}` | `admin.finance.payout` |
+| POST | `/admin/inventory/{offer}` | `admin.inventory.adjust` |
+| POST | `/admin/locations/{location?}` | `admin.locations.save` |
+| POST | `/admin/login` | `admin.authenticate` |
+| POST | `/admin/logout` | `admin.logout` |
+| POST | `/admin/marketing/{customer}/suppression` | `admin.marketing.suppression` |
+| POST | `/admin/notes/{subject}/{record}` | `admin.notes` |
+| POST | `/admin/notices` | `admin.notices.save` |
+| POST | `/admin/notices/{delivery}/retry` | `admin.notices.retry` |
+| POST | `/admin/notices/{version}/preview` | `admin.notices.preview` |
+| POST | `/admin/offers/{offer}` | `admin.offer.review` |
+| POST | `/admin/order-statuses/{code?}` | `admin.statuses.save` |
+| POST | `/admin/orders/{group}/shipments/{parcel}/tracking` | `admin.orders.tracking` |
+| POST | `/admin/orders/{order}/customer-notes` | `admin.orders.publish` |
+| POST | `/admin/orders/{order}/document` | `admin.document` |
+| POST | `/admin/password` | `admin.password` |
+| POST | `/admin/products` | `admin.product.store` |
+| POST | `/admin/products/bulk-review` | `admin.product.bulk` |
+| POST | `/admin/products/import-metadata` | `admin.product.import` |
+| POST | `/admin/products/{product}` | `admin.product.update` |
+| POST | `/admin/products/{product}/feature` | `admin.product.feature` |
+| POST | `/admin/products/{product}/metadata` | `admin.product.metadata` |
+| POST | `/admin/products/{product}/review` | `admin.product.review` |
+| POST | `/admin/ratings/{review}` | `admin.rating.review` |
+| POST | `/admin/replacements/{replacement}/approve` | `admin.replacements.approve` |
+| POST | `/admin/seller-groups/{seller?}` | `admin.seller.group` |
+| POST | `/admin/sellers/{seller}/review` | `admin.seller.review` |
+| POST | `/admin/settings` | `admin.settings.save` |
+| POST | `/admin/settlements/{seller}` | `admin.settlements.prepare` |
+| POST | `/admin/settlements/{seller}/{batch}` | `admin.settlements.decide` |
+| POST | `/admin/staff/{account?}` | `admin.staff.save` |
+| POST | `/admin/support/{ticket}` | `admin.support.review` |
+| POST | `/admin/voucher-entries/{entry}/restore` | `admin.vouchers.restore` |
+| POST | `/admin/vouchers/{voucher?}` | `admin.vouchers.save` |
+| POST | `/admin/vouchers/{voucher}/preview` | `admin.vouchers.preview` |
+| POST | `/admin/vouchers/{voucher}/{decision}` | `admin.vouchers.decide` |
+
+### Changed files relative to 5854973
+
+52 unstaged paths at handover. Synthetic screenshots are private local evidence.
+
+- `ADMIN_MANAGEMENT_ACCEPTANCE_CHECKLIST.md`
+- `ADMIN_MANAGEMENT_FEATURE_AUDIT.md`
+- `ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md`
+- `ADMIN_PANEL_USER_GUIDE.md`
+- `CODEX_HANDOVER.txt`
+- `DEVELOPMENT_PROGRESS.md`
+- `PHASE_13_TO_15_ACCEPTANCE_CHECKLIST.md`
+- `PHASE_15_FINAL_QA_REPORT.md`
+- `PHASE_9_TO_12_ACCEPTANCE_CHECKLIST.md`
+- `app/Http/Controllers/AdminCheckoutController.php`
+- `app/Http/Controllers/AdminFinanceController.php`
+- `app/Http/Controllers/AdminInventoryController.php`
+- `app/Http/Controllers/AdminNoticeController.php`
+- `app/Http/Controllers/AdminPortalController.php`
+- `app/Http/Controllers/AdminReviewController.php`
+- `app/Http/Controllers/AdminVoucherController.php`
+- `app/Http/Controllers/SupportTicketController.php`
+- `app/Support/AdminPagination.php`
+- `docs/implementation/MANUAL_QA_CHECKLIST.md`
+- `resources/css/app.css`
+- `resources/css/storefront.css`
+- `resources/js/admin.js`
+- `resources/js/checkout.js`
+- `resources/views/admin/balance.blade.php`
+- `resources/views/admin/campaigns.blade.php`
+- `resources/views/admin/checkout.blade.php`
+- `resources/views/admin/content.blade.php`
+- `resources/views/admin/customer-fields.blade.php`
+- `resources/views/admin/customer-groups.blade.php`
+- `resources/views/admin/email-templates.blade.php`
+- `resources/views/admin/finance.blade.php`
+- `resources/views/admin/inventory.blade.php`
+- `resources/views/admin/locations.blade.php`
+- `resources/views/admin/marketing.blade.php`
+- `resources/views/admin/notices.blade.php`
+- `resources/views/admin/portal.blade.php`
+- `resources/views/admin/ratings.blade.php`
+- `resources/views/admin/reports.blade.php`
+- `resources/views/admin/review.blade.php`
+- `resources/views/admin/settings.blade.php`
+- `resources/views/admin/settlements.blade.php`
+- `resources/views/admin/staff.blade.php`
+- `resources/views/admin/statuses.blade.php`
+- `resources/views/admin/support.blade.php`
+- `resources/views/admin/taxonomy.blade.php`
+- `resources/views/admin/vouchers.blade.php`
+- `resources/views/components/admin-filters.blade.php`
+- `resources/views/components/admin-size.blade.php`
+- `resources/views/storefront/catalog/show.blade.php`
+- `tests/Feature/AdminPortalTest.php`
+- `tests/admin_browser.py`
+- `tests/visit_browser.py`
+
 ## 30 December 2026 | Admin navigation, forms and catalogue
 
 Recovered clean development at 130b405. The previous local report referenced b9ea909. The shared admin shell retains the role and permission gates. The sidebar resolves the longest matching admin path, maps secondary routes to the parent module and uses grouped native disclosures. The small-screen menu uses a modal drawer. Shared dialog handlers coordinate outside clicks, Escape, dismissal guards and form reset. Native modal focus handling and the existing confirmation step remain in use.

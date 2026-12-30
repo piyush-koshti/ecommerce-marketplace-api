@@ -1,5 +1,8 @@
 <x-admin-shell :title="ucfirst($section)">
     <x-admin-filters>
+        <x-slot:create>
+            @if($canCreate)<a class="primary" href="{{ route('admin.taxonomy.create',$section) }}"><x-admin-icon name="plus" /> Add New {{ str($section)->singular()->ucfirst() }}</a>@endif
+        </x-slot:create>
     <form class="mb-6 flex flex-wrap items-end gap-4">
         <label>Name<input name="search" value="{{ request('search') }}"></label>
         <label>{{ $section === 'attributes' ? 'Filterable' : 'Active' }}
@@ -22,7 +25,6 @@
         </label>
         <x-admin-size />
         <button>Apply Filters</button> <a class="underline" href="{{ request()->url() }}">Clear Filters</a>
-        @if($canCreate)<a class="ms-auto rounded-lg bg-teal-800 px-4 py-3 text-white" href="{{ route('admin.taxonomy.create',$section) }}">Add New {{ str($section)->singular()->ucfirst() }}</a>@endif
     </form>
     </x-admin-filters>
     <div class="overflow-x-auto rounded-xl bg-white">
@@ -31,12 +33,12 @@
             <tbody>
                 @foreach($records as $record)
                     <tr class="border-b">
-                        <td>{{ $record->name }}
+                        <td><strong>{{ $record->name }}</strong>
                             @if($section==='attributes' && $record->group_name) [{{ $record->group_name }}] @endif
                             @if($section==='categories' && $record->parent)<small class="block">Parent {{ $record->parent->name }}</small>@endif
                         </td>
-                        <td>{{ $record->slug }}</td>
-                        <td>{{ $section === 'attributes' ? $record->data_type : ($record->is_active ? 'Active' : 'Inactive') }}</td>
+                        <td class="text-slate-600">{{ $record->slug }}</td>
+                        <td><span class="admin-badge">{{ $section === 'attributes' ? $record->data_type : ($record->is_active ? 'Active' : 'Inactive') }}</span></td>
                         @if($canUpdate)<td><a class="underline" href="{{ route('admin.taxonomy.edit',[$section,$record]) }}">Edit<span class="sr-only"> {{ $record->name }}</span></a></td>@endif
                     </tr>
                 @endforeach
