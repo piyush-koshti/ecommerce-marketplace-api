@@ -1,3 +1,5 @@
+2 January 2027 | Transfer correction | Latest recorded Customer Management suite passed 238 tests and 4,326 assertions. See the final transfer entry for evidence and dependency audit limits. Earlier entries below are historical.
+
 ## 2 January 2027 | Final local UI pass from 7b1ce22
 
 The order filter, linked line items, single-item Buy again, persistent desktop sidebar and authorized dashboard links are implemented. The sequential SQLite regression passed 237 tests and 4,302 assertions. Pint, JavaScript syntax, Vite and Git whitespace checks passed. Four-width Chromium screenshots are in storage/app/admin-qa/final-ui. The final implementation report lists changed files, browser scope and remaining risks.
@@ -1085,3 +1087,22 @@ The original combined run failed one gallery assertion while a second PHPUnit pr
 ## Customer management | 2 January 2027
 
 Customers now has a compact list, dedicated View and Edit pages and linked order, adjustment and refund history. Group and status changes remain separate. Feature coverage in tests/Feature/AdminPortalTest.php checks authorization, mixed-role rejection, privacy, escaped notes and access audits. tests/admin_browser.py and tests/visit_browser.py now follow the new page boundaries. See PHASE_15_FINAL_QA_REPORT.md for verification and local screenshot locations.
+
+
+## 2 January 2027 | Account transfer | Piyush Koshti
+
+C:/laragon/www/ecommerce-marketplace/api on development. HEAD and remote refs/heads/development 53411dfaf351b6094daccf922a7817b8e5acb10b. Remote default HEAD 82527762f5a6fe3700b2baead5a7e53a9d1b20d2. Clean start. No commit, push or release. Transfer the working documents separately from Git. Start with MARKETPLACE_COMPLETE_HANDOVER.md.
+
+Historical original 43/44 locally verified, 15.12 incomplete. Supplementary 359/366 locally verified, six partial and one external. Combined register rows 402/410 with eight open rows. Supplement 17.3 depends on original 15.12. These are register counts only. No unique feature percentage or production acceptance inferred. Earlier 9-12 has 45 entries, 42 recorded complete and three external (9.3, 9.4, 9.9). Its overlapping work and the 13 audit delta rows (10 local, one partial QA, one deferred, one owner example) add zero to 402. IDs are scoped to their registers.
+
+The latest recorded Customer Management run passed 238 tests and 4,326 assertions in 600.827 seconds on isolated SQLite. The focused 5 tests and 126 assertions are reported separately and are not added to the suite total. The prior baseline was 237 tests and 4,302 assertions. Dirty Pint, JavaScript syntax checks, Vite build and Git diff whitespace checks passed. Vite reported an optional fontaine warning.
+
+Chromium covered List, View and Edit at 390, 768, 1024, 1440 and 1920 px. The 20 local PNGs in storage/app/customer-management-qa comprise five original lists and 15 updated pages. View and Edit were new. Group and export checks covered 390 and 768 px only.
+
+See PHASE_15_FINAL_QA_REPORT.md lines 1218-1224 and the Customer management section of ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md. This review checked records and screenshot dimensions only. It did not rerun regression tests.
+
+Dependency status is unverified for this transfer. Historical records include clean Composer runs and a report of eight advisories affecting four packages. The recorded zero npm vulnerabilities is also historical. The Customer Management report contains no fresh dependency audit. Neither audit was rerun.
+
+UI-08 covers the customer listing, details, history, private notes, group assignment and independent account status controls. See MARKETPLACE_ADMIN_CHANGES.md for permission restrictions.
+
+ Test Mode success observed. First open task is seller terms and invoice exception reconciliation. No approved rates inferred. 136 images imported, 311 deferred. This checkpoint takes precedence over older progress notes.
