@@ -39,7 +39,8 @@
                 <label><input type="checkbox" name="remove_image" value="1"> Remove image</label>
                 <img class="size-20 object-contain" src="{{ '/storage/'.$record->image_path }}" alt="{{ $record->name }}">
             @endif
-            <label>Image · JPEG, PNG or WebP up to 2 MB<input type="file" accept="image/jpeg,image/png,image/webp" name="image"></label>
+            @inject('mediaPolicy', 'App\Support\CatalogueMedia')
+            <label>Image · JPEG, PNG or WebP up to {{ $mediaPolicy->mib }} MiB, 4096 pixels per side. Server maximum {{ ini_get('upload_max_filesize') }}<input data-catalogue-image data-file-limit="{{ $mediaPolicy->fileBytes }}"  type="file" accept="image/jpeg,image/png,image/webp" name="image"></label>
             <label>Status<select class="block w-full rounded-lg border p-3" name="is_active">
                 <option value="1">Active</option><option value="0" @selected(!old('is_active', $record?->is_active ?? true))>Inactive</option>
             </select></label>

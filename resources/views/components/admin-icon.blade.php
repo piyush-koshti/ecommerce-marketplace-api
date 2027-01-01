@@ -1,6 +1,14 @@
 @props(['name'])
 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="{{ match($name) {
+        'headset'=>'M3 15v-3a9 9 0 0 1 18 0v6q0 3-4 3h-4 M3 12h4v6H3z M17 12h4v6h-4z',
+        'store'=>'M3 10l2-7h14l2 7q-2 4-6 1-3 3-6 0-4 3-6-1 M5 13v8h14v-8 M10 21v-6h4v6',
+        'bell'=>'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 3 4 0',
+        'bag'=>'M4 7h16l1 14H3z M8 10V6a4 4 0 0 1 8 0v4',
+        'user'=>'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21a8 7 0 0 1 16 0',
+        'down'=>'M6 9l6 6 6-6',
+        'logout'=>'M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5',
+        'back'=>'M20 12H4m7-7-7 7 7 7',
         'upload'=>'M4 16v5h16v-5 M12 16V3 M6 9l6-6 6 6',
         'download'=>'M4 16v5h16v-5 M12 3v13 M6 10l6 6 6-6',
         'filter'=>'M3 5h18 M6 12h12 M10 19h4',

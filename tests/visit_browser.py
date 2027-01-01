@@ -47,10 +47,14 @@ def storefront_checks(browser, buyer, data, directory, origin, responsive):
             offer = data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,?,?,?,'active')",
                                  (variant, f"qa-edition-{index}", 120+index*15)).lastrowid
             data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand) values(?,6)",(offer,))
+            gallery = Path(directory, "storage/app/public/products", str(product))
+            gallery.mkdir(parents=True, exist_ok=True)
+            (gallery / path.name).write_bytes(path.read_bytes())
             data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text) values(?,?,'image/png',?,?)",
-                         (product, "homepage/"+path.name, path.stat().st_size, title))
+                         (product, f"products/{product}/"+path.name, path.stat().st_size, title))
+        (gallery / "book0.png").write_bytes((covers / "book0.png").read_bytes())
         data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text,sort_order) values(?,?,'image/png',?,'Second cover',2)",
-                     (product, "homepage/book0.png", (covers/"book0.png").stat().st_size))
+                     (product, f"products/{product}/book0.png", (covers/"book0.png").stat().st_size))
         data.execute("update categories set image_path='homepage/book1.png' where id=1")
         data.execute("insert into categories(name,slug,parent_id,is_active) values('Fiction','fiction',1,1),('Hidden QA','hidden-qa',1,0)")
     art.close()
@@ -175,6 +179,135 @@ def configure_checkout(data, shipping=True, tax=True):
                          [(scope,kind,code,json.dumps(settings)) for scope,kind,code,settings in rules])
 
 
+def check_clothing(browser, origin, directory, data):
+    from PIL import Image
+    folder=Path(directory,'storage/app/public/products/1')
+    folder.mkdir(parents=True,exist_ok=True)
+    with data:
+        for key,shade,size,price,units in [(1,'Navy','M',80,5),(2,'Sand','M',100,5),(3,'Sand','L',100,2),(4,'Navy','L',80,0)]:
+            if key>2:
+                data.execute('insert into product_variants(id,product_id,name) values(?,1,?)',(key,shade+' / '+size))
+                data.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,?,?,?,'active')",(key,'QA-'+str(key),price))
+                data.execute("insert into inventory_items(seller_offer_id,quantity_on_hand) values(?,?)",(key,units))
+            data.execute("update product_variants set name=?,attribute_values=? where id=?",(shade+' / '+size,json.dumps(dict(size=size,colour=shade)),key))
+            path=folder/f'view-{key}-colour-{shade.lower()}.webp'
+            Image.new('RGB',(120+key,160),'navy' if shade=='Navy' else 'tan').save(path)
+            data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text,sort_order) values(1,?,'image/webp',?,?,?)",('products/1/'+path.name,path.stat().st_size,shade+' '+str(key),key))
+    page=browser.new_page()
+    page.set_default_timeout(30000)
+    errors=[]
+    page.on('pageerror',lambda error: errors.append(str(error)))
+    for width in (390,768,1440):
+        page.set_viewport_size(dict(width=width,height=900))
+        assert page.goto(origin+'/products/browser-fixture').ok
+        colour=page.locator('[data-choice=colour]')
+        size=page.locator('[data-choice=size]')
+        expect(colour).to_be_visible()
+        colour.select_option('Navy')
+        assert size.locator('option[value=L]').evaluate('option => option.disabled')
+        expect(page.locator('[data-detail-price]')).to_contain_text('80')
+        colour.select_option('Sand')
+        size.select_option('L')
+        expect(page.locator('[data-detail-price]')).to_contain_text('100')
+        expect(page.locator('[data-detail-quantity]')).to_have_attribute('max','2')
+        expect(page.locator('[data-offer-select]')).to_have_value('3')
+        expect(page.locator('[data-gallery-main]')).to_have_attribute('alt','Sand 2')
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        capture(page,'choices-'+str(width))
+        page.locator('[data-enlarge]').click()
+        page.locator('[data-step="1"]').click()
+        expect(page.locator('[data-current-image]')).to_have_attribute('alt','Sand 3')
+        page.locator('[data-zoom]').click()
+        assert page.locator('.gallery-zoom').evaluate('el=>el.scrollWidth>el.clientWidth')
+        page.keyboard.press('Escape')
+    page.locator('[data-detail-add]').click()
+    expect(page.get_by_text('Added to your bag.',exact=True)).to_be_visible()
+    assert data.execute('select seller_offer_id,quantity from cart_items').fetchall()==[(3,1)]
+    assert not errors,errors
+    print('Gallery, zoom, colour, size, unavailable combination, price, quantity and cart passed')
+
+
+def check_media_settings(page, origin, password, data):
+    from PIL import Image
+    import struct
+    import zlib
+
+    page.set_default_timeout(60000)
+    page.set_viewport_size(dict(width=1280,height=900))
+    settings = origin+'/admin/settings'
+    field = page.locator('[name=image_limit_mib]')
+    def set_limit(previous, limit):
+        assert page.goto(settings).ok
+        expect(field).to_have_value(str(previous))
+        expect(page.get_by_text('PHP per file 12M',exact=False)).to_contain_text('128M')
+        field.fill(str(limit))
+        page.locator('[name=current_password]').fill(password)
+        page.get_by_role('button',name='Save settings').click()
+        page.get_by_role('button',name='Confirm',exact=True).click()
+        expect(page.get_by_role('status')).to_contain_text('Marketplace settings saved')
+        page.reload()
+        expect(field).to_have_value(str(limit))
+        capture(page,'settings-'+str(limit))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        def png(size):
+            path=Path(tmp,str(size)+'.png')
+            Image.effect_noise((640,480),50).save(path)
+            raw=path.read_bytes()
+            # A private ancillary PNG chunk makes the byte boundary exact.
+            payload=b'qaQa'+bytes(size-len(raw)-12)
+            path.write_bytes(raw[:-12]+struct.pack('>I',len(payload)-4)+payload+struct.pack('>I',zlib.crc32(payload))+raw[-12:])
+            assert path.stat().st_size==size
+            return path
+
+        def gallery(limit):
+            assert page.goto(origin+'/admin/products/1/edit').ok
+            page.get_by_role('button',name='Images',exact=True).click()
+            picker=page.locator('[name="photos[]"]')
+            expect(picker).to_have_attribute('data-file-limit',str(limit*1048576))
+            return picker
+
+        def upload(limit):
+            picker=gallery(limit)
+            picker.set_input_files(png(limit*1048576))
+            page.wait_for_function("""() => document.querySelector('[name="photos[]"]').validity.valid""")
+            page.get_by_role('button',name='Save',exact=True).click()
+            page.get_by_role('button',name='Confirm',exact=True).click()
+            expect(page.get_by_role('status')).to_contain_text('Images uploaded: 1')
+            capture(page,'uploaded-'+str(limit))
+
+        def reject(limit):
+            picker=gallery(limit)
+            picker.set_input_files(png(limit*1048576+1))
+            expect(page.locator('[data-previews]')).to_contain_text('Too large by 1 byte.')
+            assert not picker.evaluate('el=>el.validity.valid')
+            page.evaluate('window.scrollTo(0,0)')
+            capture(page,'rejected-'+str(limit))
+            result=picker.evaluate("""async el=>{
+                const res=await fetch(el.form.action,{method:'POST',body:new FormData(el.form),headers:{Accept:'application/json'}});
+                return [res.status, Object.keys((await res.json()).errors)];
+            }""")
+            assert result[0]==422 and 'photos.0' in result[1], result
+            page.once('dialog',lambda dialog:dialog.accept())
+            page.reload()
+
+        upload(5)
+        reject(5)
+        set_limit(5,10)
+        for path in ['catalogue/categories/1/edit','catalogue/brands/1/edit','content/create?kind=banner']:
+            assert page.goto(origin+'/admin/'+path).ok
+            expect(page.locator('[data-file-limit]').first).to_have_attribute('data-file-limit','10485760')
+        upload(10)
+        reject(10)
+        saved=data.execute('select id,path from product_media order by id').fetchall()
+        set_limit(10,5)
+        reject(5)
+        gallery(5)
+        assert saved==data.execute('select id,path from product_media order by id').fetchall()
+        capture(page,'retained-images')
+        print('Native PHP limits, exact 5 and 10 MiB uploads, one-byte overflows, settings reloads and retained images passed')
+
+
 def check_admin_pages(browser, origin, password, data):
     configure_checkout(data)
     with data:
@@ -199,6 +332,41 @@ def check_admin_pages(browser, origin, password, data):
     page.get_by_label('Password',exact=True).fill(password)
     page.get_by_role('button',name='Sign in').click()
     page.wait_for_url(origin+'/admin')
+    if os.getenv('QA_STAGE') == 'media':
+        check_media_settings(page, origin, password, data)
+        return
+    if os.getenv('QA_STAGE'):
+        for path,name,group in [('', 'sidebar','Catalogue'),('checkout/coupon','coupons','Operations'),('checkout/coupon/create','add','Operations'),('checkout/coupon/5/edit','edit','Operations'),('settings','settings','Administration'),('products/1/edit','images','Catalogue')]:
+            for width in (390,768,1024,1280,1440):
+                page.set_viewport_size(dict(width=width,height=900))
+                assert page.goto(origin+'/admin'+('/'+path if path else '')).ok, path
+                page.wait_for_selector('#administration summary',state='attached')
+                if name=='images':
+                    page.get_by_role('button',name='Images',exact=True).click()
+                if name=='sidebar' and width<1024:
+                    page.locator('#toggle-navigation').click()
+                if os.getenv('QA_STAGE')=='after':
+                    assert page.locator('#administration summary').all_text_contents()==['Catalogue','Operations','Administration','Finance']
+                    assert page.locator('#administration details[open] summary').text_content()==group
+                    assert page.locator('#administration [aria-current]').count()==1
+                    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'), (path,width)
+                capture(page,f'{name}-{width}')
+        if os.getenv('QA_STAGE')=='after':
+            assert page.goto(origin+'/admin/settings').ok
+            field = page.locator('[name=image_limit_mib]')
+            expect(field).to_have_value('5')
+            field.fill('10')
+            page.locator('[name=current_password]').fill(password)
+            page.get_by_role('button',name='Save settings').click()
+            page.get_by_role('button',name='Confirm',exact=True).click()
+            expect(page.get_by_role('status')).to_contain_text('Marketplace settings saved',timeout=30000)
+            page.reload()
+            expect(field).to_have_value('10')
+            assert page.goto(origin+'/admin/products/1/edit').ok
+            page.get_by_role('button',name='Images',exact=True).click()
+            expect(page.get_by_text('Each file must be at most 10 MiB',exact=False)).to_be_visible()
+            print('Media policy saved, reloaded and reflected in product picker')
+        return
     routes = ['', 'activity','balances/1','campaigns','campaigns/create','customers','customers/2/history',
               'health','inventory','marketing','notices','orders','orders/1','profile','ratings','reports',
               'sellers','sellers/groups/create','settings','settlements/1','support','vouchers','vouchers/create',
@@ -412,6 +580,10 @@ def verify(directory, address, db, password, fixture_env):
                 data.execute("insert into users(name,email,email_verified_at,password) select 'Owner','owner@example.test',CURRENT_TIMESTAMP,password from users where id=2")
                 data.execute("insert into seller_users(user_id,seller_account_id,membership_role,status) values(3,1,'owner','active')")
                 data.execute("insert into user_roles(user_id,role_id) select 3,id from roles where name='seller_owner'")
+            if os.getenv("QA_JOURNEY") == "clothing":
+                cleanup.callback(browser.close)
+                check_clothing(browser,origin,directory,data)
+                return
             if os.getenv("QA_JOURNEY") == "matrix":
                 cleanup.callback(browser.close)
                 check_admin_pages(browser,origin,password,data)
@@ -467,6 +639,8 @@ def verify(directory, address, db, password, fixture_env):
                     shot("category-home")
                     visit("/admin/products/create")
                     shot("add-product")
+                    with data:
+                        data.execute("insert into product_media(product_id,path,mime_type,size_bytes,sort_order) values(1,'demo-qa/demo-qa-cup.svg','image/svg+xml',6,9)")
                     visit("/admin/products/1/edit")
                     shot("edit-product")
                     if width == 390:
@@ -476,6 +650,26 @@ def verify(directory, address, db, password, fixture_env):
                         expect(page.locator('#management-form input[name=name]')).to_have_value('Unsaved fixture')
                         page.locator('#management-form input[name=name]').fill('Browser fixture')
                     page.get_by_role("button",name="Images",exact=True).click()
+                    legacy = page.locator('article').filter(has_text='demo-qa-cup.svg')
+                    expect(legacy).to_contain_text("Preview unavailable")
+                    remove = legacy.get_by_label("Remove on save")
+                    remove.check()
+                    legacy.get_by_label("Alternative text").fill("Unsaved caption")
+                    save = page.get_by_role("button", name="Save", exact=True)
+                    save.click()
+                    confirmation = page.get_by_role("dialog", name="Confirm image removal")
+                    expect(confirmation).to_contain_text("The selected images will be removed when you save this product.")
+                    shot("confirm-removal")
+                    confirmation.get_by_text("Cancel", exact=True).click()
+                    expect(remove).to_be_checked()
+                    expect(legacy.get_by_label("Alternative text")).to_have_value("Unsaved caption")
+                    save.click()
+                    confirmation.get_by_text("Save changes", exact=True).click()
+                    page.wait_for_url("**/admin/products")
+                    expect(page.get_by_role("status").filter(has_text="Images removed: 1")).to_be_visible()
+                    visit("/admin/products/1/edit")
+                    page.get_by_role("button",name="Images",exact=True).click()
+                    expect(legacy).to_have_count(0)
                     if width == 390:
                         page.locator('[name="photos[]"]').set_input_files(files[:1])
                         loaded("[data-previews] img")
@@ -1237,11 +1431,11 @@ def verify(directory, address, db, password, fixture_env):
                     responsive(seller_page)
                     seller_page.close()
                 assert data.execute("select count(*) from seller_orders where order_id=? and status='confirmed'",(receipt["id"],)).fetchone()==(2,)
-                cover = Path(directory, "storage/app/public/homepage/cover.png")
+                cover = Path(directory, "storage/app/public/products/1/cover.png")
                 cover.parent.mkdir(parents=True, exist_ok=True)
                 cover.write_bytes(page.screenshot(clip={"x":0,"y":0,"width":80,"height":48}))
                 with data:
-                    data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text) values(1,'homepage/cover.png','image/png',?,'Fixture cover')",(cover.stat().st_size,))
+                    data.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text) values(1,'products/1/cover.png','image/png',?,'Fixture cover')",(cover.stat().st_size,))
                 page.goto(origin+"/admin/products?seller=2&sku=other-hard")
                 page.locator("[data-review]").first.click()
                 expect(page.locator('button[aria-controls=overview]')).to_have_attribute('aria-pressed','true')
@@ -1685,7 +1879,7 @@ def verify(directory, address, db, password, fixture_env):
             return
         if os.getenv("QA_COUPON_ONLY") == "1":
             assert page.goto(origin + "/admin/checkout/coupon").ok
-            page.get_by_text("New marketplace rule", exact=True).click()
+            page.get_by_text("Add Coupon", exact=True).click()
             form = page.locator("#management-form")
             for field, value in {"code":"SAVE","value":"15","customer_ids":"2","product_ids":"1","usage_limit":"3",
                                  "starts_at":"2025-01-01T00:00:00+00:00","ends_at":"2099-01-01T00:00:00+00:00",
@@ -1693,10 +1887,10 @@ def verify(directory, address, db, password, fixture_env):
                 form.locator(f"input[name={field}]").fill(value)
             for field in ["active", "registered_only", "reduces_taxable_value", "kind"]:
                 form.locator(f"select[name={field}]").select_option("fixed" if field == "kind" else "1")
-            page.get_by_role("button", name="Save marketplace rule").click()
+            page.get_by_role("button", name="Save", exact=True).click()
             page.get_by_role("button", name="Confirm", exact=True).click()
             expect(page.get_by_role("status")).to_contain_text("Marketplace rule saved", timeout=30000)
-            page.get_by_text("Edit SAVE", exact=True).click()
+            page.get_by_role("link", name="Edit SAVE", exact=True).click()
             expect(form.locator("[name=customer_ids]")).to_have_value("2")
             print("Marketplace targeting saved")
             with data:

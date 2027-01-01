@@ -9,6 +9,7 @@ use App\Models\Attribute;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Support\AdminPagination;
+use App\Support\CatalogueMedia;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -112,7 +113,7 @@ class AdminTaxonomyController extends Controller
                     }
                     unset($fields['choices']);
                 } else {
-                    $fields = $request->validate(['meta_title' => 'nullable|string|max:160', 'meta_description' => 'nullable|string|max:320', 'image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048|dimensions:max_width=4096,max_height=4096']);
+                    $fields = $request->validate(['meta_title' => 'nullable|string|max:160', 'meta_description' => 'nullable|string|max:320', 'image' => app(CatalogueMedia::class)->rules(true)]);
                     unset($fields['image']);
                     $previous = $target->image_path;
                     if ($request->boolean('remove_image')) {

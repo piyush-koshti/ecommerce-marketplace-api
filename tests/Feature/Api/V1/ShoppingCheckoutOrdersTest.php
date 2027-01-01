@@ -8,6 +8,7 @@ use App\Models\Address;
 use App\Models\Brand;
 use App\Models\Cart;
 use App\Models\Category;
+use App\Models\CheckoutRule;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Role;
@@ -108,6 +109,91 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $offer->inventory()->create(['quantity_on_hand' => 20]);
 
         return [$owner, $seller, $product, $offer];
+    }
+
+    public function test_clothing_manifest_proposes_only_unlinked_demo_products_and_rejects_stale_mappings(): void
+    {
+        [, $seller, $product, $offer] = $this->purchasableOffer();
+        [, , $manual] = $this->purchasableOffer();
+        $product->category->update(['slug' => 'demo-qa-books']);
+        $brand = Brand::create(['name' => 'Demo Books Select', 'slug' => 'demo-books-select']);
+        $product->update(['brand_id' => $brand->id, 'slug' => 'demo-qa-books-cart-product', 'description' => 'Demo catalogue item: Cart Product. For local marketplace testing only.']);
+        $offer->variant->update(['attribute_values' => ['Edition' => 'Standard']]);
+        $offer->update(['seller_sku' => 'DEMO-QA-001-1']);
+        $premium = $product->variants()->create(['name' => 'Premium', 'attribute_values' => ['Edition' => 'Premium']]);
+        $second = $premium->offers()->create(['seller_account_id' => $seller->id, 'seller_sku' => 'DEMO-QA-001-2', 'condition' => 'new', 'price' => '159.50', 'status' => 'active']);
+        $second->inventory()->create(['quantity_on_hand' => 12]);
+        $directory = Storage::fake('manifest')->path('');
+        Storage::fake('public');
+        $original = storage_path();
+        try {
+            app()->useStoragePath($directory);
+            $this->artisan('catalogue:manifest')->assertSuccessful();
+            $path = storage_path('app/catalogue-refresh/catalogue-image-manifest.json');
+            $json = file_get_contents($path);
+            $this->artisan('catalogue:manifest --limited')->expectsOutput('Limited checkpoint mismatch.')->assertFailed();
+            $this->artisan('catalogue:manifest --limited --dry-run')->expectsOutput('Requires isolated local MySQL restore.')->assertFailed();
+            $this->artisan('catalogue:manifest --limited --approved=invalid')->expectsOutput('Requires approved local development database.')->assertFailed();
+            $this->assertFileDoesNotExist(dirname($path).'/limited-staging.json');
+            $this->assertSame($json, file_get_contents($path));
+            $manifest = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame([$manual->id], $manifest['summary']['protected_ids']);
+            $this->assertSame('mens-round-neck-t-shirts', $manifest['products'][0]['proposed_category_slug']);
+            $this->assertSame('Cart Product', $product->refresh()->name);
+            $this->artisan('catalogue:manifest')->assertSuccessful();
+            $this->assertSame($json, file_get_contents($path));
+            $cart = $this->guestCart($offer);
+            $this->artisan('catalogue:manifest --check')->expectsOutput('Missing package or stale mapping.')->assertFailed();
+            $this->artisan('catalogue:manifest')->assertSuccessful();
+            $updated = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertContains('cart_or_checkout', $updated['products'][0]['protected_reasons']);
+            $this->assertNull($updated['products'][0]['filename']);
+            DB::table('cart_items')->where('seller_offer_id', $offer->id)->delete();
+            $this->artisan('catalogue:manifest')->assertSuccessful();
+            $incoming = storage_path('app/catalogue-refresh/incoming');
+            mkdir($incoming);
+            $hashes = [];
+            foreach ([...$manifest['categories'], ...$manifest['products'][0]['images']] as $index => $image) {
+                $file = $incoming.'/'.$image['filename'];
+                imagewebp(imagecreatetruecolor(32 + $index, 40), $file);
+                $hashes[$image['filename']] = hash_file('sha256', $file);
+            }
+            file_put_contents(storage_path('app/catalogue-refresh/checksums.json'), json_encode($hashes, JSON_THROW_ON_ERROR));
+            $this->artisan('catalogue:manifest --rehearse')->assertFailed();
+            $this->assertSame('Cart Product', $product->refresh()->name);
+            $this->assertEmpty(Storage::disk('public')->allFiles());
+            foreach ([$offer, $second] as $source) {
+                CheckoutRule::create(['scope' => 0, 'type' => 'tax', 'code' => (string) $source->id, 'settings' => ['offer_id' => (string) $source->id, 'rate' => '0', 'mode' => 'exclusive', 'hsn' => '0000']]);
+            }
+            $this->artisan('catalogue:manifest')->assertSuccessful();
+            $this->artisan('catalogue:manifest --check')->assertSuccessful();
+            $saved = file_get_contents($file);
+            $firstName = array_key_first($hashes);
+            copy($incoming.'/'.$firstName, $file);
+            $duplicate = $hashes;
+            $duplicate[basename($file)] = $hashes[$firstName];
+            file_put_contents(storage_path('app/catalogue-refresh/checksums.json'), json_encode($duplicate, JSON_THROW_ON_ERROR));
+            $this->artisan('catalogue:manifest --check')->assertFailed();
+            file_put_contents($file, $saved);
+            file_put_contents(storage_path('app/catalogue-refresh/checksums.json'), json_encode($hashes, JSON_THROW_ON_ERROR));
+            $this->artisan('catalogue:manifest --rehearse')->assertSuccessful();
+            $this->artisan('catalogue:manifest --rehearse')->assertSuccessful();
+            $this->assertCount(5, $product->refresh()->media);
+            $this->assertCount(10, $product->variants);
+            $this->assertSame('Cart Product', $manual->refresh()->name);
+            $this->assertSame(20, $offer->refresh()->variant->product->variants->flatMap->offers->filter(fn (SellerOffer $item): bool => $item->price === '125.50')->sum('inventory.quantity_on_hand'));
+            $this->assertSame(32, (int) DB::table('inventory_items')->whereIn('seller_offer_id', $product->variants->flatMap->offers->pluck('id'))->sum('quantity_on_hand'));
+            $this->assertSame(0, (int) DB::table('stock_movements')->selectRaw('SUM(quantity_after - quantity_before) AS delta')->value('delta'));
+            $choice = SellerOffer::where('seller_sku', 'MC-P001-C2-XL')->sole();
+            $this->assertSame('159.50', $choice->price);
+            $this->assertSame(2, $choice->inventory->quantity_on_hand);
+            $this->guestCart($choice, $cart);
+            $this->assertDatabaseHas('cart_items', ['seller_offer_id' => $choice->id, 'quantity' => 1]);
+            $this->postJson('/api/v1/cart/items', ['seller_offer_id' => $choice->id, 'quantity' => 3], $cart)->assertUnprocessable();
+            $this->get('/products/'.$product->slug)->assertOk()->assertSee('data-choice="size"', false)->assertSee('data-choice="colour"', false)->assertSee('MC-P001-C2-XL')->assertSee('data-gallery-item', false);
+        } finally {
+            app()->useStoragePath($original);
+        }
     }
 
     public function test_lists_are_scoped_and_restore_rechecks_active_inventory(): void
@@ -556,6 +642,37 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->postJson('/api/v1/checkout/'.$duplicate->json('data.public_id').'/place', $payment, $first)->assertConflict();
         $this->postJson('/api/v1/checkout/'.$competing->json('data.public_id').'/place', $payment, $second)->assertUnprocessable();
         $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('coupon_redemptions', 1);
+        $order = DB::table('orders')->sole();
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::where('name', 'super_admin')->value('id'));
+        $this->actingAs($admin, 'web')->get('/admin/checkout/coupon')->assertOk()->assertSee('Order #'.$order->id);
+        $directory = Storage::fake('manifest')->path('');
+        $original = storage_path();
+        try {
+            app()->useStoragePath($directory);
+            $this->artisan('catalogue:manifest')->assertSuccessful();
+            $manifest = json_decode(file_get_contents(storage_path('app/catalogue-refresh/catalogue-image-manifest.json')), true, flags: JSON_THROW_ON_ERROR);
+            $row = collect($manifest['products'])->firstWhere('id', $offer->variant->product_id);
+            $this->assertTrue($row['historical_order']);
+            $this->assertNull($row['filename']);
+            $this->artisan('catalogue:manifest --check')->assertFailed();
+            $incoming = storage_path('app/catalogue-refresh/incoming');
+            mkdir($incoming);
+            $hashes = [];
+            foreach ($manifest['categories'] as $index => $category) {
+                $file = $incoming.'/'.$category['filename'];
+                imagewebp(imagecreatetruecolor(12 + $index, 15), $file);
+                $hashes[$category['filename']] = hash_file('sha256', $file);
+            }
+            file_put_contents(storage_path('app/catalogue-refresh/checksums.json'), json_encode($hashes, JSON_THROW_ON_ERROR));
+            $this->artisan('catalogue:manifest --check')->assertSuccessful();
+            file_put_contents($file, 'corrupt');
+            $this->artisan('catalogue:manifest --check')->assertFailed();
+        } finally {
+            app()->useStoragePath($original);
+        }
+        $this->assertEquals($order, DB::table('orders')->sole());
         $this->assertDatabaseCount('coupon_redemptions', 1);
         $this->assertDatabaseHas('inventory_items', ['seller_offer_id' => $offer->id, 'quantity_on_hand' => 19]);
         $this->assertDatabaseHas('stock_movements', ['actor_id' => null, 'movement_type' => 'order_commit', 'quantity_before' => 20, 'quantity_after' => 19]);
@@ -1940,6 +2057,16 @@ class ShoppingCheckoutOrdersTest extends TestCase
             }
         }
         $this->assertCount(3, $transport->messages());
+        $this->withoutVite()->get('/account')->assertOk()->assertSeeInOrder([
+            route('storefront.support'), route('storefront.seller'), route('storefront.notifications'), route('storefront.orders'),
+        ], false);
+        $this->getJson('/api/v1/orders?q='.$placed->order_number.'&page=2', $buyer)
+            ->assertOk()->assertJsonPath('data.current_page', 2)->assertJsonCount(0, 'data.data')->assertJsonPath('data.total', 1);
+        $this->getJson('/api/v1/orders/'.$placed->id, $buyer)->assertOk()
+            ->assertJsonCount(2, 'data.seller_orders')->assertJsonPath('data.included_gst', '24.75')
+            ->assertJsonPath('data.pricing_snapshot.exclusive_tax_total', '30.69')
+            ->assertJsonPath('data.shipping_address_snapshot', $placed->shipping_address_snapshot)
+            ->assertJsonMissingPath('data.histories.0.actor_id')->assertJsonMissingPath('data.seller_orders.0.items.0.variant');
         $search = '/api/v1/orders?q='.rawurlencode($receipt->json('data.seller_orders.0.items.0.product_name'));
         $this->getJson($search.'&status=confirmed', $buyer)->assertOk()->assertJsonPath('data.total', 1);
         $this->getJson($search.'&status=cancelled', $buyer)->assertOk()->assertJsonPath('data.total', 0);
@@ -2132,7 +2259,9 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->post('/admin/orders/'.$receipt->json('data.id').'/document', $selection)->assertForbidden();
         $operator = User::factory()->create();
         $operator->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
-        $this->actingAs($operator, 'web')->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee('Download seller invoice')->assertSee('Line discount 20.00')->assertSee('Line discount 10.00')->assertSee('CGST');
+        $this->actingAs($operator, 'web')->get('/admin/orders/'.$receipt->json('data.id'))->assertOk()->assertSee('Download seller invoice')->assertSee('Line discount 20.00')->assertSee('Line discount 10.00')->assertSee('CGST')
+            ->assertSee('Back to orders')->assertSee('GST included')->assertSee('Additional GST')->assertSee('Total GST')
+            ->assertSee('Payment status')->assertSee('Status history');
         $this->get('/admin/balances/'.$issuer->id)->assertForbidden();
         $this->post('/admin/orders/'.$receipt->json('data.id').'/document', $selection)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $download = '/admin/orders/'.$receipt->json('data.id').'/document';

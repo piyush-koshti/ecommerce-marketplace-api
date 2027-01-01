@@ -3,9 +3,17 @@
 @section('content')
 <section class="container page-shell">
     @php($orderLabels = \App\Support\MarketplaceLabels::display())
-    <h1>My orders</h1>
+    <nav class="mb-5 flex flex-wrap items-center gap-3" aria-label="Order actions">
+    @if(request()->route('order'))
+        <a class="button button-secondary" href="{{ route('storefront.orders') }}"><x-admin-icon name="back" /> Back to orders</a>
+        <a class="button" href="{{ route('storefront.support') }}">Contact support</a>
+        <a class="button" href="{{ route('storefront.catalog') }}">Continue shopping</a>
+    @else
+        <h1>My orders</h1>
+    @endif
     <a href="{{ route('storefront.notifications') }}">Notifications and preferences</a>
     <a href="{{ route('tracking.form') }}">Track a guest order</a>
+    </nav>
     @if(\App\Support\IsolatedSimulation::available() && !request()->route('order'))
         <section class="my-4 rounded-lg border p-4" aria-labelledby="voucher-title">
             <h2 id="voucher-title">Synthetic gift vouchers</h2>
@@ -27,8 +35,11 @@
                 </select>
             </label>
             <button class="button" type="submit">Find orders</button>
+            <button class="button button-secondary" type="reset">Clear filters</button>
         </form>
     @endunless
-    <div class="shopping-panel" data-orders data-order-labels="{{ json_encode($orderLabels, JSON_THROW_ON_ERROR) }}" data-return-reasons="{{ json_encode(\App\Support\ReturnReasons::active(), JSON_THROW_ON_ERROR) }}" data-order-id="{{ request()->route('order') }}" aria-live="polite"><p>Loading orders…</p></div>
+    <template id="order-download"><x-admin-icon name="download" /></template>
+    <template id="view-order"><x-admin-icon name="view" /> View order</template>
+    <div class="order-workspace" data-order-route="{{ route('storefront.order', 0) }}" data-orders data-order-labels="{{ json_encode($orderLabels, JSON_THROW_ON_ERROR) }}" data-return-reasons="{{ json_encode(\App\Support\ReturnReasons::active(), JSON_THROW_ON_ERROR) }}" data-order-id="{{ request()->route('order') }}" aria-live="polite"><p>Loading orders…</p></div>
 </section>
 @endsection

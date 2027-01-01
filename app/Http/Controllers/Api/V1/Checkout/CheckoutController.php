@@ -20,7 +20,6 @@ use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class CheckoutController extends Controller
 {
@@ -171,7 +170,7 @@ class CheckoutController extends Controller
 
                 return [
                     ...$item->only(['product_name', 'variant_name', 'seller_name', 'quantity', 'unit_price']),
-                    'image_url' => $media ? Storage::disk($media->disk)->url($media->path) : null,
+                    'image_url' => $media?->publicUrl(),
                 ];
             }),
         ];

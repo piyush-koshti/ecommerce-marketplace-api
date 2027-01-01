@@ -40,6 +40,7 @@ class AdminSettingsController extends Controller
     public function save(Request $request): RedirectResponse
     {
         $data = $request->validate(['current_password' => 'required|current_password:web', 'version' => 'required|integer|min:0',
+            'image_limit_mib' => 'sometimes|required|integer|between:5,10',
             'finance_timezone' => 'sometimes|required|timezone',
             'currency_labels' => 'sometimes|nullable|string|max:8000',
             'directory' => ['sometimes', 'array:'.implode(',', array_keys(self::DIRECTORY))],
@@ -78,7 +79,7 @@ class AdminSettingsController extends Controller
             abort_unless((int) $data['version'] === ($row->id ?? 0), 409);
             $old = $row ? json_decode($row->settings, true) : [];
             unset($data['version'],$data['current_password']);
-            foreach (['finance_timezone', 'currency_labels', 'contact_email', 'contact_phone', 'meta_title', 'meta_description', 'maintenance_message', 'backup_time'] as $optional) {
+            foreach (['image_limit_mib', 'finance_timezone', 'currency_labels', 'contact_email', 'contact_phone', 'meta_title', 'meta_description', 'maintenance_message', 'backup_time'] as $optional) {
                 if (! array_key_exists($optional, $data) && array_key_exists($optional, $old)) {
                     $data[$optional] = $old[$optional];
                 }

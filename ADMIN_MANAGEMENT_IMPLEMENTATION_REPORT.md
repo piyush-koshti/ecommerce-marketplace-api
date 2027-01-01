@@ -1,3 +1,48 @@
+## 1 January 2027 owner requirements | Local QA through 2 January 2027
+
+Local verification covers eight requested changes on development at a959d77. Existing application routes and role checks remain in place.
+
+1. Catalogue now opens on Overview with Categories, Products, Brands, Attributes, Inventory and Storefront content in that order. The shared script sorts only links already permitted by Blade.
+2. My account groups Support tickets, Seller workspace, Notifications and My orders. Recent orders link to their own details. Opening the seller page does not create a business.
+3. My orders shows placement, products, quantities, seller counts, statuses and totals. The existing scoped API handles search, status and newest-first pagination. Clear filters restores the list.
+4. Customer order detail uses saved addresses, seller and variant lines, payment attempts, GST components and history. Existing eligibility checks control documents, tracking and adjustments. Public product images are current previews when available. No delivery method is inferred from a shipping fee.
+5. Seller registration spans the hidden sidebar column and uses two fields per row on wider screens. A verified owner cannot repeat a legal business name after case and whitespace normalization. Distinct businesses remain supported. Review, rejection, suspension and permission gates remain in force. The four-order dashboard preview no longer truncates view-only staff order pages.
+6. Operations now lists Customers, Orders, Sellers, Order Statuses, Shipping rules, GST rules, Support and Coupons in that order.
+7. Admin order detail groups seller items, invoices, parcels, adjustments, payments, totals, addresses, status history and notes. Customer-visible messages and private notes remain separate. Gateway payment references require management access.
+8. The shared Account disclosure floats above content. Use the arrow keys to move between My profile and Sign out. Escape returns focus to Account. Outside clicks close it. Sign out retains POST and CSRF protection.
+
+The shared navigation in resources/js/admin.js previously grouped links in Blade emission order. The account summary and form occupied normal header flow. resources/views/components/admin-shell.blade.php now supplies the floating disclosure and optional breadcrumb slot. The existing admin-icon component supplies the new icons.
+
+Customer changes cover resources/views/storefront/account/index.blade.php and orders.blade.php, resources/js/app.js, resources/css/storefront.css, app/Models/Order.php and OrderItem.php, and Api/V1/Orders/OrderController.php. The original browser renderer showed only identifiers and totals. Product media are eager loaded for previews, then underlying variant relations are removed from customer output. Payment fields are explicitly selected and staff history fields are excluded. The GST display reads the persisted exclusive amount and subtracts it from total GST to show the included portion.
+
+Seller changes cover storefront/account/seller.blade.php, resources/js/seller-portal.js and Api/V1/Seller/SellerAccountController.php. The empty sidebar left a fixed 14rem grid track. Random slug uniqueness allowed repeated owner submissions, so registration now locks the owner during the duplicate check. The dashboard and order list used the same permission-dependent slice. They now have separate display limits. The seller portal still uses active membership, email verification, account approval, CheckPermission and canForSeller. Existing product, inventory, fulfilment and finance services retain their access checks.
+
+AdminReviewController.php and resources/views/admin/order.blade.php reuse admin-table, parcel-summary and admin-notes. The previous single flow mixed summary, documents, cases and notes. The new layout keeps all authorized forms and uses the same recorded amounts. No route, migration, dependency or payment processing changes were required. Existing entry points include storefront.account, storefront.seller, storefront.orders, storefront.order, admin.orders, admin.orders.show, admin.profile and admin.logout.
+
+Regression coverage was extended in tests/Feature/Api/V1/SellerAccountTest.php, ShoppingCheckoutOrdersTest.php and tests/admin_browser.py.
+
+Read-only reconciliation of local order 7 found confirmed and paid status and one captured Razorpay test attempt for INR 5,305.14. Merchandise INR 4,497.00 less INR 0.00 discounts plus INR 75.00 shipping and INR 733.14 additional GST equals INR 5,305.14. INR 53.46 already included plus INR 733.14 gives total GST INR 786.60.
+
+| Seller order ID | Merchandise INR | Gross ledger INR | Stock before and after |
+| --- | ---: | ---: | --- |
+| 10 | 499.00 | 534.40 | 13 to 12 |
+| 11 | 949.00 | 1,172.92 | 14 to 13 |
+| 12 | 3,049.00 | 3,597.82 | 39 to 38 |
+
+Each confirmed group has one unit and one commit. No units remain reserved on these three rows. Current on-hand stock was 6,707 including 1,787 on the selected products. Five order commits since the clothing transfer explain the change from 6,712. Three belong to this order.
+
+The three sale entries total INR 5,305.14. Commission and hold days are null on all three. SellerFinance treats missing terms as exceptions, so no net payable can be certified. No invoice_versions rows were present for this order. Document downloads can create versions and were deliberately excluded from the read-only check. No financial records were changed.
+
+The final sequential SQLite PHPUnit run passed 237 tests with 4,257 assertions in 547.115 seconds. The focused 6 tests and 387 assertions overlap that total. An earlier run passed 236 of 237 while source and build assets were changing. The backup test passed alone with 13 assertions and again in the full rerun with stable inputs. The overlap is a possible cause, unconfirmed. Existing process-specific fake storage was retained. Laravel Pint, node --check for all three edited modules, Vite production build and git diff --check passed. Vite reported an optional fontaine warning. No dependencies were added. Chromium passed the isolated workspace checks at all four widths.
+
+Chromium used isolated SQLite fixtures, a real local admin login and the storefront token returned by the local login API. The workspace run passed at 390, 768, 1024 and 1440 pixels. Each width has 10 before and 10 after PNGs under storage/app/admin-qa/jan01/before and storage/app/admin-qa/jan01/after. File suffixes are Catalogue, Operations, dashboard, orders, detail, registration, approved, admin-order, closed and account. The after fixture includes a synthetic order item for SKU checks that was absent from the original empty-line fixture.
+
+The Account heading displacement fell from 96 px to 0 px at every width. Header bounds were stable, the floating panel fit inside the viewport, and keyboard focus, arrows, Escape and outside dismissal passed. The main page had no horizontal overflow. Wide tables retain local scrolling. The browser checked exact menu sequencing, default Catalogue expansion, active Orders highlighting, quick links, no results, reset, order details and staff controls. With 21 orders the customer saw 20 then 1, while view-only seller staff saw a four-row preview and pages of 15 then 6. Additional isolated checks covered a restricted support account, incomplete registration, duplicate rejection without losing inputs, pending verification, rejection and suspension. The last two states used fixture changes. No real seller or customer was altered.
+
+To reproduce the main run from PowerShell, set $env:QA_STAGE='workspace' and run py -3.13 -B tests/admin_browser.py. This refreshes the after directory. The local screenshots are ignored evidence, outside the Git diff. The run did not exercise every seller editor or payment, invoice, settlement and case action in a browser. It did not use live identities, external couriers, real funds or staging.
+
+Keep the existing acceptance totals of 43/44 and 359/366 unchanged. This local UI pass does not certify the outstanding release checks. Review missing commission and hold terms, invoice issuance and deployment prerequisites before staging sign-off. Preserve the 311 deferred images and the source workbook. The working tree includes earlier catalogue changes. Nothing was staged, committed, pushed or deployed.
+
 ## Admin listing review on 30 December 2026
 
 Final isolated SQLite regression passed 233 tests with 4,094 assertions. The previous baseline was 233 with 4,093. The extra assertion checks the Inventory reconciliation column. The final focused run passed 14 tests with 295 assertions and overlaps the full suite. HTTPS Chromium passed 87 authenticated cases at five widths. The local screenshot index contains 989 PNG files, including comparison and intermediate states. Acceptance remains 43/44 and 359/366.
@@ -1300,3 +1345,199 @@ Supplementary 358/366 verified, 7 partial, 0 pending, 0 absent, 1 external (6.34
 Git development at 1e2ec88. 67 modified, 3 untracked, zero staged. Include NoticeEmail and both additive notice migrations. QA sessions finished. No commit, push, deployment or workbook edits.
 
 Ready for owner review, manual commit and push on development. Next unfinished task is 11.23. Obtain an approved funded issuance event, authority and secure delivery rules. See the consolidated decision and approval register in PHASE_13_TO_15_FINAL_REPORT.md. No deployment approval.
+
+
+## Admin and catalogue preparation · 31 December 2026
+
+Development HEAD a959d77. Preserved the existing image-removal fix and uncommitted work. No route, schema or dependency changes. Existing GET /admin/checkout/coupon, /admin/checkout/coupon/create and /admin/checkout/coupon/{rule}/edit, POST /admin/checkout/coupon and GET/POST /admin/settings remain in use.
+
+The coupon table pairs scope with code, value with type, minimum with maximum discount, and total with customer limits. Validity shows the activation flag and offset dates. Filters, standard toolbar, separate forms, password confirmation, pagination and redemption history retain marketplace-only revision and audit controls. Shipping, GST and pricing rules remain unchanged.
+
+CatalogueMedia reads the latest marketplace preference via StorefrontContent. Settings use the existing authorization, password, version and audit transaction. Product, category and brand images share browser and server checks. Seller uploads enforce ten inside the product lock and clean up rejected files. Logo, favicon, document and CSV limits remain separate. The shared sidebar orders authorized links as Overview, Catalogue, Operations, Administration, Finance.
+
+### Files touched in this work
+
+- app/Http/Controllers/{AdminCheckoutController,AdminSettingsController,AdminCatalogueController,AdminTaxonomyController}.php and app/Http/Controllers/Api/V1/Seller/ProductMediaController.php
+- app/Support/CatalogueMedia.php and app/Console/Commands/CatalogueManifest.php
+- resources/views/admin/{checkout,settings,taxonomy-form}.blade.php, resources/views/components/admin-product-images.blade.php and resources/views/storefront/account/seller.blade.php
+- resources/css/app.css and resources/js/{admin,catalogue-image,seller-portal}.js
+- tests/Feature/AdminPortalTest.php, tests/Feature/Api/V1/{ProductOfferInventoryTest,ShoppingCheckoutOrdersTest}.php and tests/visit_browser.py
+- CODEX_HANDOVER.txt, DEVELOPMENT_PROGRESS.md, ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md, ADMIN_MANAGEMENT_ACCEPTANCE_CHECKLIST.md, ADMIN_PANEL_USER_GUIDE.md and PHASE_15_FINAL_QA_REPORT.md
+
+### Catalogue dry run
+
+Read-only MySQL inspection found 100 products, five seller accounts, five orders, three payment transaction rows, two redemptions, seven reservations and 207 stock movements. Both invoice_versions and ledger_entries had zero rows. Order items connect variants to orders and downstream returns, payments and financial references. Preserve the reported INR 252.10 test purchase and all five orders.
+
+All 100 match demo signatures including description, taxonomy, editions and offers. Seed origin does not establish that every field is untouched. Preserve these order-linked products and their complete variant families.
+
+| Product | Ordered variant | Existing title |
+| --- | --- | --- |
+| 2 | 4 | Bluetooth Speaker |
+| 6 | 11 | Mechanical Keyboard |
+| 92 | 183 | Number Puzzle |
+| 100 | 199 | Craft Set |
+
+Keep all media on product 100 including four non-placeholder records. Also hold products 3, 42, 54, 68, 76, 82, 84, 91 and 99 for checkout or cart references. All 13 holds have null image requests. The 87 candidates retain IDs and Standard/Premium editions. The proposal adds Men's Clothing and eleven children with four fictional demo labels. Verify brand identities and tax classifications before approval.
+
+### Package review and future import
+
+1. Regenerate with php artisan catalogue:manifest --no-interaction. Preserve the approved copy and checksum separately before regenerating. The command replaces storage/app/catalogue-refresh/catalogue-image-manifest.json only. Request 87 product and 12 category WebPs from the non-null filenames and prompts.
+2. Place 99 files in storage/app/catalogue-refresh/incoming. Put a trusted checksums.json beside incoming mapping basenames to lowercase SHA-256 digests. Run php artisan catalogue:manifest --check --no-interaction. It compares the live mapping byte for byte, checks names, counts, links, duplicates, hashes, format, dimensions and size, then exercises CatalogueImage encoding. Missing files or mapping drift block validation. No import mode exists.
+3. After owner approval only, rehearse on an isolated copy. Recheck category parents, brand identities, collisions, ownership, stock references, pending checkouts, coupon targeting and tax rules. Lock and recheck each record inside a transaction. Skip an already-applied ID and checksum pair. Stop on any other drift. Use CatalogueImage and public disk UUID paths as in AdminCatalogueController and AdminTaxonomyController. Roll back new files on failure. Preserve original images and detach only confirmed demo placeholders through ProductMedia. Audit changes and reconcile IDs, orders, snapshots, payments, stock, prices, ledger and redemptions before release.
+
+Suggested commit message — feat: standardize admin coupons and navigation, configure catalogue media and prepare read-only clothing manifest
+
+
+### Local HTTP upload limits
+
+The saved policy defaults to 5 MiB and accepts whole values through 10. The development database has no override. Laragon Apache and a temporary Laravel development server on port 8000 both loaded C:\laragon\bin\php\php-8.5.12-1-Win32-vs17-x64\php.ini. Both reported upload_max_filesize 2M, post_max_size 8M, max_file_uploads 20, memory_limit 128M, max_input_time 60 and max_execution_time 30 seconds. Both rejected a 5 MiB multipart file with UPLOAD_ERR_INI_SIZE before application validation. The temporary server and probes were removed.
+
+With owner approval, set upload_max_filesize = 12M and post_max_size = 128M in that file. Keep max_file_uploads = 20. Restart Apache through Laragon. Stop and restart any php artisan serve process, then reload Media & Uploads and verify the effective values. Check any upstream body limit. Retest a real 5 MiB file and a ten-image batch on an isolated catalogue before claiming success.
+
+Fileinfo and GD WebP support were present. CatalogueImage scales to at most 1800 pixels. A 4096-square RGBA buffer alone requires about 64 MiB and an 1800-square buffer another 12.4 MiB before framework, compressed data and encoder overhead. The 128 MiB memory and 30-second execution limits have not been stress-tested at ten maximum images. Profile peak memory and duration before increasing either setting. No global configuration or .env edits were made.
+
+
+31 December verification — PHPUnit on isolated in-memory SQLite passed 236 tests with 4,157 assertions in the consolidated run. The additional standalone mapping test passed with 13 assertions. After final edits the focused regression passed 11 tests with 281 assertions, including seller image limits, coupon filters, settings, historical orders, dry-run package validation and gallery removal. Runs overlap and are reported separately. Authenticated Chromium passed at all five widths, including settings persistence. Pint, JavaScript syntax, Vite and Git diff checks passed. Evidence is in storage/app/catalogue-refresh/before and storage/app/catalogue-refresh/after. Acceptance remains 43/44 and 359/366. The server upload ceiling and owner-approved image import remain open.
+
+
+## Approved local upload configuration · 31 December 2026
+
+This supersedes the earlier 2M/8M server finding and pending configuration approval. The active file is C:\laragon\bin\php\php-8.5.12-1-Win32-vs17-x64\php.ini. Its byte-verified backup is C:\laragon\bin\php\php-8.5.12-1-Win32-vs17-x64\php.ini.20261231-225513.bak. Only upload_max_filesize (12M) and post_max_size (128M) changed. max_file_uploads already equalled 20. New PHP processes use these settings. Restart Apache once through Laragon for existing Apache workers. Stop and relaunch any existing php artisan serve process. With no local server running, start php artisan serve --no-interaction from the API directory.
+
+The 128M request ceiling accommodates ten 10 MiB files plus multipart overhead. GD WebP support is present. The 128M memory limit, 60-second input timeout and 30-second execution timeout are unchanged. A 4096 by 4096 RGBA source and 1800-square output need approximately 76.4 MiB for pixel buffers before compressed data and framework overhead. Individual exact-size PNGs passed. Ten simultaneous maximum-dimension images were not stress-tested. No additional PHP change was demonstrated necessary.
+
+Administration → Settings → Media & Uploads at http://localhost:8000/admin/settings uses the existing marketplace_preferences image_limit_mib field, revision transaction and audit history. No extra service, field, migration or admin route was added. StorefrontContentController and admin/content-form now share CatalogueMedia with products, seller galleries, categories and brands. New banners still require both images. Existing banners allow partial updates. Specialized uploads keep separate restrictions. The development catalogue and settings were not edited.
+
+
+## Advanced men's catalogue · 31 December 2026
+
+This replaces the earlier single-image and Standard/Premium mapping. No changes were applied to development data. The approved mapping and image package are outstanding.
+
+| Measure | Count |
+| --- | ---: |
+| Existing / eligible / excluded products | 100 / 87 / 13 |
+| Categories including Men's Clothing | 12 |
+| Proposed demo brands | 4 |
+| Source offers / additional proposed offers | 174 / 696 |
+| Resulting eligible variants and offers | 870 |
+| Product / category / total WebPs | 435 / 12 / 447 |
+| Eligible / excluded / total units on hand | 5,922 / 790 / 6,712 |
+
+The original holds remain on products 2, 3, 6, 42, 54, 68, 76, 82, 84, 91, 92, 99 and 100. Four order-linked variants are 4, 11, 183 and 199. All five orders and the four non-placeholder media references remain in place. Order items, cart and checkout links, reservations, saved products, reviews, custom media, ownership and seed signatures are checked again during planning. Existing IDs are not recycled across products. The inventory review found no discrepancies between the 200 on-hand counts and the latest stock movements.
+
+### Mapping and owner approval
+
+Alderquay Works, Veylan Loom, Northmere Row and Kaviro Thread are proposed demo labels. Confirm brand clearance before public use. Product descriptions, care instructions and fabric details are demonstration copy. Confirm actual garment specifications and size charts with sellers.
+
+Each of two source offers supplies one colour at its current INR price. The proposal retains that offer, variant, inventory ID and seller SKU on M. S, L, XL and XXL receive deterministic new SKUs and offers owned by the same seller. Allocate each original quantity independently with weights 15%, 30%, 30%, 15%, 10% in S through XXL order. The largest fractional remainders receive the unallocated units, breaking ties in size order. Resulting totals are S 900, M 1,808, L 1,760, XL 876 and XXL 578. The plan conserves quantities per source offer and per product. Never add the source stock to the proposed total. Matched stock-out and stock-in movements are only rehearsed in isolated SQLite.
+
+Approval is required for physical counts per colour and size, replacing editions with colours, different prices across colours, M retaining legacy SKUs and the resulting low-stock thresholds. Review category and offer-targeted promotions, shipping, HSN and GST with the owner. The rehearsal mirrors the original tax settings onto new offer IDs solely for testing. Existing demo tax codes do not establish apparel tax treatment.
+
+### Image production
+
+Use storage/app/catalogue-refresh/catalogue-image-manifest.json. SHA-256 f5f3c4cdf63520059b32018541a327fb53c33a57d54ccad14f8737141ed9c078. Each eligible product has five entries in images. The top-level product filename is the primary alias and does not add another request. Generate the front first, then supply that image as the visual reference for all subsequent views. The first colour has front, back and detail views. The second has a front and a three-quarter side view on an adult model. Confirm cut, trim, pattern, colour and material consistency visually. Each category gets one WebP. Protected rows have no image or variant requests. Do not include private data or any real merchant branding.
+
+### Rehearsal boundary
+
+The export command php artisan catalogue:manifest --no-interaction overwrites only the proposal. Keep a separate approved copy. Place exactly 447 original WebPs in storage/app/catalogue-refresh/incoming and a trusted filename-to-SHA-256 object in storage/app/catalogue-refresh/checksums.json. Use php artisan catalogue:manifest --check --no-interaction for a read-only comparison against current rows, inventory and package. It validates exact mapping, names, per-product gallery limits, associations, file types, dimensions, content decoding, path safety, duplicate files and checksums.
+
+ClothingImport only permits transactional writes during isolated in-memory SQLite testing. The rehearsal uses the application image encoder and public disk conventions with a fake test disk. Duplicate receipts skip a repeated application. Failures roll back rows and remove newly staged files. There is no enabled development import command. Review and separately authorize a live adapter, stock locks, final tax mapping and backups before any real write.
+
+### Implementation files
+
+- app/Console/Commands/CatalogueManifest.php and app/Services/{ClothingPlan,ClothingImport}.php
+- resources/views/storefront/catalog/show.blade.php, resources/js/app.js and resources/css/storefront.css
+- tests/Feature/Api/V1/ShoppingCheckoutOrdersTest.php and tests/visit_browser.py
+
+Existing gallery navigation, checkout controls and cart endpoints are reused. The storefront filters the original offer selector by size and colour and uses the selected offer ID for the cart. Imported media carry a colour slug in the managed WebP filename. Standard uploads without a colour tag stay common to the gallery. No route, schema or dependency changes.
+
+
+## 1 January 2027 - Advanced clothing preparation verified
+
+The proposal at storage/app/catalogue-refresh/catalogue-image-manifest.json matched the current ClothingPlan output byte for byte in a read-only database transaction. SHA-256 f5f3c4cdf63520059b32018541a327fb53c33a57d54ccad14f8737141ed9c078. The existing file was preserved. No development import, image generation, payment, configuration or application code changes were made during resumption.
+
+Of 100 products, 87 are candidates and 13 remain excluded. The 174 eligible seller offers supply 870 unique proposed SKUs across two colours and five sizes per product. The proposal retains the original SKU and offer on M, with 696 additional offers. All 5,922 eligible units reconcile by offer. The other 790 remain protected. The database has 200 distinct seller SKUs and 6,712 units with zero differences against the latest movement on each inventory row. All five orders, ordered variants 4, 11, 183 and 199 and four non-demo media references remain present.
+
+Five views per eligible product yield 435 requests. Twelve categories each require one image. Total 447 unique WebPs. No images are requested for excluded products. Real artwork and owner approval are pending.
+
+The 1 January isolated SQLite run passed 10 tests with 216 assertions in 29.012 seconds. It covered catalogue discovery, product and seller data, filtering, cart scope, inventory rechecks and storefront pages. The prior 24-test run with 440 assertions is recorded in storage/logs/clothing-final.log. These are overlapping runs. The earlier in-memory rehearsal covered rollback, duplicate and corrupt files, stale mappings and idempotency. Prior Chromium checks at 390, 768 and 1440 px covered gallery navigation, zoom, colour and size changes, price, availability, quantity and cart selection. See storage/app/catalogue-refresh/clothing/choices-{390,768,1440}.png. Those fixture-generating tests and the full suite were not rerun on 1 January.
+
+Independent manifest checks confirmed the role and allowed values of all ten attributes, distinct size-colour pairs, source variant and offer links, per-offer price and quantity, seller consistency, primary and display order, colour-specific variant keys, unique names and all exclusions. Laravel Pint passed. Node syntax checks passed for all six resources/js files. Vite built successfully with an optional fontaine warning. Git diff --check passed with document line-ending warnings. No staged files.
+
+Approval remains necessary for the seller and product mapping, the shift from editions to colour-based prices, physical counts by size, SKU retention, low-stock thresholds, apparel tax classification, promotion and shipping eligibility, brand names, specifications and final artwork. The three-quarter model photograph supplies the side view. Approval must include visual consistency across views.
+
+Preserve the reviewed manifest. Do not run the bare export command unless deliberate regeneration is requested. Once the 447 original WebPs are supplied, place them in storage/app/catalogue-refresh/incoming with a trusted filename-to-SHA-256 map at storage/app/catalogue-refresh/checksums.json. Run php artisan catalogue:manifest --check --no-interaction. Stop on mapping drift or package errors. The production image bytes, checksums, decoding, visual fidelity and complete real-package rehearsal cannot be verified yet. The rehearsal command is restricted to isolated in-memory SQLite. There is no enabled development import path. A separate approved live implementation and reconciliation plan are required before writing catalogue data.
+
+### Working tree at preparation close
+
+Branch development at a959d77. This inventory includes earlier owner and project edits. Only the implementation report, QA report, progress, acceptance checklist and handover were updated during the 1 January resumption.
+
+#### Modified tracked files (41)
+
+- ADMIN_MANAGEMENT_ACCEPTANCE_CHECKLIST.md
+- ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md
+- ADMIN_PANEL_USER_GUIDE.md
+- CODEX_HANDOVER.txt
+- DEVELOPMENT_PROGRESS.md
+- PHASE_15_FINAL_QA_REPORT.md
+- app/Http/Controllers/AdminCatalogueController.php
+- app/Http/Controllers/AdminCheckoutController.php
+- app/Http/Controllers/AdminSettingsController.php
+- app/Http/Controllers/AdminTaxonomyController.php
+- app/Http/Controllers/Api/V1/Admin/ProductModerationController.php
+- app/Http/Controllers/Api/V1/Catalog/CatalogController.php
+- app/Http/Controllers/Api/V1/Checkout/CheckoutController.php
+- app/Http/Controllers/Api/V1/Seller/ProductMediaController.php
+- app/Http/Controllers/Storefront/DiscoveryController.php
+- app/Http/Controllers/Storefront/HomeController.php
+- app/Http/Controllers/StorefrontContentController.php
+- app/Models/ProductMedia.php
+- app/Services/StorefrontContent.php
+- resources/css/app.css
+- resources/css/storefront.css
+- resources/js/admin.js
+- resources/js/app.js
+- resources/js/seller-portal.js
+- resources/views/admin/checkout.blade.php
+- resources/views/admin/content-form.blade.php
+- resources/views/admin/product-review.blade.php
+- resources/views/admin/review.blade.php
+- resources/views/admin/settings.blade.php
+- resources/views/admin/taxonomy-form.blade.php
+- resources/views/components/admin-product-images.blade.php
+- resources/views/components/admin-shell.blade.php
+- resources/views/errors/403.blade.php
+- resources/views/storefront/account/seller.blade.php
+- resources/views/storefront/catalog/show.blade.php
+- resources/views/storefront/components/product-card.blade.php
+- tests/Feature/AdminPortalTest.php
+- tests/Feature/Api/V1/ProductOfferInventoryTest.php
+- tests/Feature/Api/V1/ShoppingCheckoutOrdersTest.php
+- tests/admin_browser.py
+- tests/visit_browser.py
+
+#### Untracked files (7)
+
+- app/Console/Commands/CatalogueManifest.php
+- app/Services/ClothingImport.php
+- app/Services/ClothingPlan.php
+- app/Support/CatalogueMedia.php
+- getDatabaseName()
+- resources/js/catalogue-image.js
+- resources/views/components/admin-product-image-card.blade.php
+
+
+## 1 January 2027 - Visual pilot awaiting Piyush Koshti's approval
+
+Veylan Loom, product 001, Harbour Cotton Round Neck T-Shirt. Five studio views and the Round Neck T-Shirts category flat lay are in storage/app/catalogue-refresh/incoming. Review midnight navy front, back and collar detail, rust front and adult model side view, and the category arrangement. The category uses ribbed folded tees as a collection illustration. Product 001 has a smooth jersey body with ribbed trim.
+
+The master manifest SHA-256 remains f5f3c4cdf63520059b32018541a327fb53c33a57d54ccad14f8737141ed9c078. Built-in image generation used the navy front as the reference and also used the rust front for the model view. The resumable storage/app/catalogue-refresh/generation-progress.json records final prompts, reference filenames, sizes and checksums. Six files generated, zero approved. Do not regenerate approved files. Wait for explicit visual approval before the remaining 430 product and 11 category images. Keep the complete-package checksums separate from this pilot record.
+
+The package is incomplete. No stock, tax, mapping, final artwork or import approval is implied. No development import, backup, restoration, application changes, new PHPUnit run or post-import verification took place at this checkpoint.
+
+
+## Limited catalogue imported locally - 1 January 2027
+
+Local ecommerce_marketplace now contains the approved update to products 1, 4, 5 and 7 through 28. The 250 selected variants hold 1,790 units and the remaining 75 products hold 4,922. Total inventory is unchanged at 6,712. The limited package uses 136 of 447 images. The remaining 311 are deferred.
+
+The approved command checked local MySQL on 127.0.0.1 port 3309, revalidated the pinned package, checked source state under product locks and reconciled before commit. The audit action is limited.ed0335d689df0e2a8a771aaef19f1f74fa92a967900a1c0957c1882c9fd0f1f3. Four brands, 12 categories, 10 attributes and 110 category links were inserted. Size M retained the original 50 variants, SKUs, offers and inventory identifiers. The other sizes added 200 variants, offers, inventory rows and synthetic tax rules each. The 250 movement records transfer 1,244 units out and 1,244 in. The 25 placeholder associations were replaced by 124 product images. All 12 category images were associated. All 107 original public files remain byte-identical.

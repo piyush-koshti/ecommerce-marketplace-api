@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\DeliverOrderNotice;
 use App\Models\Attribute;
 use App\Models\Category;
+use App\Models\CheckoutRule;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Role;
@@ -15,6 +16,7 @@ use App\Services\CampaignProvider;
 use App\Services\GiftVouchers;
 use App\Services\OperationalChecks;
 use App\Services\OrderNotices;
+use App\Support\CatalogueMedia;
 use App\Support\ProductMeasurements;
 use App\Support\ReturnReasons;
 use Database\Seeders\RolePermissionSeeder;
@@ -55,7 +57,8 @@ class AdminPortalTest extends TestCase
         $this->actingAs($this->account('finance_admin'))->get($tax.'/create')->assertOk()->assertSee('HSN');
         $this->post($shipping)->assertForbidden();
         $this->actingAs($this->account('operations_admin'))->post($tax)->assertForbidden();
-        $this->get($coupon)->assertOk();
+        $this->get($coupon)->assertOk()->assertSee('Add Coupon');
+        $this->get($coupon.'/create')->assertOk()->assertSee('Add marketplace coupon');
         $auth = ['current_password' => 'password', 'revision' => 'new'];
         $data = ['code' => 'testcode', 'kind' => 'percentage', 'value' => '12', 'active' => '1', 'starts_at' => '2026-12-01T00:00:00+05:30', 'ends_at' => '2027-01-01T00:00:00+05:30', 'registered_only' => '0', 'reduces_taxable_value' => '1'] + $auth;
         $this->post($coupon, ['value' => '101'] + $data)->assertSessionHasErrors('value');
@@ -63,10 +66,18 @@ class AdminPortalTest extends TestCase
         $this->post($coupon, $data)->assertConflict();
         $id = DB::table('checkout_rules')->where('code', 'TESTCODE')->sole()->id;
         $this->get($coupon.'/'.$id.'/edit')->assertOk()->assertSee('Edit TESTCODE');
+        $this->get($coupon.'?scope=marketplace&status=active&kind=percentage&code=testcode')->assertOk()->assertSee('12%');
+        $this->get($coupon.'?status=inactive')->assertOk()->assertDontSee('TESTCODE');
+        foreach (range(1, 11) as $index) {
+            $sellerRule = CheckoutRule::create(['scope' => 42, 'type' => 'coupon', 'code' => 'SHOP'.$index, 'settings' => ['active' => true] + array_diff_key($data, $auth)]);
+        }
+        $this->get($coupon.'?scope=seller&status=active&page=2')->assertOk()->assertSee('SHOP1')->assertDontSee('TESTCODE');
+        $this->get($coupon.'/'.$sellerRule->id.'/edit')->assertNotFound();
         $edit = $this->get($coupon.'?edit='.$id)->assertOk()->assertSee('Edit TESTCODE');
         $update = ['revision' => $edit->viewData('revision'), 'active' => '0'] + $data;
         $this->post($coupon, $update)->assertSessionHas('status');
         $this->post($coupon, $update)->assertConflict();
+        $this->get($coupon.'?status=inactive')->assertOk()->assertSee('TESTCODE')->assertDontSee('SHOP');
         $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.checkout.coupon', 'transition' => 'updated']);
         $this->post($shipping, ['code' => '400001', 'serviceable' => '0', 'charge' => '0'] + $auth)->assertSessionHas('status');
         $this->get($shipping)->assertOk()->assertSee('400001');
@@ -524,7 +535,8 @@ class AdminPortalTest extends TestCase
         $this->assertStringNotContainsString('/account/support', $map);
         $banner = ['kind' => 'banner', 'slug' => 'example', 'title' => 'Fixture promotion', 'active' => 1, 'starts_at' => now()->addDay()->format('Y-m-d\TH:i'), 'ends_at' => now()->addDays(2)->format('Y-m-d\TH:i')] + $data;
         $this->post($url, ['destination' => '//outside.test', 'desktop' => UploadedFile::fake()->create('bad.svg')] + $banner)->assertSessionHasErrors(['destination', 'desktop', 'mobile']);
-        $this->post($url, ['destination' => '/products', 'desktop' => UploadedFile::fake()->image('wide.jpg'), 'mobile' => UploadedFile::fake()->image('small.png')] + $banner)->assertSessionHas('status');
+        $this->post($url, ['destination' => '/products', 'desktop' => UploadedFile::fake()->image('wide.jpg')->size(5121), 'mobile' => UploadedFile::fake()->image('small.png')->size(5121)] + $banner)->assertSessionHasErrors(['desktop', 'mobile']);
+        $this->post($url, ['destination' => '/products', 'desktop' => UploadedFile::fake()->image('wide.jpg')->size(5120), 'mobile' => UploadedFile::fake()->image('small.png')->size(5120)] + $banner)->assertSessionHas('status');
         $this->get('/')->assertOk()->assertDontSee('Fixture promotion');
         $this->travel(25)->hours();
         $this->get('/')->assertOk()->assertSee('Fixture promotion')->assertSee('srcset=', false);
@@ -560,12 +572,32 @@ class AdminPortalTest extends TestCase
         $this->actingAs($actor);
         $data = ['brand_name' => 'First', 'pause_checkout' => 0, 'pause_cod' => 0, 'pause_online' => 1, 'current_password' => 'password'];
         $this->post('/admin/settings', ['version' => 0, 'logo' => UploadedFile::fake()->create('bad.svg', 4, 'image/svg+xml')] + $data)->assertSessionHasErrors('logo');
-        $this->post('/admin/settings', ['version' => 0, 'logo' => UploadedFile::fake()->image('logo.png'), 'contact_email' => 'store@example.test', 'backup_time' => '03:30'] + $data)->assertSessionHas('status');
+        foreach ([4, 11] as $limit) {
+            $this->post('/admin/settings', ['version' => 0, 'image_limit_mib' => $limit] + $data)->assertSessionHasErrors('image_limit_mib');
+        }
+        $this->post('/admin/settings', ['version' => 0, 'image_limit_mib' => 10, 'logo' => UploadedFile::fake()->image('logo.png'), 'contact_email' => 'store@example.test', 'backup_time' => '03:30'] + $data)->assertSessionHas('status');
+        $this->get('/admin/settings')->assertOk()->assertSee('name="image_limit_mib" value="10"', false);
+        $policy = app(CatalogueMedia::class);
+        $this->assertSame(10, $policy->mib);
+        $this->get('/admin/content/create?kind=banner')->assertOk()->assertSee('10 MiB each');
+        foreach (['categories', 'brands'] as $section) {
+            $url = '/admin/catalogue/'.$section;
+            $item = ['name' => 'Media test', 'slug' => 'media-test'];
+            $this->post($url, $item + ['image' => UploadedFile::fake()->image('large.jpg')->size(10241)])->assertSessionHasErrors('image');
+            $this->post($url, $item + ['image' => UploadedFile::fake()->image('valid.jpg')->size(10240)])->assertSessionHas('status');
+        }
+        if (ini_parse_quantity(ini_get('upload_max_filesize')) === 2097152) {
+            $this->assertTrue($policy->limited);
+        }
+        foreach ([10240, 10241] as $size) {
+            $this->assertSame($size === 10240, validator(['image' => UploadedFile::fake()->image('a.png')->size($size)], ['image' => $policy->rules()])->passes());
+        }
         $first = DB::table('marketplace_preferences')->sole();
         $logo = json_decode($first->settings, true)['logo'];
         Storage::disk('public')->assertExists($logo);
         $this->post('/admin/settings', ['version' => $first->id, 'brand_name' => 'Second', 'contact_email' => null] + $data)->assertSessionHas('status');
         $last = json_decode(DB::table('marketplace_preferences')->latest('id')->value('settings'), true);
+        $this->assertSame(10, $last['image_limit_mib']);
         $this->assertNull($last['contact_email']);
         $this->assertSame($logo, $last['logo']);
         $this->assertSame('03:30', $last['backup_time']);
@@ -1238,6 +1270,65 @@ Two'])->assertSessionHas('status');
         $this->assertDatabaseHas('notice_templates', ['topic' => 'order_confirmation', 'active' => true]);
     }
 
+    public function test_gallery_detaches_legacy_media_without_serving_or_deleting_the_placeholder(): void
+    {
+        Storage::fake('public');
+        $staff = $this->account('operations_admin');
+        $fields = ['category_id' => Category::create(['name' => 'Tea', 'slug' => 'tea'])->id, 'name' => 'Cup', 'slug' => 'cup'];
+        $item = Product::create($fields + ['created_by' => $staff->id, 'status' => 'draft']);
+        $url = '/admin/products/'.$item->id;
+        $svg = $item->media()->create(['disk' => 'public', 'path' => 'demo-qa/demo-qa-cup.svg', 'mime_type' => 'image/svg+xml', 'size_bytes' => 6]);
+        Storage::disk('public')->put($svg->path, '<svg/>');
+        $input = $fields + ['remove' => [$svg->id], 'primary' => 'old'.$svg->id];
+        $this->actingAs($this->account('support_agent'))->post($url, $input)->assertForbidden();
+        $this->actingAs($staff)->get($url.'/images/'.$svg->id)->assertNotFound();
+        $this->post($url, $input + ['photos' => [UploadedFile::fake()->createWithContent('bad.svg', '<svg/>')]])->assertSessionHasErrors('photos.0');
+        $this->get($url.'/edit')->assertSee('Preview unavailable');
+        $this->post($url, $input)->assertRedirect('/admin/products')->assertSessionHas('status');
+        $this->get($url.'/edit')->assertSee('Saved images (0)');
+        Storage::disk('public')->assertExists($svg->path);
+    }
+
+    public function test_gallery_preserves_shared_files_and_promotes_the_first_survivor(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->account('operations_admin'));
+        $fields = ['category_id' => Category::create(['name' => 'Tea', 'slug' => 'tea'])->id, 'name' => 'Cup', 'slug' => 'cup'];
+        $this->post('/admin/products', $fields + ['photos' => [UploadedFile::fake()->image('a.png'), UploadedFile::fake()->image('b.png'), UploadedFile::fake()->image('c.png')]])->assertRedirect();
+        $item = Product::whereSlug('cup')->firstOrFail();
+        [$first, $second, $third] = $item->media;
+        $url = '/admin/products/'.$item->id;
+        $other = $item->replicate(['slug']);
+        $other->slug = 'other';
+        $other->save();
+        $other->media()->create($first->only('disk', 'path', 'mime_type', 'size_bytes'));
+        $this->post($url, $fields + ['remove' => [$first->id, $second->id], 'primary' => 'old'.$first->id, 'caption' => [$third->id => 'Blue cup']])->assertRedirect('/admin/products');
+        Storage::disk('public')->assertExists($first->path);
+        Storage::disk('public')->assertMissing($second->path);
+        $this->assertSame(0, $third->refresh()->sort_order);
+        $this->get($url.'/edit')->assertSee('Blue cup');
+        $this->get($url.'/images/'.$third->id)->assertOk()->assertHeader('Content-Type', 'image/webp');
+        Storage::disk('public')->delete($third->path);
+        $this->get($url.'/images/'.$third->id)->assertNotFound();
+        $this->get($url.'/edit')->assertSee('Preview unavailable');
+    }
+
+    public function test_gallery_rolls_back_removal_and_new_files_when_review_fails(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->account('operations_admin'));
+        $fields = ['category_id' => Category::create(['name' => 'Tea', 'slug' => 'tea'])->id, 'name' => 'Cup', 'slug' => 'cup'];
+        $this->post('/admin/products', $fields + ['photos' => [UploadedFile::fake()->image('a.png')]])->assertRedirect();
+        $item = Product::whereSlug('cup')->firstOrFail();
+        $item->update(['status' => 'approved']);
+        $original = $item->media->sole();
+        $this->get('/storage/'.$original->path)->assertOk()->assertHeader('Content-Type', 'image/webp');
+        $this->post('/admin/products/'.$item->id, ['name' => 'Changed', 'remove' => [$original->id], 'photos' => [UploadedFile::fake()->image('b.png')], 'submit_review' => 1] + $fields)->assertConflict();
+        $this->assertSame('Cup', $item->refresh()->name);
+        $this->assertSame([$original->id], $item->media->modelKeys());
+        $this->assertSame([$original->path], Storage::disk('public')->allFiles());
+    }
+
     public function test_gallery_rejects_incomplete_batches_and_orders_saved_and_pending_files(): void
     {
         Storage::fake('public');
@@ -1281,6 +1372,7 @@ Two'])->assertSessionHas('status');
         $this->actingAs($this->account('operations_admin'));
         $category = ['name' => 'Stationery', 'slug' => 'stationery', 'meta_title' => 'Pens & pencils'];
         $this->post('/admin/catalogue/categories', $category + ['image' => UploadedFile::fake()->create('bad.svg', 1, 'image/svg+xml')])->assertSessionHasErrors('image');
+        $this->post('/admin/catalogue/categories', $category + ['image' => UploadedFile::fake()->image('wide.png', 4097, 1)])->assertSessionHasErrors('image');
         $this->assertDatabaseMissing('categories', ['slug' => 'stationery']);
         $this->post('/admin/catalogue/categories', $category + ['image' => UploadedFile::fake()->image('pens.png')])->assertSessionHas('status');
         $row = Category::whereSlug('stationery')->firstOrFail();

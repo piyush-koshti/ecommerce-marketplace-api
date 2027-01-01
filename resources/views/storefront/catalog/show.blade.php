@@ -3,6 +3,7 @@
 @section('meta_description', $product->meta_description ?? Str::limit(strip_tags($product->description ?: $product->name),155))
 @push('metadata')
 @php
+    $gallery = $product->media->filter->hasPreview()->values();
     $offers = $product->variants->flatMap->offers;
     $schema = ['@context'=>'https://schema.org','@type'=>'Product','name'=>$product->name,'description'=>$product->description,
         'offers'=>['@type'=>'AggregateOffer','priceCurrency'=>'INR','lowPrice'=>$offers->min('price'),'highPrice'=>$offers->max('price'),'offerCount'=>$offers->count(),'availability'=>'https://schema.org/InStock']];
@@ -14,8 +15,8 @@
     if ($rating->total) {
         $schema['aggregateRating']=['@type'=>'AggregateRating','ratingValue'=>round($rating->average,2),'ratingCount'=>$rating->total];
     }
-    if ($image=$product->media->first()) {
-        $schema['image']=$product->media->map(fn($photo)=>\App\Services\StorefrontSeo::url(Storage::disk('public')->url($photo->path)))->values()->all();
+    if ($image=$gallery->first()) {
+        $schema['image']=$gallery->map(fn($photo)=>\App\Services\StorefrontSeo::url(route('catalogue.image', ['cataloguePath' => $photo->path])))->values()->all();
     }
 @endphp
 @isset($schema['image'])<meta property="og:image" content="{{ $schema['image'][0] }}"><meta property="og:image:alt" content="{{ $image->alt_text ?: $product->name }}">@endisset
@@ -26,30 +27,31 @@
     <nav aria-label="Breadcrumb" class="breadcrumbs"><a href="{{ route('storefront.home') }}">Home</a> / <a href="{{ route('storefront.catalog') }}">Products</a> / {{ $product->name }}</nav>
     <div class="product-detail">
         <section class="detail-gallery" aria-label="Product images">
-            @if($cover = $product->media->first())
+            @if($cover = $gallery->first())
                 <button type="button" data-enlarge aria-label="Enlarge image" title="Enlarge image">
-                    <img data-gallery-main fetchpriority="high" width="720" height="720" src="{{ Storage::disk($cover->disk)->url($cover->path) }}" alt="{{ $cover->alt_text ?: $product->name }}">
+                    <img data-gallery-main fetchpriority="high" width="720" height="720" src="{{ route('catalogue.image', ['cataloguePath' => $cover->path]) }}" alt="{{ $cover->alt_text ?: $product->name }}">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
                 </button>
                 <dialog data-enlarged aria-label="Product image gallery">
                     <div class="flex items-center justify-between">
                         <span aria-live="polite" data-counter></span>
+                        <button type="button" class="text-button" data-zoom aria-pressed="false">Zoom in</button>
                         <button type="button" data-close title="Close image" aria-label="Close image" autofocus><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
                     </div>
                     <div class="relative">
-                        <img data-current-image alt="">
-                        @if($product->media->count()>1)
+                        <div class="gallery-zoom"><img data-current-image alt=""></div>
+                        @if($gallery->count()>1)
                             <button type="button" data-step="-1" title="Previous image" aria-label="Previous image"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l-8 8 8 8"/></svg></button>
                             <button type="button" data-step="1" title="Next image" aria-label="Next image"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4l8 8-8 8"/></svg></button>
                         @endif
                     </div>
                     <div class="gallery-thumbs" data-viewer-thumbs></div>
                 </dialog>
-                @if($product->media->count() > 1)
+                @if($gallery->count() > 1)
                     <div class="gallery-thumbs">
-                        @foreach($product->media as $media)
-                            <button type="button" aria-label="Show image {{ $loop->iteration }}" aria-pressed="{{ $loop->first ? 'true' : 'false' }}" data-gallery-item>
-                                <img width="76" height="76" loading="lazy" src="{{ Storage::disk($media->disk)->url($media->path) }}" alt="{{ $media->alt_text ?: $product->name }}">
+                        @foreach($gallery as $media)
+                            <button type="button" aria-label="Show image {{ $loop->iteration }}" aria-pressed="{{ $loop->first ? 'true' : 'false' }}" data-gallery-item data-shade="{{ preg_match('/-colour-([a-z0-9-]+)\.webp$/D',$media->path,$matches) ? $matches[1] : '' }}">
+                                <img width="76" height="76" loading="lazy" src="{{ route('catalogue.image', ['cataloguePath' => $media->path]) }}" alt="{{ $media->alt_text ?: $product->name }}">
                             </button>
                         @endforeach
                     </div>
@@ -62,13 +64,26 @@
             <p class="eyebrow">{{ $product->brand?->name ?? 'MARKETPLACE PRODUCT' }}</p>
             <h1>{{ $product->name }}</h1><p class="muted"><a href="{{ route('storefront.category',$product->category->slug) }}">{{ $product->category->name }}</a>
             @if($product->brand) &middot; <a href="{{ route('storefront.brand',$product->brand->slug) }}">{{ $product->brand->name }}</a>@endif</p>
+            @if($product->variants->isNotEmpty() && $product->variants->every(fn($variant)=>is_string($variant->attribute_values['size']??null) && is_string($variant->attribute_values['colour']??null)))
+                <div class="my-4 grid grid-cols-2 gap-3" data-clothing-options hidden>
+                    @foreach(['colour','size'] as $key)
+                        <label class="detail-label">{{ ucfirst($key) }}
+                            <select data-choice="{{ $key }}">
+                                @foreach($product->variants->pluck('attribute_values.'.$key)->unique() as $value)
+                                    <option value="{{ $value }}">{{ $value }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endforeach
+                </div>
+            @endif
             <label class="detail-label" for="offer-select">Choose seller / offer</label>
             @php $stockLabels=\App\Support\MarketplaceLabels::display(true); @endphp
             <select id="offer-select"  data-offer-select>
                 @foreach($product->variants as $variant)
                     @foreach($variant->offers as $offer)
                         @php $available=max(0,$offer->inventory->quantity_on_hand-$offer->inventory->quantity_reserved-$offer->inventory->quantity_damaged); @endphp
-                        <option value="{{ $offer->id }}" data-price="{{ $offer->price }}" data-stock="{{ $available }}" data-stock-label="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['label'] }}" data-stock-description="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['description'] }}" data-sku="{{ $offer->seller_sku }}" data-variant="{{ $variant->name }}" data-seller="{{ $offer->sellerAccount->display_name ?: $offer->sellerAccount->slug }}">
+                        <option value="{{ $offer->id }}" data-price="{{ $offer->price }}" data-stock="{{ $available }}" data-stock-label="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['label'] }}" data-stock-description="{{ $stockLabels[$available>0?'in_stock':'out_of_stock']['description'] }}" data-sku="{{ $offer->seller_sku }}" data-variant="{{ $variant->name }}" data-size="{{ $variant->attribute_values['size']??'' }}" data-colour="{{ $variant->attribute_values['colour']??'' }}" data-shade="{{ \Illuminate\Support\Str::slug((string)($variant->attribute_values['colour']??'')) }}"  data-seller="{{ $offer->sellerAccount->display_name ?: $offer->sellerAccount->slug }}">
                             {{ $variant->name }} · {{ $offer->sellerAccount->display_name ?: $offer->sellerAccount->slug }} · ₹{{ number_format((float)$offer->price,2) }}
                         </option>
                     @endforeach

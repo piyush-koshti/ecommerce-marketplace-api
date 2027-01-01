@@ -2,7 +2,7 @@
     $availableOffers = $product->variants->flatMap(fn ($variant) => $variant->offers);
     $startingPrice = $availableOffers->min('price');
     $primaryMedia = $product->media->first();
-    $imageUrl = $primaryMedia ? \Illuminate\Support\Facades\Storage::disk($primaryMedia->disk)->url($primaryMedia->path) : null;
+    $imageUrl = $primaryMedia?->publicUrl();
     $singleOffer = $availableOffers->count() === 1 ? $availableOffers->first() : null;
     $productUrl = route('storefront.product', $product->slug);
 @endphp

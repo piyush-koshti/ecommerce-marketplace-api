@@ -1,7 +1,8 @@
 @extends('layouts.storefront')
 @section('title','Seller workspace')
 @section('content')
-<section class="container page-shell" data-portal data-review="{{ request()->routeIs('storefront.seller.review') ? 1 : (request()->routeIs('storefront.finance.review') ? 2 : 0) }}">
+@inject('mediaPolicy', 'App\Support\CatalogueMedia')
+<section data-image-limit="{{ $mediaPolicy->fileBytes }}" data-policy="{{ $mediaPolicy->mib }}" class="container page-shell" data-portal data-review="{{ request()->routeIs('storefront.seller.review') ? 1 : (request()->routeIs('storefront.finance.review') ? 2 : 0) }}">
     <div class="flex flex-wrap justify-between gap-4 items-center mb-6">
         <div><p class="eyebrow">MARKETPLACE</p><h1>{{ request()->routeIs('storefront.seller.review') ? 'Business verification' : (request()->routeIs('storefront.finance.review') ? 'Financial review' : 'Seller workspace') }}</h1></div>
         <details class="relative"><summary class="cursor-pointer">My account</summary>
@@ -19,7 +20,7 @@
         <aside class="bg-slate-900 text-white rounded-2xl p-5 self-start grid gap-4" data-sidebar hidden>
             <label>Business<select class="w-full bg-white text-slate-900 p-2 rounded-lg mt-2" data-business></select></label>
             <nav class="grid gap-3 sm:grid-cols-3 lg:grid-cols-1" aria-label="Seller tools">
-                <a href="#overview">Overview</a><a href="#orders">Orders</a><a href="#inventory">Inventory</a>
+                <a href="#overview"><x-admin-icon name="store" /> Overview</a><a href="#orders"><x-admin-icon name="bag" /> Orders</a><a href="#inventory">Inventory</a>
                 <a href="{{ route('storefront.cancellations') }}">Returns &amp; cancellations</a>
                 <a href="#catalogue">Catalogue</a><a href="#offers">Offers</a><a href="#bulk">Bulk updates</a>
                 <a href="{{ route('storefront.checkout-rules') }}">Shipping and coupons</a><a href="#reports">Reports</a>
@@ -30,13 +31,18 @@
         <div class="min-w-0" data-workspace></div>
     </div>
     <template data-registration>
-        <form data-register class="shopping-panel grid gap-4">
-            <h2>Register a business</h2>
+        <form data-register class="shopping-panel grid gap-5 md:grid-cols-2">
+            <div class="md:col-span-2">
+                <p class="eyebrow">STEP 1 · REGISTRATION</p>
+                <h2>Register a business</h2>
+                <p>Verify your email first. Next, submit your business address, bank details and verification documents for approval before selling.</p>
+            </div>
             <label>Legal business name<input name="legal_business_name" required maxlength="200"></label>
             <label>Store name<input name="display_name" required maxlength="200"></label>
             <label>Business type<input name="business_type" required maxlength="80"></label>
             <label>Contact email<input name="contact_email" type="email" required></label>
-            <button class="button">Register and continue</button>
+            <p class="field-error md:col-span-2" role="alert"></p>
+            <button class="button button-primary md:col-span-2">Register and continue</button>
         </form>
     </template>
     <template data-profile>

@@ -1,4 +1,23 @@
+import {validateCatalogueImage} from './catalogue-image';
 import './dialogs';
+for (const input of document.querySelectorAll('[data-file-limit]')) {
+    input.addEventListener('change', async () => {
+        const files = input.files;
+        input.setCustomValidity(files.length ? 'Checking images…' : '');
+        const total = Array.from(files).reduce((sum, file) => sum + file.size, 0);
+        const requestLimit = Number(input.dataset.maxRequest);
+        try {
+            if (files.length > Number(input.dataset.maxFiles)) throw new Error('Select fewer files for this request.');
+            if (requestLimit && total + 65536 > requestLimit) throw new Error('Selected images exceed the server request limit. Save smaller batches.');
+            for (const file of files) await validateCatalogueImage(file, Number(input.dataset.fileLimit));
+            if (files === input.files) input.setCustomValidity('');
+        } catch (error) {
+            if (files !== input.files) return;
+            input.setCustomValidity(error.message);
+            input.reportValidity();
+        }
+    });
+}
 for (const error of document.querySelectorAll('[data-error-field]')) {
     const name = error.dataset.errorField.replace(/\.([^.]+)/g, '[$1]');
     const inputs = document.querySelectorAll('#main form[method="post"] [name="' + CSS.escape(name) + '"]:not([type=hidden])');
@@ -21,7 +40,15 @@ if (navigation) {
         Operations: ['orders', 'order-statuses', 'customers', 'sellers', 'support', 'checkout'],
         Finance: ['finance', 'balances', 'settlements'],
     };
-    const links = [...navigation.querySelectorAll('a')];
+    const menuOrder = [
+        'catalogue/categories', 'products', 'catalogue/brands', 'catalogue/attributes', 'inventory', 'content',
+        'customers', 'orders', 'sellers', 'order-statuses', 'checkout/shipping', 'checkout/tax', 'support', 'checkout/coupon',
+    ];
+    const rank = link => {
+        const index = menuOrder.indexOf(new URL(link.href).pathname.slice('/admin/'.length));
+        return index < 0 ? menuOrder.length : index;
+    };
+    const links = [...navigation.querySelectorAll('a')].sort((a, b) => rank(a) - rank(b));
     const parent = {
         'customer-fields': 'customers', 'customer-groups': 'customers', locations: 'settings', campaigns: 'marketing',
         vouchers: 'finance/ledger', finance: 'finance/ledger', balances: 'finance/ledger',
@@ -59,6 +86,10 @@ if (navigation) {
         groups.get(label).append(link);
         if (path === current) groups.get(label).open = true;
     }
+    for (const label of ['Catalogue','Operations','Administration','Finance']) {
+        if (groups.has(label)) navigation.append(groups.get(label));
+    }
+    if (!navigation.querySelector('details[open]') && groups.has('Catalogue')) groups.get('Catalogue').open = true;
     const drawer = document.querySelector('#navigation-drawer');
     const mobile = matchMedia('(width < 64rem)');
     const syncMenu = () => {
@@ -137,8 +168,12 @@ document.addEventListener('submit', (event) => {
         event.preventDefault();
         confirmation.returnValue = '';
         const decision = form.elements.namedItem('decision')?.value;
-        confirmation.querySelector('[data-summary]').textContent =
-            [button.textContent.trim(), decision].filter(Boolean).join(' · ');
+        const removals = form.matches('[data-catalogue]') ? form.querySelectorAll('[name="remove[]"]:checked').length : 0;
+        confirmation.querySelector('h2').textContent = removals ? 'Confirm image removal' : 'Confirm this change';
+        confirmation.querySelector('[value=confirm]').textContent = removals ? 'Save changes' : 'Confirm';
+        confirmation.querySelector('[data-summary]').textContent = removals
+            ? 'The selected images will be removed when you save this product.' + (removals > 1 ? ' Selected: ' + removals + '.' : '')
+            : [button.textContent.trim(), decision].filter(Boolean).join(' · ');
         confirmation.addEventListener('close', () => {
             if (confirmation.returnValue !== 'confirm') return;
             confirmedForm = form;
@@ -198,26 +233,27 @@ document.querySelectorAll('[data-catalogue]').forEach(form => {
         previews.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src))
         previews.replaceChildren()
         const input = event.target
-        const requestLimit = Number(input.dataset.maxRequest)
-        const total = Array.from(input.files).reduce((sum, file) => sum + file.size, 0)
-        input.setCustomValidity(requestLimit && total + 65536 > requestLimit ? 'Selected images exceed the server request limit. Save smaller batches.' : '')
-        input.reportValidity()
         const count = form.elements.upload_count
         count.disabled = false
         count.value = event.target.files.length
         const saved = form.querySelectorAll('input[name="remove[]"]').length
         Array.from(event.target.files).forEach((file,i) => {
-            const card = document.createElement('article')
-            card.className = 'min-w-0 space-y-2 rounded-xl border border-slate-200 p-3'
-            card.innerHTML = '<img class="h-40 w-full rounded-lg bg-slate-50 object-contain" alt="Selected image"><p class="break-all text-xs"></p><label>Alternative text<input name="alt[]"></label><label>Order<input type="number" name="pending_order[]" min="0" max="999"></label><label><input type="radio" name="primary"> Primary</label>'
-            card.querySelector('img').src = URL.createObjectURL(file)
-            card.querySelector('p').textContent = file.name + ' / ' + (file.size / 1048576).toFixed(2) + ' MiB'
+            const card = form.querySelector('[data-image-card]').content.firstElementChild.cloneNode(true)
+            const image = card.querySelector('img')
+            image.onerror = () => { image.replaceWith('Preview unavailable') }
+            const supported = ['image/png','image/jpeg','image/webp'].includes(file.type)
+            if (supported) image.src = URL.createObjectURL(file)
+            else image.replaceWith('Unsupported format')
+            card.querySelector('p').textContent = 'Pending / ' + file.name + ' / ' + (file.size / 1048576).toFixed(2) + ' MiB'
             card.querySelector('[type=number]').value = saved + i
             const radio = card.querySelector('[type=radio]')
             radio.value = 'new' + i
             if (!saved && !i) radio.checked = true
-            if (file.size > Number(input.dataset.fileLimit) || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
-                card.querySelector('p').textContent += ' / Select a JPEG, PNG or WebP up to ' + (Number(input.dataset.fileLimit)/1048576).toFixed(2) + ' MiB.'
+            if (file.size > Number(input.dataset.fileLimit) || !supported) {
+                const excess = file.size - Number(input.dataset.fileLimit)
+                card.querySelector('p').textContent += !supported
+                    ? ' / Select a JPEG, PNG or WebP.'
+                    : ' / Too large by ' + excess.toLocaleString() + (excess === 1 ? ' byte.' : ' bytes.')
                 card.querySelector('p').classList.add('text-red-800')
             }
             previews.append(card)
@@ -299,4 +335,30 @@ for (const table of document.querySelectorAll('#main table')) {
         container.setAttribute('role', 'region');
         container.setAttribute('aria-label', table.caption?.innerText || table.querySelector('th')?.innerText || 'Records');
     }
+}
+
+const account = document.querySelector('#account-menu');
+if (account) {
+    const trigger = account.querySelector('summary');
+    const items = [...account.querySelectorAll('a,button')];
+    account.addEventListener('toggle', () => trigger.setAttribute('aria-expanded', String(account.open)));
+    for (const type of ['click', 'focusin']) {
+        document.addEventListener(type, event => {
+            if (!account.contains(event.target)) account.open = false;
+        });
+    }
+    account.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && account.open) {
+            event.preventDefault();
+            account.open = false;
+            trigger.focus();
+        }
+        if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        account.open = true;
+        const index = items.indexOf(document.activeElement);
+        const down = event.key === 'ArrowDown';
+        const next = index < 0 ? (down ? 0 : items.length - 1) : (index + (down ? 1 : -1) + items.length) % items.length;
+        items[next].focus();
+    });
 }

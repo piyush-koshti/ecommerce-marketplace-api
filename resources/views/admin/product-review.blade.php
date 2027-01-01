@@ -20,7 +20,11 @@
                 <p>{{ $record->description }}</p>
                 <p>{{ $record->moderation_note }}</p>
             @foreach($record->media->take(3) as $image)
-                <img class="inline size-32 object-contain" src="{{ route('admin.product.image',[$record,$image->id]) }}" alt="{{ $image->alt_text ?: $record->name }}">
+                @if($image->hasPreview())
+                    <img class="inline size-32 object-contain" src="{{ route('admin.product.image',[$record,$image->id]) }}" alt="{{ $image->alt_text ?: $record->name }}">
+                @else
+                    <span class="inline-block rounded-lg bg-slate-100 p-2 text-xs text-slate-600">Preview unavailable</span>
+                @endif
             @endforeach
         </section>
         <section id="offers">

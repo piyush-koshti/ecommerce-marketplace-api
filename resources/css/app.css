@@ -482,6 +482,9 @@ dialog::backdrop { background: rgb(2 12 30 / 75%); }
 #main tbody tr { border-top: 1px solid #e3ebf1; }
 #main tbody tr:is(:hover,:focus-within) { background: #f1fbfa; }
 #main .admin-records td { min-width: 10rem; overflow-wrap: anywhere; }
+#main .coupon-list .admin-records td { min-width: 7rem; }
+#main .coupon-list .admin-records td:nth-child(5) { min-width: 14rem; }
+#main .coupon-list .admin-records td:last-child { min-width: 5rem; }
 #main .admin-records td:has(form) { min-width: 19rem; }
 #main .admin-records small { display: block; color: #52677a; font-size: .8rem; }
 #main .admin-quantity { text-align: right; font-variant-numeric: tabular-nums; }

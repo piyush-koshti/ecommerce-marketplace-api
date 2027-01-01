@@ -153,7 +153,11 @@
         @if($section==='products')
         <tr class="border-t align-top"><td class="min-w-48">
         @if($image=$record->media->first())
-        <img class="size-16 rounded-lg object-contain" src="{{ route('admin.product.image',[$record,$image->id]) }}" alt="{{ $image->alt_text }}">
+            @if($image->hasPreview())
+                <img class="size-16 rounded-lg object-contain" src="{{ route('admin.product.image',[$record,$image->id]) }}" alt="{{ $image->alt_text }}">
+            @else
+                <span class="inline-block rounded-lg bg-slate-100 p-2 text-xs text-slate-600">Preview unavailable</span>
+            @endif
         @endif
         <strong>#{{ $record->id }} {{ $record->name }}</strong><br>{{ $record->slug }}</td>
         <td>{{ $record->category?->name }} / {{ $record->brand?->name }}</td>

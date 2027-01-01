@@ -1,1 +1,1 @@
-@include('errors.status',['code'=>403,'heading'=>'Access restricted','message'=>'Sign in with an authorized account.'])
+@include('errors.status',['code'=>403,'heading'=>'Access restricted','message'=>request()->routeIs('admin.product.edit', 'admin.product.update') ? 'Check that your staff account can view, approve and update products and that all selected images belong to this product.' : 'Sign in with an authorized account.'])

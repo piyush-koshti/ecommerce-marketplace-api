@@ -74,6 +74,13 @@ class SellerAccountTest extends TestCase
 
         $this->assertDatabaseHas('notice_deliveries', ['user_id' => $user->id, 'channel' => 'email', 'message' => 'Received Example Retail', 'status' => 'unavailable']);
         $this->assertTrue($user->fresh()->hasRole('seller_owner'));
+        $this->postJson('/api/v1/seller/accounts', ['legal_business_name' => 'example  Retail PRIVATE Limited'])
+            ->assertUnprocessable()->assertJsonValidationErrors('legal_business_name', 'error.fields');
+        $this->postJson('/api/v1/seller/accounts', ['legal_business_name' => 'Another', 'contact_email' => 'invalid'])
+            ->assertUnprocessable()->assertJsonValidationErrors('contact_email', 'error.fields');
+        $this->assertDatabaseCount('seller_accounts', 1);
+        $this->getJson('/api/v1/seller/accounts/'.$response->json('data.id').'/portal')
+            ->assertOk()->assertJsonPath('data.status', 'pending_review')->assertJsonMissingPath('data.orders');
     }
 
     public function test_seller_owner_can_only_view_own_seller_account(): void

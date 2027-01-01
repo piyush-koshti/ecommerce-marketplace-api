@@ -10,7 +10,6 @@ use App\Support\Api\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class CatalogController extends Controller
 {
@@ -112,7 +111,7 @@ class CatalogController extends Controller
                     ->with(['sellerAccount:id,display_name,slug,status', 'inventory'])])])->firstOrFail();
 
         $product->media->each(function ($media) {
-            $media->url = Storage::disk($media->disk)->url($media->path);
+            $media->url = $media->publicUrl();
         });
 
         return ApiResponse::success($product);

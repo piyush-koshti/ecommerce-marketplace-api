@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 
 class StorefrontContent
 {
@@ -32,7 +31,7 @@ class StorefrontContent
         $visible->load(['media' => fn ($query) => $query->where('disk', 'public')->orderBy('id')->limit(1)]);
         foreach ($visible as $product) {
             $image = $product->media->first();
-            $product->setAttribute('image_url', $image ? Storage::disk('public')->url($image->path) : null);
+            $product->setAttribute('image_url', $image?->publicUrl());
             $product->unsetRelation('media');
         }
     }

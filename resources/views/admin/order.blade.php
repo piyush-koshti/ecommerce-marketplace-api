@@ -1,39 +1,40 @@
-<x-admin-shell :title="'Order '.$record->order_number">
-    <a class="underline" href="{{ route('admin.orders') }}">All orders</a>
-    <div class="my-4 grid min-w-0 gap-4 rounded-xl bg-white p-5 [overflow-wrap:anywhere]">
-        <h2 class="font-semibold">Order summary</h2>
-        <p>{{ $record->user?->name ?? 'Guest' }} @if($canDocument) {{ $record->user?->email ?? $record->guest_email }} @endif</p>
-        <p>Status {{ $statusLabel }}</p>
-        <h2 class="font-semibold">Recorded totals and payments</h2>
-        <p>{{ $record->created_at }} · {{ $record->payment_method }} · {{ $record->payment_status }}</p>
-        <p>Subtotal {{ $record->subtotal }} · Discount {{ $record->discount_total }} · Tax {{ $record->tax_total }} · Shipping {{ $record->shipping_total }}</p>
-        <strong>Order total {{ $record->currency }} {{ $record->grand_total }}</strong>
-        <x-admin-table label="Payment attempts" :headings="['Attempt', 'Provider', 'Status and date']">
-        @forelse($record->paymentIntents as $attempt)
-            <tr><td>
-            <p>Payment attempt #{{ $attempt->id }}</p></td><td><p>{{ $attempt->provider }}</p></td><td><p>{{ $attempt->status }} · {{ $attempt->created_at }}</p>
-            </td></tr>
-        @empty
-            <tr><td colspan="3">No payment attempts recorded.</td></tr>
-        @endforelse
-        </x-admin-table>
-        @if($canDocument)
-            @foreach(['Shipping'=>$record->shipping_address_snapshot,'Billing'=>$record->billing_address_snapshot] as $label=>$address)
-                <p>{{ $label }} · {{ collect($address)->only(['address_line_1','address_line_2','city','state','postal_code','country_code'])->filter()->implode(', ') ?: 'Snapshot unavailable' }}</p>
+<x-admin-shell :title="$record->order_number">
+    <x-slot:breadcrumb>Operations / <a class="underline" href="{{ route('admin.orders') }}">Orders</a> / {{ $record->order_number }}</x-slot:breadcrumb>
+    <x-slot:actions>
+        <div class="admin-tools"><a href="{{ route('admin.orders') }}"><x-admin-icon name="back" /> Back to orders</a></div>
+    </x-slot:actions>
+    @php
+        $stamp = static fn (?\DateTimeInterface $time): ?string => $time?->copy()->timezone('Asia/Kolkata')->format('d M Y, H:i T');
+    @endphp
+    <div class="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
+        @if($record->placed_at)<p>Placed {{ $stamp($record->placed_at) }}</p>@endif
+        <dl class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            @foreach(['Customer'=>$record->user?->name ?? 'Guest', 'Order total'=>$record->currency.' '.$record->grand_total, 'Payment status'=>$record->payment_status,'Order status'=>$statusLabel] as $label=>$value)
+                <div class="rounded-xl border border-slate-200 bg-white p-4">
+                    <dt class="text-sm text-slate-600">{{ $label }}</dt>
+                    <dd @class(['mt-2 font-semibold','order-badge'=>str_ends_with($label,'status')])>{{ $value }}</dd>
+                </div>
             @endforeach
-        @endif
+        </dl>
+        <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]">
+        <div class="grid min-w-0 gap-4">
         @foreach($record->sellerOrders as $group)
-            <h2 class="font-semibold">{{ $group->seller_order_number }} · Seller #{{ $group->seller_account_id }} · {{ $group->status }}</h2>
+            <section class="grid min-w-0 gap-3 rounded-xl bg-white p-4">
+            <h2 class="font-semibold">{{ $group->items->first()?->seller_name }} · {{ $group->seller_order_number }} · Seller #{{ $group->seller_account_id }} · {{ $group->status }}</h2>
             @if($canDocument)
                 <form method="post" action="{{ route('admin.document',$record) }}">
                     @csrf
                     <input type="hidden" name="seller_order_id" value="{{ $group->id }}">
-                    <button>Download seller invoice</button>
+                    <button class="inline-flex items-center gap-2"><x-admin-icon name="download" /> Download seller invoice</button>
                 </form>
             @endif
             <x-admin-table label="Items" :headings="['Product and variant', 'Quantity and totals']">
             @forelse($group->items as $item)
                 <tr><td>
+                @if($image = $item->thumbnailUrl())
+                    <img class="mb-2 rounded-lg object-cover" loading="lazy" alt="" width="56" height="64" src="{{ $image }}">
+                @endif
+                @if($item->seller_sku)<small>SKU {{ $item->seller_sku }}</small>@endif
                 <p>{{ $item->product_name }} · {{ $item->variant_name }}</p></td><td><p>{{ $item->quantity }} × {{ $item->unit_price }} · Line total {{ $item->line_total }}</p>
                 @if(isset($item->tax_snapshot['discount'],$item->tax_snapshot['taxable_amount'],$item->tax_snapshot['cgst'],$item->tax_snapshot['sgst'],$item->tax_snapshot['utgst'],$item->tax_snapshot['igst']))
                     <p>Line discount {{ $item->tax_snapshot['discount'] }} · Taxable {{ $item->tax_snapshot['taxable_amount'] }}
@@ -158,18 +159,67 @@
                 <tr><td colspan="2">No adjustments recorded.</td></tr>
             @endforelse
             </x-admin-table>
+            </section>
         @endforeach
-        <h2 class="font-semibold">Status history</h2>
-        <x-admin-table label="Status changes" :headings="['Order and date', 'Transition']">
-        @forelse($record->histories as $change)
-            <tr><td>
-            <p>{{ $record->sellerOrders->find($change->seller_order_id)?->seller_order_number }} {{ $change->created_at }}</p></td><td><p>{{ $change->from_status }} → {{ $change->to_status }}</p>
-            </td></tr>
-        @empty
-            <tr><td colspan="2">No status changes recorded.</td></tr>
-        @endforelse
-        </x-admin-table>
+        <section class="grid min-w-0 gap-3 rounded-xl bg-white p-4">
+            <h2 class="font-semibold">Payment attempts · {{ $record->payment_method }}</h2>
+            <x-admin-table label="Payment attempts" :headings="['Attempt', 'Provider and amount', 'Status and date']">
+                @forelse($record->paymentIntents as $attempt)
+                    <tr>
+                        <td>Payment attempt #{{ $attempt->id }}
+                            @if($canDocument)<p>{{ $attempt->attempt_id }}</p><p>{{ $attempt->provider_payment_id }}</p>@endif
+                        </td>
+                        <td>{{ $attempt->provider }} {{ $attempt->method }}<p>{{ $attempt->currency }} {{ $attempt->amount }}</p></td>
+                        <td>{{ $attempt->status }}
+                            @foreach(['created_at'=>'Created','authorized_at'=>'Authorized','captured_at'=>'Captured','failed_at'=>'Failed'] as $field=>$label)
+                                @if($attempt->$field)<p>{{ $label }} {{ $stamp($attempt->$field) }}</p>@endif
+                            @endforeach
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="3">No payment attempts recorded.</td></tr>
+                @endforelse
+            </x-admin-table>
+        </section>
+        </div>
+        <div class="grid min-w-0 gap-4">
+        <section class="rounded-xl bg-white p-4">
+            <h2 class="font-semibold">Recorded totals</h2>
+            <dl>
+                @foreach(['Subtotal'=>$record->subtotal,'Discount'=>$record->discount_total,'Shipping'=>$record->shipping_total,'GST included'=>$record->includedGst(),'Additional GST'=>$record->pricing_snapshot['exclusive_tax_total'] ?? null,'Total GST'=>$record->tax_total,'Grand total'=>$record->grand_total] as $label=>$amount)
+                    @if($amount !== null)
+                        <div class="flex justify-between gap-2 border-b border-slate-200 py-2"><dt>{{ $label }}</dt><dd>{{ $record->currency }} {{ $amount }}</dd></div>
+                    @endif
+                @endforeach
+            </dl>
+        </section>
+        @if($canDocument)
+            <section class="grid gap-2 rounded-xl bg-white p-4">
+                <h2 class="font-semibold">Customer and delivery</h2>
+                <p>{{ $record->pricing_snapshot['email'] ?? $record->guest_email ?? $record->user?->email }}</p>
+                @foreach(['Shipping'=>$record->shipping_address_snapshot,'Billing'=>$record->billing_address_snapshot] as $label=>$address)
+                    <h3 class="font-semibold">{{ $label }}</h3>
+                    <p>{{ collect($address)->only(['recipient_name','mobile','address_line_1','address_line_2','landmark','city','state','state_code','postal_code','country_code'])->filter()->implode(', ') ?: 'Snapshot unavailable' }}</p>
+                @endforeach
+            </section>
+        @endif
+        <section class="rounded-xl bg-white p-4">
+            <h2 class="font-semibold">Status history</h2>
+            <ol class="mt-3 border-l-2 border-teal-700 pl-3">
+                @forelse($record->histories->sortBy(['created_at','id']) as $change)
+                    <li class="mb-3">
+                        <small>{{ $stamp($change->created_at) }}</small>
+                        <p>{{ $record->sellerOrders->find($change->seller_order_id)?->seller_order_number }} {{ $change->from_status }} → {{ $change->to_status }}</p>
+                        @if($canDocument && $change->actor_id)<small>Actor #{{ $change->actor_id }}</small>@endif
+                    </li>
+                @empty
+                    <li>No status changes recorded.</li>
+                @endforelse
+            </ol>
+        </section>
         @isset($publishedNotes)
+            <details class="rounded-xl bg-white p-4">
+            <summary class="cursor-pointer font-semibold">Customer-visible notes</summary>
             @foreach($publishedNotes->get($record->id,[]) as $published)
                 <p class="wrap-anywhere">Published {{ $published->created_at }} &middot; {{ $published->body }}</p>
             @endforeach
@@ -186,9 +236,12 @@
                     </form>
                 </details>
             @endif
+            </details>
         @endisset
         @isset($notes)
             <x-admin-notes subject="order" :record="$record->id" :notes="$notes->get($record->id, [])" />
         @endisset
+        </div>
+        </div>
     </div>
 </x-admin-shell>

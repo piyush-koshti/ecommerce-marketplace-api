@@ -21,7 +21,18 @@
     </details>
     <form id="management-form" method="post" action="{{ route('admin.settings.save') }}" enctype="multipart/form-data" class="grid gap-4 rounded-xl bg-white p-5 sm:grid-cols-2">
         @csrf
-        <input type="hidden" name="version" value="{{ $version }}">
+@inject('mediaPolicy', 'App\Support\CatalogueMedia')
+        <fieldset class="grid gap-3 sm:col-span-2">
+            <legend class="font-semibold">Media &amp; Uploads</legend>
+            <label>Maximum catalogue image size (MiB, 5–10)
+                <input type="number" required min="5" max="10" name="image_limit_mib" value="{{ old('image_limit_mib',$mediaPolicy->mib) }}">
+            </label>
+            <p>PHP per file {{ ini_get('upload_max_filesize') }} · Total request {{ ini_get('post_max_size') ?: 'Unlimited' }} · Maximum files per request {{ $mediaPolicy->files }}</p>
+            @if($mediaPolicy->limited)
+                <p role="alert">Server limits are lower than the saved policy for ten images. Use smaller files or batches. Ask your server administrator to raise PHP limits and restart PHP.</p>
+            @endif
+        </fieldset>
+        <input type="hidden" name="version"  value="{{ $version }}">
         <div class="admin-tools col-span-full" data-sections>
             <button type="button" aria-controls="general">General</button>
             <button type="button" aria-controls="returns">Returns</button>

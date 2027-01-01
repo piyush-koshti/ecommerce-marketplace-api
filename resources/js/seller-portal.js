@@ -1,3 +1,4 @@
+import {validateCatalogueImage} from './catalogue-image';
 export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
     const root = document.querySelector('[data-portal]');
     if (!root) return;
@@ -15,7 +16,7 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
     }
     function profile(row) {
         return `<article class="shopping-panel mb-4 break-words">
-            <h3>${esc(row.display_name)} · ${esc(row.status)}</h3><p>${esc(row.created_at)} · ${esc(row.reason || '')}</p>
+            <h3>${esc(row.display_name)} <span class="order-badge">${esc(row.status)}</span></h3><p>${esc(row.created_at)} · ${esc(row.reason || '')}</p>
             <p>${esc(row.address)} · ${esc(row.contact_email)} · ${esc(row.contact_mobile)}</p>
             <p>GSTIN ${esc(row.gstin || '—')} · ${esc(row.holder)} · ${esc(row.bank_account)} · ${esc(row.ifsc)}</p>
             <div class="flex flex-wrap gap-3 my-2" data-seller="${row.seller_account_id}">
@@ -32,19 +33,20 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
         const sales = data.sales;
         const max = Math.max(1,...Object.values(data.trend || {}));
         const totals = {orders:Object.values(data.counts).reduce((a,b)=>a+Number(b),0),...data.counts,returned_orders:data.returned_orders??0};
-        return dateForm() + '<h2>Order activity</h2>' + cards(totals) + '<h2>Current stock</h2>' + (data.inventory ? cards(data.inventory) : '<p>Inventory access required.</p>')
+        return (data.orders ? dateForm() + '<h2>Order activity</h2>' + cards(totals) : '')
+            + (data.inventory ? '<h2>Current stock</h2>' + cards(data.inventory) : '')
             + (!sales ? '' : `<h2>Order value</h2>
             ${cards(Object.fromEntries(Object.entries(sales).map(([k,v])=>[k,k==='review'?v:v===null?'Review required':money(v/100)])))}
             <p>Booked values precede adjustments. Net includes recorded reversals on these orders. Missing pricing or commission records require review.</p>
             <div class="shopping-panel my-4"><h3>Daily order value</h3>
             ${Object.entries(data.trend).map(([date,value])=>`<div class="my-3"><span>${esc(date)} · ${money(value/100)}</span>
-            <div class="h-3 rounded-full bg-teal-700" style="width:${100*value/max}%"></div></div>`).join('')||'<p>No confirmed orders for these dates.</p>'}</div>
+            <progress class="w-full accent-teal-700" max="${max}" value="${Number(value)}"></progress></div>`).join('')||'<p>No confirmed orders for these dates.</p>'}</div>
             <h3>Top products · units ordered</h3>${Object.entries(data.products).map(([name,count])=>`<p>${esc(name)} · ${Number(count)}</p>`).join('') || '<p>No sales yet.</p>'}`)
-            + '<h2>Recent orders</h2>' + (data.orders ? orders(data.orders,false) : '<p>Order access required.</p>');
+            + (data.orders ? '<h2>Recent orders</h2>' + orders(data.orders,false,4) : '');
     }
-    function orders(list, manage=true) {
+    function orders(list, manage, limit=list.data.length) {
         const next = {confirmed:'accepted',accepted:'processing',processing:'packed',packed:'shipped',shipped:'delivered'};
-        return list.data.slice(0,manage?15:4).map(row=>`<article class="shopping-panel my-3 break-words"><strong>${esc(row.seller_order_number)}</strong> · ${esc(row.status)}
+        return list.data.slice(0,limit).map(row=>`<article class="shopping-panel my-3 break-words"><strong>${esc(row.seller_order_number)}</strong> <span class="order-badge">${esc(row.status)}</span>
             ${row.items.map(i=>`<p>${Number(i.remaining_quantity)} × ${esc(i.product_name)} ${esc(i.variant_name||'')}</p>`).join('')}
             ${row.items.filter(i=>i.replacement).map(i=>`<section class="my-3 break-words">
                 <strong>${esc(i.product_name)} / ${esc(i.replacement.label)}</strong>
@@ -72,7 +74,7 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
     }
     function inventory(list,owner) {
         return '<h2>Inventory</h2>' + (list.data.map(row=>`<article class="shopping-panel my-3 break-words">
-            <h3>${esc(row.name)} · ${esc(row.sku)}</h3><p>${money(row.price)} · ${esc(row.status)} · ${row.available} available · ${row.reserved} reserved</p>
+            <h3>${esc(row.name)} · ${esc(row.sku)}</h3><p>${money(row.price)} <span class="order-badge">${esc(row.status)}</span> · ${row.available} available · ${row.reserved} reserved</p>
             ${row.available <= row.threshold ? '<strong class="text-rose-800">Replenishment needed</strong>':''}
             <div data-history="${row.id}">${button('Check counts and movements','movements',1)}</div>
             ${owner && row.available!=null ? `<form class="grid gap-2 sm:grid-cols-3" data-adjust="${row.id}"><label>Change (+/−)<input required type="number" name="quantity_change"></label><label>Reason<input required name="reason"></label><button class="button self-end">Adjust</button></form>
@@ -157,20 +159,22 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
     }
     async function catalogue() {
         const [items,categories,brands]=await Promise.all([api(endpoint()+'/products?page='+(query.get('page')||1)),api('/catalog/categories'),api('/catalog/brands')]);
-        return `<h2>Catalogue</h2><details class="my-4"><summary>Create product</summary>${productEditor(categories,brands)}</details>
+        const create = canUseProductTool('create');
+        const update = canUseProductTool('update');
+        return `<h2>Catalogue</h2>${create ? `<details class="my-4"><summary>Create product</summary>${productEditor(categories,brands)}</details>
         <form data-lookup><label>Shared catalogue · product slug<input name="slug" required></label><button class="button">Find approved variants</button></form>
-        <div data-lookup-result></div>
+        <div data-lookup-result></div>` : ''}
         ${items.data.map(product=>`<article class="shopping-panel my-3 break-words"><h3>${esc(product.name)}</h3>
-        <p>${esc(product.status)} · ${esc(product.moderation_note||'')}</p>
-        ${['draft','rejected'].includes(product.status)?`<details><summary>Edit product and variants</summary>${productEditor(categories,brands,product)}</details>
-        <form class="my-4" data-photos="${product.id}"><label>Product photos · up to 5 MB each<input type="file" name="file" accept="image/jpeg,image/png,image/webp" multiple required></label><button class="button">Upload photos</button></form>
-        <div class="flex flex-wrap gap-3" data-gallery="${product.id}">
+        <p><span class="order-badge">${esc(product.status)}</span> · ${esc(product.moderation_note||'')}</p>
+        ${['draft','rejected'].includes(product.status)?`${update ? `<details><summary>Edit product and variants</summary>${productEditor(categories,brands,product)}</details>` : ''}
+        ${create ? `<form class="my-4" data-remaining="${10-product.media.length}" data-photos="${product.id}"><label>Product photos · JPEG, PNG or WebP, 4096 px per side, 10 total · policy ${root.dataset.policy} MiB, effective ${Number(root.dataset.imageLimit)/1048576} MiB each<input type="file" name="file" accept="image/jpeg,image/png,image/webp" multiple required></label><button class="button">Upload photos</button></form>` : ''}
+        ${update ? `<div class="flex flex-wrap gap-3" data-gallery="${product.id}">
         ${product.media.map((photo,index)=>`<div data-picture="${photo.id}"><img width="96" height="96" alt="${esc(product.name)}" data-preview-url="${endpoint()}/products/${product.id}/media/${photo.id}">
         ${index?button('Make primary','primary',photo.id):'<strong>Primary</strong>'}
         ${index?button('Move earlier','earlier',photo.id):''}
         ${button('Remove photo','deletePhoto',photo.id)}</div>`).join('')}</div>
-        ${button('Submit for approval','submitProduct',product.id)}`:''}
-        ${product.status==='approved'?variantOffers(product):''}</article>`).join('') || '<p>No product submissions yet.</p>'}${pager(items)}`;
+        ${button('Submit for approval','submitProduct',product.id)}` : ''}`:''}
+        ${create && product.status==='approved'?variantOffers(product):''}</article>`).join('') || '<p>No product submissions yet.</p>'}${pager(items)}`;
     }
     function variantOffers(product) {
         return product.variants.filter(v=>v.is_active!==false).map(v=>`<details class="mt-3"><summary>Add offer for ${esc(v.name||product.name)}</summary>${offerEditor(v.id)}</details>`).join('');
@@ -178,8 +182,8 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
     async function offers() {
         const page=await api(endpoint()+'/offers?'+query);
         return '<h2>Seller offers</h2>' + (page.data.map(o=>`<article class="shopping-panel my-3"><h3>${esc(o.seller_sku)} · ${esc(o.variant.product.name)}</h3>
-            <p>${money(o.price)} · ${esc(o.status)}</p>
-            ${o.status==='active'?button('Deactivate','deactivate',o.id):offerEditor(o.product_variant_id,o)+button('Activate','activate',o.id)}</article>`).join('')||'<p>No offers. Add one in Catalogue.</p>')+pager(page);
+            <p>${money(o.price)} <span class="order-badge">${esc(o.status)}</span></p>
+            ${!canUseProductTool('update')?'':o.status==='active'?button('Deactivate','deactivate',o.id):offerEditor(o.product_variant_id,o)+button('Activate','activate',o.id)}</article>`).join('')||'<p>No offers. Add one in Catalogue.</p>')+pager(page);
     }
     async function reportPage() {
         const type=query.get('type')||'sales';
@@ -219,6 +223,31 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
     }
     window.addEventListener('marketplace:session-expired', signedOut);
     window.addEventListener('pageshow',event=>{if(event.persisted) location.reload();});
+    function canUseProductTool(permission) {
+        const account = accounts.find(entry => String(entry.id) === select.value);
+        return account?.status === 'approved' && (account.pivot.membership_role === 'owner'
+            || JSON.parse(account.pivot.permissions || '[]').includes('products.' + permission));
+    }
+    function updateNavigation(account) {
+        const owner = account.pivot.membership_role === 'owner';
+        const grants = JSON.parse(account.pivot.permissions || '[]');
+        const has = permission => owner || grants.includes(permission);
+        const orders = has('orders.view') || has('orders.manage');
+        const access = {
+            orders, inventory: has('inventory.view') || has('inventory.manage'),
+            catalogue: has('products.view') || has('products.create') || has('products.update'), offers: has('products.view'),
+            bulk: has('products.update') && has('inventory.manage'),
+            finance: owner, staff: owner, email: owner, reports: owner, overview: true,
+        };
+        for (const link of root.querySelectorAll('[data-sidebar] a')) {
+            const key = link.hash.slice(1);
+            const setup = key === 'register' || key === 'business';
+            const allowed = key ? access[key] : link.pathname.includes('cancellations') ? orders : owner;
+            link.hidden = !setup && (account.status !== 'approved' || !allowed);
+            if (key && link.hash === (location.hash || '#overview')) link.setAttribute('aria-current','page');
+            else link.removeAttribute('aria-current');
+        }
+    }
     async function load() {
         if(!token()) return signedOut();
         panel.setAttribute('aria-busy','true');
@@ -226,7 +255,11 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
         panel.replaceChildren();
         status.textContent = 'Loading…';
         try {
-            if (root.dataset.review==='2') {
+            const selected = accounts.find(account => String(account.id) === select.value);
+            if (selected) updateNavigation(selected);
+            if (selected?.status === 'suspended' && location.hash !== '#register') {
+                panel.textContent = 'Business suspended. Contact support for assistance.';
+            } else if (root.dataset.review==='2') {
                 const data=await api('/admin/payouts?page='+page);
                 if(serial!==current)return;
                 panel.innerHTML=financeAdmin(data);
@@ -234,7 +267,7 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                 const results = await api('/admin/seller-profiles?page=' + page);
                 if(serial!==current)return;
                 panel.innerHTML = (results.data.map(profile).join('') || '<p>No pending profiles.</p>') + pager(results);
-            } else if (select.value && ['#catalogue','#offers','#reports','#bulk'].includes(location.hash)) {
+            } else if (selected?.status === 'approved' && ['#catalogue','#offers','#reports','#bulk'].includes(location.hash)) {
                 const content=await ({'#catalogue':catalogue,'#offers':offers,'#reports':reportPage,'#bulk':bulk})[location.hash]();
                 if(serial!==current)return;
                 panel.innerHTML=content;
@@ -248,7 +281,7 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                             img.src=url;
                         }).catch(()=>{img.alt='Preview unavailable';});
                 }
-            } else if (location.hash==='#finance' && select.value) {
+            } else if (location.hash==='#finance' && selected?.status === 'approved') {
                 const data=await api(endpoint()+'/finance?'+query);
                 if(serial!==current)return;
                 panel.innerHTML=finances(data);
@@ -258,7 +291,9 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                 const data = await api(endpoint() + '/portal?' + query);
                 if (serial !== current) return;
                 if (location.hash==='#business' || data.status!=='approved') {
-                    panel.innerHTML = '<h2>Account · ' + esc(data.status) + '</h2>' + (data.profiles || []).map(profile).join('');
+                    const state = data.profiles?.[0]?.status === 'pending' ? 'Verification pending approval'
+                        : data.status === 'pending_review' ? 'Complete business verification' : data.status;
+                    panel.innerHTML = '<h2>Account · ' + esc(state) + '</h2>' + (data.profiles || []).map(profile).join('');
                     if (data.owner && data.profiles[0]?.status!=='pending') {
                         panel.append(find('[data-profile]').content.cloneNode(true));
                         const info = accounts.find(account=>String(account.id)===select.value);
@@ -343,6 +378,10 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
         if (!submit || form.dataset.busy) return;
         form.dataset.busy='1';
         submit.disabled=true;
+        if ('register' in d) {
+            submit.textContent='Registering…';
+            form.querySelector('[role=alert]').textContent='';
+        }
         try {
             if ('filter' in d || 'search' in d) {
                 if (body.get('from') && body.get('to') && body.get('from')>body.get('to')) {
@@ -374,7 +413,10 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                 return;
             }
             if (d.photos) {
-                for(const photo of body.getAll('file')) {
+                const photos=body.getAll('file');
+                if (photos.length>Number(d.remaining)) throw new Error('Keep up to ten photos.');
+                for (const photo of photos) await validateCatalogueImage(photo, Number(root.dataset.imageLimit));
+                for(const photo of photos) {
                     const upload=new FormData();
                     upload.set('file',photo);
                     await api(endpoint()+'/products/'+d.photos+'/media',{method:'POST',body:upload});
@@ -433,12 +475,21 @@ export async function sellerPortal({api, esc, money, token, tokenKey, API}) {
                 const result=await api(url,{method,body:JSON.stringify(data)});
                 if ('register' in d) {
                     history.replaceState(null,'','#business');
-                    return await start(result.id);
+                    await start(result.id);
+                    if (!status.textContent) status.textContent='Business registered. Complete verification below.';
+                    return;
                 }
             }
             await load();
         } catch(error) {if(!token())return signedOut();status.textContent=Object.values(error.fields || {}).flat().join(' ')||error.message;status.scrollIntoView();}
-        finally {submit.disabled=false;delete form.dataset.busy;}
+        finally {
+            if ('register' in d) {
+                submit.textContent='Register and continue';
+                if (form.isConnected) form.querySelector('[role=alert]').textContent=status.textContent;
+            }
+            submit.disabled=false;
+            delete form.dataset.busy;
+        }
     };
     panel.onclick=async event=>{
         const el=event.target.closest('[data-action]');

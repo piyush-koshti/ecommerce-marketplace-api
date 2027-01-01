@@ -27,7 +27,7 @@ class OrderController extends Controller
 
     public function index(OrderHistoryRequest $request): JsonResponse
     {
-        $orders = Order::where('user_id', $request->user()->id)->with('sellerOrders.items');
+        $orders = Order::where('user_id', $request->user()->id)->with('sellerOrders.items.variant.product.media');
         if ($request->filled('status')) {
             $orders->where('status', $request->validated('status'));
         }
@@ -39,14 +39,31 @@ class OrderController extends Controller
             });
         }
 
-        return ApiResponse::success($orders->latest()->orderByDesc('id')->paginate(20)->appends($request->safe()->only(['q', 'status'])));
+        $results = $orders->latest()->orderByDesc('id')->paginate(20)->appends($request->safe()->only(['q', 'status']));
+        $results->getCollection()->each($this->attachThumbnails(...));
+
+        return ApiResponse::success($results)->header('Cache-Control', 'private, no-store');
+    }
+
+    private function attachThumbnails(Order $order): void
+    {
+        foreach ($order->sellerOrders as $group) {
+            foreach ($group->items as $item) {
+                $item->setAttribute('thumbnail_url', $item->thumbnailUrl());
+                $item->unsetRelation('variant');
+            }
+        }
     }
 
     public function show(Request $request, Order $order): JsonResponse
     {
         abort_unless((int) $order->user_id === (int) $request->user()->id, 404);
 
-        $order->load(['sellerOrders.items', 'sellerOrders.shipments.items', 'histories']);
+        $order->load(['sellerOrders.items.variant.product.media', 'sellerOrders.shipments.items', 'histories',
+            'paymentIntents:id,order_id,method,status,amount,currency,created_at,captured_at,provider_payment_id']);
+        $this->attachThumbnails($order);
+        $order->histories->each->setVisible(['seller_order_id', 'from_status', 'to_status', 'created_at']);
+        $order->setAttribute('included_gst', $order->includedGst());
         $this->adjustments->describe($order);
         app(Replacements::class)->describe($order->sellerOrders, true);
         foreach ($order->sellerOrders as $group) {

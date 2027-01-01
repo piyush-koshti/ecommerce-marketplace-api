@@ -1,3 +1,32 @@
+## 1 January 2027 owner requirements | Local QA through 2 January 2027
+
+- [x] 1. Catalogue now opens on Overview with Categories, Products, Brands, Attributes, Inventory and Storefront content in that order. The shared script sorts only links already permitted by Blade.
+- [x] 2. My account groups Support tickets, Seller workspace, Notifications and My orders. Recent orders link to their own details. Opening the seller page does not create a business.
+- [x] 3. My orders shows placement, products, quantities, seller counts, statuses and totals. The existing scoped API handles search, status and newest-first pagination. Clear filters restores the list.
+- [x] 4. Customer order detail uses saved addresses, seller and variant lines, payment attempts, GST components and history. Existing eligibility checks control documents, tracking and adjustments. Public product images are current previews when available. No delivery method is inferred from a shipping fee.
+- [x] 5. Seller registration spans the hidden sidebar column and uses two fields per row on wider screens. A verified owner cannot repeat a legal business name after case and whitespace normalization. Distinct businesses remain supported. Review, rejection, suspension and permission gates remain in force. The four-order dashboard preview no longer truncates view-only staff order pages.
+- [x] 6. Operations now lists Customers, Orders, Sellers, Order Statuses, Shipping rules, GST rules, Support and Coupons in that order.
+- [x] 7. Admin order detail groups seller items, invoices, parcels, adjustments, payments, totals, addresses, status history and notes. Customer-visible messages and private notes remain separate. Gateway payment references require management access.
+- [x] 8. The shared Account disclosure floats above content. Use the arrow keys to move between My profile and Sign out. Escape returns focus to Account. Outside clicks close it. Sign out retains POST and CSRF protection.
+
+The final sequential SQLite PHPUnit run passed 237 tests with 4,257 assertions in 547.115 seconds. The focused 6 tests and 387 assertions overlap that total. An earlier run passed 236 of 237 while source and build assets were changing. The backup test passed alone with 13 assertions and again in the full rerun with stable inputs. The overlap is a possible cause, unconfirmed. Existing process-specific fake storage was retained. Laravel Pint, node --check for all three edited modules, Vite production build and git diff --check passed. Vite reported an optional fontaine warning. No dependencies were added. Chromium passed the isolated workspace checks at all four widths.
+
+- [ ] Confirm payable terms and invoice issuance separately before release.
+- [ ] Verify outstanding production integration and staging checks.
+
+Keep the existing acceptance totals of 43/44 and 359/366 unchanged. This local UI pass does not certify the outstanding release checks. Review missing commission and hold terms, invoice issuance and deployment prerequisites before staging sign-off. Preserve the 311 deferred images and the source workbook. The working tree includes earlier catalogue changes. Nothing was staged, committed, pushed or deployed.
+
+## 31 December 2026 | Product image regression
+
+Focused SQLite PHPUnit passed 11 tests with 114 assertions. Consolidated SQLite PHPUnit passed 236 tests with 4,124 assertions, including the focused tests. Previous baseline was 233 tests with 4,094 assertions. Acceptance remains 43/44 and 359/366.
+
+- [x] Reproduce 403 with authorized synthetic staff, then remove the only legacy reference and verify a refreshed empty gallery.
+- [x] Cancel with an unsaved caption, verify the selection persists and confirm once. Check the success notice after save.
+- [x] Verify ordering, primary replacement, multiple removal, unauthorized and foreign access, invalid uploads, rollback and shared file retention.
+- [x] Verify uploaded media in Chromium at 390, 768 and 1440 px across admin and storefront views.
+
+The 23 local PNGs in storage/app/admin-qa/product-images-20261231 cover the original broken preview, corrected fallback, confirmation, pending uploads, saved images, admin list and storefront galleries. They contain synthetic data and are ignored by Git.
+
 ## 30 December 2026 | Admin table follow-up
 
 Final isolated SQLite regression passed 233 tests with 4,094 assertions. The previous baseline was 233 with 4,093. The extra assertion checks the Inventory reconciliation column. The final focused run passed 14 tests with 295 assertions and overlaps the full suite. HTTPS Chromium passed 87 authenticated cases at five widths. The local screenshot index contains 989 PNG files, including comparison and intermediate states. Acceptance remains 43/44 and 359/366.
@@ -443,3 +472,44 @@ Use the audit status key. Each item requires a working integration and applicabl
 - 19.4 Safeguards / Release controls â€” 1
 - 20.1 Acceptance / Totals and evidence â€” 1
 - 20.2 Acceptance / Release assessment â€” 1
+
+
+## Evidence update · 31 December 2026
+
+Keep the reported baseline at 43/44 original and 359/366 supplementary. No new checklist points awarded.
+
+- Authenticated temporary SQLite Chromium checks covered the coupon list and forms, settings, product images and sidebar at 390, 768, 1024, 1280 and 1440 px. See storage/app/catalogue-refresh/before and after.
+- Marketplace targeting and seller coupon creation passed independently. Seller edits stay outside the admin form.
+- Open verification covers a successful real 5 MiB upload and a maximum-size batch after approved server reconfiguration.
+- Catalogue work ends at read-only export and package checks. Owner approval and the image package remain outstanding.
+
+
+## Media settings follow-up · 31 December 2026
+
+Focused in-memory SQLite PHPUnit passed 11 tests and 250 assertions, covering access, setting limits, revisions, banners, category and brand images, seller uploads and gallery rollback, removal and replacement. Authenticated Chromium used temporary SQLite and storage with the real php.ini and no upload-size overrides. The same running server accepted exact 5 MiB and 10 MiB PNG uploads at their corresponding limits. Chromium rejected each one-byte overflow. Direct multipart submissions bypassing the browser check returned 422 for photos.0. Settings persisted through 5 → 10 → 5 and both saved images remained. New settings require no server restart.
+
+Screenshots are under storage/app/catalogue-refresh/media, including settings-5.png, settings-10.png, uploaded-5.png, uploaded-10.png, rejected-5.png, rejected-10.png and retained-images.png. The existing Apache workers still need a one-time Laragon restart to adopt the new local php.ini. Acceptance totals unchanged.
+
+
+## 1 January 2027 - Catalogue readiness
+
+- Verified the unchanged manifest, 87 candidates, 13 exclusions, 870 distinct SKUs, 447 filenames and conservation of 5,922 eligible units. See PHASE_15_FINAL_QA_REPORT.md for evidence.
+- Awaiting original artwork, package validation, physical allocation and owner approval. Live import remains outside this checkpoint.
+- Original 43/44 and supplementary 359/366 remain unchanged. No acceptance credit added.
+
+
+## 1 January 2027 - Pilot pending approval
+
+Six of 447 files prepared. Visual approval, full package checks, final mapping, stock, tax and import authorization remain pending. Acceptance unchanged at 43/44 and 359/366.
+
+
+## Limited catalogue imported locally - 1 January 2027
+
+Local ecommerce_marketplace now contains the approved update to products 1, 4, 5 and 7 through 28. The 250 selected variants hold 1,790 units and the remaining 75 products hold 4,922. Total inventory is unchanged at 6,712. The limited package uses 136 of 447 images. The remaining 311 are deferred.
+
+- [x] Owner approved the limited mapping, synthetic taxes, images and stock for local development.
+- [x] Pass the original rollback assertion and all 124 regression cases with isolated storage.
+- [x] Verify the 96-table backup, package digest, image hashes, local target and inventory before import.
+- [x] Reconcile all selected SKUs and the 75 untouched products, historical orders and financial rows.
+- [x] Check storefront, filters, galleries, zoom, pricing, stock, cart, wishlist, quote, admin edit and seller product retrieval. Capture responsive screenshots.
+- [ ] Obtain separate authorization before any staging release. Production tax classification and physical stock verification remain outside this demo.

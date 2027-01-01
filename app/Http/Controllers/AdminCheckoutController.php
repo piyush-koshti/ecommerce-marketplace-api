@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Api\V1\Checkout\CheckoutConfigurationController;
 use App\Models\CheckoutRule;
 use App\Support\AdminPagination;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,22 @@ class AdminCheckoutController extends Controller
         }
         if ($request->filled('code')) {
             $query->where('code', $type === 'coupon' ? strtoupper($request->input('code')) : $request->input('code'));
+        }
+        if ($type === 'coupon') {
+            $request->validate(['scope' => 'nullable|in:marketplace,seller', 'status' => 'nullable|in:active,inactive', 'kind' => 'nullable|in:fixed,percentage']);
+            if ($request->filled('scope')) {
+                $query->where('scope', $request->scope === 'seller' ? '>' : '=', 0);
+            }
+            if ($request->filled('kind')) {
+                $query->where('settings->kind', $request->kind);
+            }
+            if ($request->filled('status')) {
+                $active = $request->status === 'active';
+                $query->where(function (Builder $query) use ($active): void {
+                    $query->where('settings->active', $active ? '1' : '0')
+                        ->orWhere('settings->active', $active);
+                });
+            }
         }
         $rules = $query->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size())->withQueryString();
         $revision = $editing ? $this->revision($editing) : 'new';

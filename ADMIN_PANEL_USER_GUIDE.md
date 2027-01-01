@@ -1,3 +1,20 @@
+## 1 January 2027 owner requirements | Local QA through 2 January 2027
+
+Use the following paths to review the updated marketplace. Visibility depends on the signed-in role.
+
+1. Catalogue now opens on Overview with Categories, Products, Brands, Attributes, Inventory and Storefront content in that order. The shared script sorts only links already permitted by Blade.
+2. My account groups Support tickets, Seller workspace, Notifications and My orders. Recent orders link to their own details. Opening the seller page does not create a business.
+3. My orders shows placement, products, quantities, seller counts, statuses and totals. The existing scoped API handles search, status and newest-first pagination. Clear filters restores the list.
+4. Customer order detail uses saved addresses, seller and variant lines, payment attempts, GST components and history. Existing eligibility checks control documents, tracking and adjustments. Public product images are current previews when available. No delivery method is inferred from a shipping fee.
+5. Seller registration spans the hidden sidebar column and uses two fields per row on wider screens. A verified owner cannot repeat a legal business name after case and whitespace normalization. Distinct businesses remain supported. Review, rejection, suspension and permission gates remain in force. The four-order dashboard preview no longer truncates view-only staff order pages.
+6. Operations now lists Customers, Orders, Sellers, Order Statuses, Shipping rules, GST rules, Support and Coupons in that order.
+7. Admin order detail groups seller items, invoices, parcels, adjustments, payments, totals, addresses, status history and notes. Customer-visible messages and private notes remain separate. Gateway payment references require management access.
+8. The shared Account disclosure floats above content. Use the arrow keys to move between My profile and Sign out. Escape returns focus to Account. Outside clicks close it. Sign out retains POST and CSRF protection.
+
+Use the seller invoice action only when a document is needed. The first download can create a stored version. Included GST is already in the price. Only additional GST contributes to the total above discounted merchandise and shipping. Missing commission data requires finance review.
+
+The final sequential SQLite PHPUnit run passed 237 tests with 4,257 assertions in 547.115 seconds. The focused 6 tests and 387 assertions overlap that total. An earlier run passed 236 of 237 while source and build assets were changing. The backup test passed alone with 13 assertions and again in the full rerun with stable inputs. The overlap is a possible cause, unconfirmed. Existing process-specific fake storage was retained. Laravel Pint, node --check for all three edited modules, Vite production build and git diff --check passed. Vite reported an optional fontaine warning. No dependencies were added. Chromium passed the isolated workspace checks at all four widths.
+
 ## 30 December 2026 | Admin coverage and checkout recovery
 
 ### Working with the admin lists
@@ -402,3 +419,40 @@ Use Filter to open the criteria and records-per-page controls. Apply filters bef
 - Products keeps Edit and Review in the row. More actions opens the preview option and, for approved products, the storefront link. Close a preview with Escape. Import accepts the existing metadata CSV format. Confirm only after checking the selected file.
 - Seller review opens within the row. Staff access includes a separate permission table. Orders contain payment attempts, line items, adjustments and status changes. Review permissions and financial safeguards still apply.
 - Campaign drafts keep their simulation and archive controls under More actions. Check the selected row and recipient before confirming.
+
+
+## Coupons and image uploads · 31 December 2026
+
+Overview opens Catalogue by default. Other pages open their own section. Only authorized links appear.
+
+Open Operations → Coupons. Filter by exact code, scope, seller ID, status or discount type. Active reflects the saved switch. Check the dates and offsets separately. Redemption history covers the current page of coupons. Scroll inside the table on smaller screens to reach Actions.
+
+Use Add Coupon or Edit on a marketplace row. Enter INR amounts or a percentage and timestamps with offsets. Leave optional restrictions blank to allow all. Check the tax reduction choice. Enter your password, save and confirm, or Cancel to return. Reload after a revision conflict. Sellers manage their own coupons.
+
+Super administrators with settings permission can change Administration → Settings → Media & Uploads. Enter a whole number from 5 to 10 MiB, save with the current password, confirm and reload. Use JPEG, PNG or WebP up to 4096 pixels per side. Keep at most ten product images. A smaller batch helps with total request limits. Reduce individual files exceeding the PHP ceiling until the server is reconfigured.
+
+
+### Managing the shared image limit
+
+Open Administration → Settings → Media & Uploads at http://localhost:8000/admin/settings on the local Laravel server. A super administrator with roles.manage can enter a whole number from 5 through 10 MiB. The default is 5. Enter the current password, choose Save settings and confirm. Reload to verify the saved value. Refresh upload pages that were already open. Subsequent requests read the new setting without restarting Laravel.
+
+The same limit applies to admin and seller product galleries, categories, brands and desktop and mobile storefront banners. Lowering the limit keeps saved images intact. Logos, favicons, seller documents, return evidence and bulk CSV files retain their own limits. One MiB is 1,048,576 bytes.
+
+
+### Clothing product preparation
+
+Size and colour select a purchasable seller offer. Fabric, fit, pattern, sleeve length, collar, neck, wash care and occasion describe the garment. Disabled size choices have no available offer in the chosen colour. Confirm price and quantity after changing an option. Open an image to zoom or browse matching views. Untagged gallery images are shared. Clothing remains a proposal until the mapping and artwork are approved.
+
+For the proposed collection use the five individual image requests per eligible product and one per category. Review the first front image before generating the rest. Check that seams, pattern placement, silhouette and fabric agree across views.
+
+
+## Reviewing the clothing pilot
+
+Compare the five product 001 WebPs and category photo in storage/app/catalogue-refresh/incoming. Check the collar, hem, fit, colour and lighting before approving the visual style. Pilot approval covers image production only.
+
+
+## Limited catalogue imported locally - 1 January 2027
+
+Local ecommerce_marketplace now contains the approved update to products 1, 4, 5 and 7 through 28. The 250 selected variants hold 1,790 units and the remaining 75 products hold 4,922. Total inventory is unchanged at 6,712. The limited package uses 136 of 447 images. The remaining 311 are deferred.
+
+Open Products and search for Harbour Cotton Round Neck T-Shirt. The edit form shows the Veylan Loom product in Round Neck T-Shirts. Select Midnight Navy or Rust and S, M, L, XL or XXL on the storefront. Each colour has its own price and stock per size. Product 28 intentionally has three Burgundy views and one Ivory front. Do not add duplicate images or reallocate the source quantities. HSN 0000 and the retained test rates are synthetic. Do not use them for real sales.

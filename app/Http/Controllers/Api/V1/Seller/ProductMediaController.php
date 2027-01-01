@@ -9,6 +9,7 @@ use App\Models\SellerAccount;
 use App\Models\User;
 use App\Services\CatalogueImage;
 use App\Support\Api\ApiResponse;
+use App\Support\CatalogueMedia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,8 @@ class ProductMediaController extends Controller
         abort_unless(collect(['products.view', 'products.create', 'products.update'])->contains(fn (string $permission): bool => $request->user()->canForSeller($sellerAccount->id, $permission)), 403);
         abort_unless((int) $media->product_id === (int) $product->id && $media->disk === 'public' && in_array($media->mime_type, ['image/webp', 'image/jpeg', 'image/png'], true), 404);
 
+        abort_unless($media->hasPreview(), 404);
+
         return Storage::disk('public')->response($media->path, null, ['Content-Type' => $media->mime_type, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
@@ -32,7 +35,7 @@ class ProductMediaController extends Controller
         $this->authorizeProduct($request->user(), $sellerAccount, $product);
         abort_if(in_array($product->status, ['approved', 'pending_review'], true), 409);
         $data = $request->validate([
-            'file' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=4096,max_height=4096'],
+            'file' => app(CatalogueMedia::class)->rules(),
             'alt_text' => ['nullable', 'string', 'max:250'],
             'sort_order' => ['sometimes', 'integer', 'min:0'],
         ]);
@@ -45,6 +48,8 @@ class ProductMediaController extends Controller
             $media = DB::transaction(function () use ($product, $path, $data, $bytes): ProductMedia {
                 $product = Product::lockForUpdate()->findOrFail($product->id);
                 abort_unless(in_array($product->status, ['draft', 'rejected'], true), 409);
+
+                abort_if($product->media()->count() >= 10, 422, 'Keep up to ten product images.');
 
                 return $product->media()->create([
                     'disk' => 'public', 'path' => $path, 'mime_type' => 'image/webp', 'size_bytes' => strlen($bytes),
@@ -86,8 +91,7 @@ class ProductMediaController extends Controller
             $locked = Product::lockForUpdate()->findOrFail($product->id);
             abort_unless(in_array($locked->status, ['draft', 'rejected'], true), 409);
             $picture = $locked->media()->findOrFail($media->id);
-            $picture->delete();
-            DB::afterCommit(fn () => Storage::disk($picture->disk)->delete($picture->path));
+            $picture->removeFromGallery();
         }, 3);
 
         return ApiResponse::success(['message' => 'Product media deleted.']);

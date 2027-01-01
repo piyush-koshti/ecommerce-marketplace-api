@@ -80,6 +80,144 @@ def check_campaign(page, origin, password, env):
         assert qa.execute("select count(*) from jobs").fetchone()[0] == 0
 
 
+def check_admin_navigation(page):
+    catalogue = page.locator('#administration details').filter(has_text='Catalogue').first
+    expect(catalogue).to_have_attribute('open', '')
+    assert catalogue.locator('a').all_text_contents() == ['Categories', 'Products', 'Brands', 'Attributes', 'Inventory', 'Storefront content']
+    operations = page.locator('#administration details').filter(has_text='Operations').first
+    assert operations.locator('a').all_text_contents() == ['Customers', 'Orders', 'Sellers', 'Order Statuses', 'Shipping rules', 'GST rules', 'Support', 'Coupons']
+    account = page.locator('#account-menu summary')
+    heading = page.locator('h1').first
+    top = heading.bounding_box()['y']
+    account.press('ArrowDown')
+    expect(page.locator('#account-panel a')).to_be_focused()
+    expect(account).to_have_attribute('aria-expanded', 'true')
+    assert heading.bounding_box()['y'] == top
+    page.keyboard.press('Escape')
+    expect(account).to_be_focused()
+    account.click()
+    heading.click()
+    expect(account).to_have_attribute('aria-expanded', 'false')
+
+
+def check_workspace(browser, origin, password, db):
+    output = Path('storage/app/admin-qa/jan01/after')
+    output.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(db)) as connection, connection:
+        connection.execute(
+            "insert into order_items(seller_order_id,product_variant_id,product_name,variant_name,seller_name,"
+            "seller_sku,quantity,unit_price,line_total,tax_snapshot) values(1,1,'Travel journal','Blue / A5',"
+            "'Sample Books','JOURNAL-A5',1,10,10,'{}')"
+        )
+
+    def capture(page, name):
+        for width in (1440, 1024, 768, 390):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            if name in ('Catalogue', 'Operations'):
+                if not page.locator('#administration').is_visible():
+                    page.locator('#toggle-navigation').click()
+                group = page.locator('#administration details').filter(has_text=name).first
+                if not group.evaluate('element => element.open'):
+                    group.locator('summary').click()
+            if name == 'account':
+                trigger = page.locator('#account-menu summary')
+                header = page.locator('#main > header')
+                geometry = header.bounding_box()
+                top = page.locator('h1').first.bounding_box()['y']
+                page.screenshot(path=output / f'{width}-closed.png', full_page=True)
+                trigger.press('ArrowDown')
+                expect(page.locator('#account-panel a')).to_be_focused()
+                assert geometry == header.bounding_box()
+                assert top == page.locator('h1').first.bounding_box()['y']
+                panel = page.locator('#account-panel').bounding_box()
+                assert 0 <= panel['x'] <= width - panel['width']
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (name, width)
+            page.screenshot(path=output / f'{width}-{name}.png', full_page=True)
+            if name == 'account':
+                page.keyboard.press('ArrowDown')
+                expect(page.locator('#account-panel button')).to_be_focused()
+                page.keyboard.press('Escape')
+                expect(trigger).to_be_focused()
+            if page.locator('#navigation-drawer[open]').count():
+                page.keyboard.press('Escape')
+
+    page = browser.new_page()
+    page.set_default_timeout(60000)
+    page.goto(origin + '/admin')
+    page.get_by_label('Email').fill('staff@example.test')
+    page.get_by_label('Password', exact=True).fill(password)
+    page.get_by_role('button', name='Sign in').click()
+    expect(page.get_by_role('heading', name='Overview')).to_be_visible(timeout=30000)
+    check_admin_navigation(page)
+    for section in ('Catalogue', 'Operations', 'account'):
+        capture(page, section)
+    page.goto(origin + '/admin/orders/1', wait_until='networkidle')
+    expect(page.locator('#administration details[open] summary')).to_have_text('Operations')
+    expect(page.locator('#administration a[aria-current]')).to_have_text('Orders')
+    expect(page.locator('#main')).to_contain_text('JOURNAL-A5')
+    capture(page, 'admin-order')
+    page.close()
+
+    page = browser.new_page()
+    page.set_default_timeout(60000)
+    login = page.request.post(origin + '/api/v1/auth/login', data={'login': 'author@example.test', 'password': password})
+    assert login.ok
+    page.goto(origin + '/account')
+    page.evaluate("token => sessionStorage.setItem('marketplace_access_token', token)", login.json()['data']['access_token'])
+    page.reload(wait_until='networkidle')
+    recent = page.locator('[data-account-page] a[href$="/account/orders/1"]')
+    expect(recent).to_be_visible()
+    capture(page, 'dashboard')
+    page.locator('.account-actions a[href$="/account/orders"]').click()
+    page.fill('[data-order-search] [name=q]', 'missing')
+    page.get_by_text('Find orders', exact=True).click()
+    page.wait_for_selector('text=No matching orders')
+    page.get_by_text('Clear filters', exact=True).click()
+    expect(page.locator('.order-row')).to_contain_text('Travel journal')
+    capture(page, 'orders')
+    page.locator('.order-row a.button').click()
+    expect(page.locator('[data-orders]')).to_contain_text('JOURNAL-A5')
+    capture(page, 'detail')
+    page.goto(origin + '/seller', wait_until='networkidle')
+    expect(page.locator('[data-register]')).to_be_visible()
+    capture(page, 'registration')
+    with closing(sqlite3.connect(db)) as connection, connection:
+        connection.execute("insert into seller_users(user_id,seller_account_id,membership_role) values(2,1,'owner')")
+    page.reload(wait_until='networkidle')
+    page.wait_for_selector('text=Order activity')
+    capture(page, 'approved')
+    check_staff_pagination(page, db, origin)
+    page.close()
+
+
+def check_staff_pagination(page, db, origin):
+    with closing(sqlite3.connect(db)) as connection, connection:
+        connection.execute("update seller_users set membership_role='staff',permissions=? where seller_account_id=1 and user_id=2", ('["orders.view","products.view"]',))
+        for n in range(2, 22):
+            connection.execute("insert into carts(user_id,status) values(2,'converted')")
+            cart=connection.execute("select last_insert_rowid()").fetchone()[0]
+            connection.execute("insert into checkout_sessions(public_id,user_id,cart_id,subtotal,grand_total,pricing_snapshot,expires_at) values(?,2,?,10,10,'{}',CURRENT_TIMESTAMP)",(f'00000000-0000-4000-8000-{n:012}',cart))
+            checkout=connection.execute("select last_insert_rowid()").fetchone()[0]
+            connection.execute("insert into orders(order_number,user_id,checkout_session_id,payment_method,subtotal,grand_total,shipping_address_snapshot,placed_at,created_at) values(?,2,?,'cod',10,10,'{}',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",(f'QA-ORDER-{n}',checkout))
+            connection.execute("insert into seller_orders(order_id,seller_account_id,seller_order_number,created_at) values(?,1,?,CURRENT_TIMESTAMP)",(n,f'QA-S{n}'))
+    page.goto(origin + '/seller', wait_until='networkidle')
+    assert page.locator('[data-workspace] article').count() == 4
+    assert not page.locator('a[href="#finance"]').is_visible()
+    page.click('a[href="#orders"]')
+    expect(page.locator('[data-workspace] article')).to_have_count(15, timeout=20000)
+    page.click('[data-workspace] [data-action=page]')
+    expect(page.locator('[data-workspace] article')).to_have_count(6, timeout=20000)
+    page.click('a[href="#catalogue"]')
+    page.wait_for_selector('[data-workspace] h2')
+    assert not page.locator('[data-workspace] [data-product]').count()
+    page.goto(origin + '/account/orders', wait_until='networkidle')
+    expect(page.locator('.order-row')).to_have_count(20)
+    page.locator('[data-orders]').get_by_text('Next',exact=True).click()
+    expect(page.locator('.order-row')).to_have_count(1, timeout=20000)
+    assert 'QA-MESSAGE' in page.locator('.order-row').inner_text()
+
+
 def check(page, origin, password, width, env):
     page.set_viewport_size({"width": width, "height": 850})
     page.goto(origin + "/admin")
@@ -88,6 +226,7 @@ def check(page, origin, password, width, env):
     page.get_by_label("Password", exact=True).fill(password)
     page.get_by_role("button", name="Sign in").click()
     expect(page.get_by_role("heading", name="Overview")).to_be_visible()
+    check_admin_navigation(page)
     for label, count in {"Orders": "1", "Customers": "1", "Sellers": "1", "Sellers / approved": "1",
                          "Sellers / pending review": "0", "Products / pending review": "1" if width == 390 else "0",
                          "Open returns": "0", "Requested payouts": "0", "Low-stock offers": "0"}.items():
@@ -582,6 +721,8 @@ def run(directory, analytics=False):
         });
         $app->handleRequest"""))
     upload_limits = ["-d", "upload_max_filesize=6M", "-d", "post_max_size=64M", "-d", "max_file_uploads=20"]
+    if os.getenv("QA_STAGE") == "media":
+        upload_limits = []
     if os.getenv("QA_JOURNEY") == "catalogue":
         if os.getenv("QA_UPLOAD_BASELINE"):
             upload_limits = []
@@ -602,6 +743,10 @@ def run(directory, analytics=False):
             return verify(directory, address, db, password, env)
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
+            if os.getenv('QA_STAGE') == 'workspace':
+                check_workspace(browser, origin, password, db)
+                browser.close()
+                return
             failures = []
             def monitor(page):
                 page.on("pageerror", lambda error: failures.append(str(error)[:160]))

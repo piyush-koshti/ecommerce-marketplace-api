@@ -15,6 +15,16 @@ class Order extends Model
         return ['shipping_address_snapshot' => 'array', 'billing_address_snapshot' => 'array', 'pricing_snapshot' => 'array', 'placed_at' => 'datetime'];
     }
 
+    public function includedGst(): ?string
+    {
+        $additional = $this->pricing_snapshot['exclusive_tax_total'] ?? null;
+        if (! is_numeric($additional) || ! is_numeric($this->tax_total) || $additional > $this->tax_total || $additional < 0) {
+            return null;
+        }
+
+        return number_format((float) $this->tax_total - (float) $additional, 2, '.', '');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\ProductMedia;
 use App\Services\CatalogueImage;
 use App\Services\CatalogueSubmission;
+use App\Support\CatalogueMedia;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -66,7 +67,7 @@ class AdminCatalogueController extends Controller
                 throw ValidationException::withMessages(['photos.'.$index => $file->getClientOriginalName().' - '.$reason]);
             }
         }
-        $data = $request->validate(['photos' => 'array|list|max:10', 'photos.*' => 'required|file|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=4096,max_height=4096',
+        $data = $request->validate(['photos' => 'array|list|max:10', 'photos.*' => app(CatalogueMedia::class)->rules(),
             'alt' => 'array|max:10', 'alt.*' => 'nullable|string|max:250', 'remove' => 'array|max:10', 'remove.*' => 'integer|distinct',
             'position' => 'array|max:10', 'position.*' => 'integer|min:0|max:999', 'caption' => 'array|max:10', 'caption.*' => 'nullable|string|max:250',
             'variant_name' => 'nullable|string|max:180', 'barcode' => 'nullable|string|max:100', 'attributes_json' => 'nullable|json|max:12000',
@@ -101,9 +102,7 @@ class AdminCatalogueController extends Controller
                 $ordered = [];
                 foreach ($media as $id => $picture) {
                     if (in_array($id, $remove)) {
-                        abort_unless($picture->disk === 'public' && preg_match('~^products/'.$item->id.'/[a-zA-Z0-9-]+\.(webp|jpg|jpeg|png)$~D', $picture->path), 403);
-                        $picture->delete();
-                        DB::afterCommit(fn () => Storage::disk('public')->delete($picture->path));
+                        $picture->removeFromGallery();
 
                         continue;
                     }
@@ -142,6 +141,6 @@ class AdminCatalogueController extends Controller
             throw $error;
         }
 
-        return to_route('admin.products')->with('status', 'Product saved.'.(empty($data['photos']) ? '' : ' Images uploaded: '.count($data['photos']).'.'));
+        return to_route('admin.products')->with('status', 'Product saved.'.(empty($data['remove']) ? '' : ' Images removed: '.count($data['remove']).'.').(empty($data['photos']) ? '' : ' Images uploaded: '.count($data['photos']).'.'));
     }
 }

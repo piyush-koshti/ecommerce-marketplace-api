@@ -82,11 +82,26 @@
     <header class="mb-8">
         @unless(request()->routeIs('admin.login'))
             <div class="flex flex-wrap justify-between gap-3">
-                <nav aria-label="Breadcrumb" class="text-sm text-slate-600"><a class="underline" href="{{ route('admin.home') }}">Administration</a> / {{ $title }}</nav>
-                <details id="account-menu" class="rounded-lg bg-white p-3">
-                    <summary class="cursor-pointer">Account</summary>
-                    <a class="my-3 block underline" href="{{ route('admin.profile') }}">My profile</a>
-                    <form method="post" action="{{ route('admin.logout') }}">@csrf<button>Sign out</button></form>
+                <nav aria-label="Breadcrumb" class="text-sm text-slate-600">
+                    @isset($breadcrumb)
+                        {{ $breadcrumb }}
+                    @else
+                        <a class="underline" href="{{ route('admin.home') }}">Administration</a> / {{ $title }}
+                    @endisset
+                </nav>
+                <details id="account-menu" class="relative z-40 ml-auto self-start">
+                    <summary class="flex cursor-pointer list-none items-center gap-2 rounded-lg bg-white px-4 py-3 font-semibold hover:bg-teal-50" aria-expanded="false" aria-controls="account-panel">
+                        <x-admin-icon name="user" /> Account <x-admin-icon name="down" />
+                    </summary>
+                    <div id="account-panel" class="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-slate-200 bg-white p-3 shadow-xl [overflow-wrap:anywhere]">
+                        <strong class="block px-2">{{ auth()->user()->name }}</strong>
+                        <p class="mb-2 border-b border-slate-200 px-2 pb-3 text-sm text-slate-600">{{ auth()->user()->roles()->where('group_key','admin')->pluck('display_name')->implode(', ') }}</p>
+                        <a class="flex items-center gap-2 rounded-lg p-2 hover:bg-teal-50" href="{{ route('admin.profile') }}"><x-admin-icon name="user" /> My profile</a>
+                        <form method="post" action="{{ route('admin.logout') }}">
+                            @csrf
+                            <button class="flex w-full items-center gap-2 bg-white! p-2! text-red-800! hover:bg-red-50!"><x-admin-icon name="logout" /> Sign out</button>
+                        </form>
+                    </div>
                 </details>
             </div>
         @endunless
@@ -106,10 +121,10 @@
         <template id="action-{{ $icon }}"><x-admin-icon :name="$icon" /></template>
     @endforeach
     {{ $slot }}
-    <dialog class="m-auto max-w-sm rounded-xl bg-white p-6 shadow-xl backdrop:bg-slate-900/60" aria-labelledby="confirmation-title" id="confirmation">
+    <dialog class="m-auto max-w-sm rounded-xl bg-white p-6 shadow-xl backdrop:bg-slate-900/60" aria-labelledby="confirmation-title" aria-describedby="confirmation-summary" id="confirmation">
         <button type="button" class="float-right" data-close title="Close" aria-label="Close">&times;</button>
         <h2 id="confirmation-title" class="text-lg font-semibold">Confirm this change</h2>
-        <p class="my-4" data-summary></p>
+        <p class="my-4" id="confirmation-summary" data-summary></p>
         <form method="dialog" class="flex flex-wrap gap-3">
             <button value="cancel" autofocus>Cancel</button>
             <button value="confirm">Confirm</button>

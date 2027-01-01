@@ -14,6 +14,11 @@ class OrderItem extends Model
         return ['tax_snapshot' => 'array'];
     }
 
+    public function thumbnailUrl(): ?string
+    {
+        return $this->variant?->product?->media->first(fn (ProductMedia $image): bool => $image->hasPreview())?->publicUrl();
+    }
+
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');

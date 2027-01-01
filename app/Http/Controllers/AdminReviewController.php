@@ -299,7 +299,7 @@ class AdminReviewController extends Controller
     public function showOrder(Request $request, Order $order): View
     {
         $order->load('user:id,name,email');
-        $order->load(['sellerOrders.items', 'sellerOrders.shipments.items', 'histories', 'paymentIntents:id,order_id,provider,status,amount_minor,currency,created_at']);
+        $order->load(['sellerOrders.items.variant.product.media', 'sellerOrders.shipments.items', 'histories', 'paymentIntents:id,order_id,provider,status,amount,amount_minor,currency,created_at,provider_payment_id,method,captured_at,failed_at,authorized_at,attempt_id']);
         $label = AdminOrderStatusController::registry()[$order->status] ?? null;
         $extra = ['record' => $order, 'statusLabel' => ($label['active'] ?? false) ? $label['label'] : str($order->status)->headline()];
         $extra['canDocument'] = $request->user()->hasAdminPermission('orders.manage') && ($request->user()->hasRole('super_admin') || $request->user()->hasRole('operations_admin'));

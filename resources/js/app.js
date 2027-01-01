@@ -73,11 +73,20 @@ const gallery = $('[data-gallery-main]');
 if (gallery) {
     const viewer = $('[data-enlarged]');
     const enlarged = $('[data-current-image]', viewer);
-    const items = [...document.querySelectorAll('[data-gallery-item]')];
+    const allItems = [...document.querySelectorAll('[data-gallery-item]')];
+    let items = allItems;
+    const zoom = $('[data-zoom]', viewer);
+    function setZoom(on) {
+        enlarged.parentElement.classList.toggle('is-zoomed', on);
+        zoom.setAttribute('aria-pressed', String(on));
+        zoom.textContent = on ? 'Zoom out' : 'Zoom in';
+    }
+    zoom.onclick = () => setZoom(zoom.getAttribute('aria-pressed') !== 'true');
     const thumbnails = $('[data-viewer-thumbs]');
     let selected = 0;
 
-    function select(index) {
+    function select(index, scroll = true) {
+        setZoom(false);
         selected = items.length ? (index + items.length) % items.length : 0;
         const photo = items.length ? $('img', items[selected]) : gallery;
         for (const image of [gallery, enlarged]) {
@@ -94,15 +103,24 @@ if (gallery) {
             thumbnails.children[i].setAttribute('aria-pressed', state);
         });
         const active = viewer.open ? thumbnails.children[selected] : items[selected];
-        active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (scroll) active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
 
-    items.forEach((button, i) => {
-        const copy = button.cloneNode(true);
-        copy.removeAttribute('data-gallery-item');
-        thumbnails.append(copy);
-        for (const control of [button, copy]) control.addEventListener('click', () => select(i));
-    });
+    function showShade(shade) {
+        items = allItems.filter(button => !button.dataset.shade || button.dataset.shade === shade);
+        if (!items.length) items = allItems;
+        for (const button of allItems) button.hidden = !items.includes(button);
+        thumbnails.replaceChildren();
+        items.forEach((button, i) => {
+            const copy = button.cloneNode(true);
+            copy.removeAttribute('data-gallery-item');
+            thumbnails.append(copy);
+            button.onclick = copy.onclick = () => select(i);
+        });
+        if (items.length) select(0, false);
+    }
+    gallery.addEventListener('shade', event => showShade(event.detail));
+    showShade($('[data-offer-select]')?.selectedOptions[0]?.dataset.shade);
     $('[data-enlarge]').addEventListener('click', () => {
         viewer.showModal();
         select(selected);
@@ -125,7 +143,7 @@ if (gallery) {
         start = event.touches.length === 1 ? event.touches[0] : null;
     });
     enlarged.addEventListener('touchend', event => {
-        if (!start || !items.length) return;
+        if (!start || !items.length || zoom.getAttribute('aria-pressed') === 'true') return;
         const end = event.changedTouches[0];
         const dx = start.clientX - end.clientX;
         if (Math.abs(dx) > Math.max(45, Math.abs(start.clientY - end.clientY))) select(selected + Math.sign(dx));
@@ -279,6 +297,39 @@ function updateOfferMeta() {
     const qty = $('[data-detail-quantity]');
     if (qty) qty.max = Math.min(1000, Math.max(1, Number(option.dataset.stock || 1)));
 }
+const choices = $('[data-clothing-options]');
+if (choices && offerSelect?.selectedOptions.length) {
+    const colour = $('[data-choice=colour]', choices);
+    const size = $('[data-choice=size]', choices);
+    const offers = [...offerSelect.options];
+    const initial = offerSelect.selectedOptions[0];
+    colour.value = initial.dataset.colour;
+    size.value = initial.dataset.size;
+    function markAvailable(select, candidates) {
+        for (const option of select.options) {
+            option.disabled = !candidates.has(option.value);
+            option.textContent = option.value + (option.disabled ? ' — sold out' : '');
+        }
+    }
+    function matchOffers() {
+        const matching = offers.filter(option => option.dataset.colour === colour.value);
+        markAvailable(size, new Set(matching.map(option => option.dataset.size)));
+        if (size.selectedOptions[0]?.disabled) size.value = matching[0].dataset.size;
+        const selected = matching.filter(option => option.dataset.size === size.value);
+        offerSelect.replaceChildren(...selected);
+        offerSelect.selectedIndex = 0;
+        $('[data-detail-quantity]').value = 1;
+        updateOfferMeta();
+    }
+    markAvailable(colour, new Set(offers.map(option => option.dataset.colour)));
+    colour.onchange = () => {
+        matchOffers();
+        gallery?.dispatchEvent(new CustomEvent('shade', {detail: offerSelect.selectedOptions[0].dataset.shade}));
+    };
+    size.onchange = matchOffers;
+    matchOffers();
+    choices.hidden = false;
+}
 offerSelect?.addEventListener('change', updateOfferMeta);
 updateOfferMeta();
 
@@ -316,7 +367,7 @@ async function loadAccountPage() {
             content = `<h2>Address book</h2><a class="button button-primary" href="/account/addresses/create">Add address</a><div class="account-cards">${addresses.map(a=>`<article><h3>${esc(a.label)}</h3><p>${addressText(a)}</p><p>${a.is_default?'Default shipping ':''}${a.is_default_billing?'Default billing':''}</p><a class="text-link" href="/account/addresses/${a.id}/edit">Edit</a> <button class="text-button" data-delete-address="${a.id}">Delete</button></article>`).join('') || '<p>No saved addresses.</p>'}</div>`;
         } else {
             const orders = await api('/orders');
-            content = `<h2>Welcome, ${esc(profile?.first_name || user.name)}</h2><p>${esc(user.email)} · ${user.email_verified_at?'Email verified':'Email not verified'}</p><div class="account-cards"><article><h3>Shipping address</h3><p>${addressText(addresses.find(a=>a.is_default))}</p></article><article><h3>Billing address</h3><p>${addressText(addresses.find(a=>a.is_default_billing))}</p></article></div><h3>Recent orders</h3>${(orders?.data||[]).slice(0,3).map(o=>`<p>Order ${esc(o.order_number || o.id)} · ${esc(o.status)}</p>`).join('') || '<p>No orders yet.</p>'}<a class="button button-primary" href="/products">Continue shopping</a>`;
+            content = `<h2>Welcome, ${esc(profile?.first_name || user.name)}</h2><p>${esc(user.email)} · ${user.email_verified_at?'Email verified':'Email not verified'}</p><div class="account-cards"><article><h3>Shipping address</h3><p>${addressText(addresses.find(a=>a.is_default))}</p></article><article><h3>Billing address</h3><p>${addressText(addresses.find(a=>a.is_default_billing))}</p></article></div><h3>Recent orders</h3>${(orders?.data||[]).slice(0,3).map(o=>`<p><a class="underline" href="${orderUrl(o.id)}">Order ${esc(o.order_number || o.id)}</a> · ${esc(o.status)}</p>`).join('') || '<p>No orders yet.</p>'}<a class="button button-primary" href="/products">Continue shopping</a>`;
         }
         root.innerHTML = `<div class="account-layout"><nav aria-label="Account navigation">${nav.map(([url,label])=>`<a href="${url}" ${path===url?'aria-current="page"':''}>${label}</a>`).join('')}<button class="text-button" data-logout>Sign out</button></nav><section class="account-content">${content}</section></div>`;
         $('[data-logout]',root).onclick = async () => { try { await api('/auth/logout',{method:'POST'}); sessionStorage.removeItem(tokenKey); location.href='/'; } catch(e) { showToast(e.message,'error'); } };
@@ -643,6 +694,10 @@ async function loadVouchers(root) {
 }
 if ($('[data-voucher-list]')) loadVouchers($('[data-voucher-list]'));
 
+function orderUrl(id) {
+    return esc($('[data-order-route]').dataset.orderRoute.replace(/0$/, String(Number(id))));
+}
+
 async function loadOrders(){
  const root=$('[data-orders]');if(!root)return;
  if(!token()){root.innerHTML='<p>Sign in to view your orders.</p><a href="/account/login">Sign in</a>';return;}
@@ -655,11 +710,22 @@ async function loadOrders(){
  const filters=$('[data-order-search]');
  if(filters){
    filters.hidden=false;
+   filters.onreset = () => setTimeout(() => page(), 0);
    filters.onsubmit=event=>{event.preventDefault();page();};
  }
+ const date = value => {
+    if (!value) return '';
+    const timestamp = /^\d{4}-\d{2}-\d{2} /.test(value) ? value.replace(' ', 'T') + 'Z' : value;
+    return esc(new Date(timestamp).toLocaleString('en-IN', {
+    dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Kolkata',
+    })) + ' IST';
+ };
+ const thumbnail = item => item.thumbnail_url ? `<img width="56" height="64" loading="lazy" alt="" src="${esc(item.thumbnail_url)}">` : '';
+ const badges = order => `<span class="order-badge">Order · ${displayStatus(order.status)}</span>
+    <span class="order-badge">Payment · ${esc(order.payment_status)}</span>`;
  function address(label,value){
    if(!value)return '';
-   const parts=[value.recipient_name,value.address_line_1,value.address_line_2,value.city,value.state,value.postal_code,value.country_code];
+   const parts=[value.recipient_name,value.address_line_1,value.address_line_2,value.landmark,value.city,value.state,value.state_code,value.postal_code,value.country_code,value.mobile];
    return `<p><strong>${label}</strong> ${parts.filter(Boolean).map(esc).join(', ')}</p>`;
  }
  let latest=0;
@@ -671,16 +737,38 @@ async function loadOrders(){
  params.set('page',String(n));
  const data=await api(id?'/orders/'+encodeURIComponent(id):'/orders?'+params);
  if(current!==latest)return;
- if(id){root.innerHTML=`<p><a href="/account/orders">All orders</a></p><h2>${esc(data.order_number)}</h2><p>Status: ${displayStatus(data.status)} · Payment: ${esc(data.payment_method)} · ${esc(data.payment_status)}</p>${address("Shipping",data.shipping_address_snapshot)}${address("Billing",data.billing_address_snapshot)}<p>Original total: ${money(data.grand_total)}</p>
+ if(id){
+ const snapshot = data.pricing_snapshot || {};
+ const download = $('#order-download').innerHTML;
+ const totals = [
+    ['Merchandise subtotal', data.subtotal], ['Discounts', data.discount_total],
+    ['Shipping', data.shipping_total], ['GST included', data.included_gst],
+    ['Additional GST', snapshot.exclusive_tax_total], ['Total GST', data.tax_total],
+    ['Grand total', data.grand_total],
+ ];
+ root.innerHTML=`<header><h1>${esc(data.order_number)}</h1>${date(data.placed_at)} ${badges(data)}</header>
+ <div class="grid gap-4 lg:grid-cols-2">
+ <section class="shopping-panel"><h2>Customer and delivery</h2>
+ <p>${esc(snapshot.email || data.guest_email || '')}</p>
+ ${address("Shipping",data.shipping_address_snapshot)}${address("Billing",data.billing_address_snapshot)}
+ ${snapshot.delivery_method ? '<p>Delivery method · '+esc(snapshot.delivery_method)+'</p>' : ''}
+ <h3>Payment · ${esc(data.payment_method)}</h3>
+ ${data.payment_intents.map(p => `<p>${esc(p.method || '')} · ${esc(p.status)} · ${money(p.amount)}
+ ${p.captured_at ? 'Captured '+date(p.captured_at) : 'Attempt '+date(p.created_at)}
+ ${esc(p.provider_payment_id || '')}</p>`).join('')}</section>
+ <section class="shopping-panel"><h2>Recorded totals</h2>
+ ${snapshot.coupon?.code ? 'Coupon '+esc(snapshot.coupon.code) : ''}
+ <dl>${totals.filter(([,value])=>value!=null).map(([label,value])=>`<div class="flex justify-between border-b py-2"><dt>${label}</dt><dd>${money(value)}</dd></div>`).join('')}</dl></section></div>
+
 ${data.payment_status==='partially_refunded'?'<p role="status">Part of your payment has been refunded. See the amounts and credit notes below.</p>':data.payment_status==='refunded'?'<p role="status">Your full payment has been refunded.</p>':''}
-${data.customer_notes?.length ? `<section><h3>Messages about your order</h3>${data.customer_notes.map(note => `<p class="wrap-anywhere"><time>${esc(note.created_at)}</time> ${esc(note.body)}</p>`).join("")}</section>` : ""}
-${data.histories?.some(h => h.to_status === 'confirmed') && !data.pricing_review_required ? '<button class="button" data-document>Order summary PDF</button>' : ''}
+${data.customer_notes?.length ? `<section><h3>Messages about your order</h3>${data.customer_notes.map(note => `<p class="wrap-anywhere"><time>${date(note.created_at)}</time> ${esc(note.body)}</p>`).join("")}</section>` : ""}
+${data.histories?.some(h => h.to_status === 'confirmed') && !data.pricing_review_required ? '<button class="button" data-document>'+download+' Order summary PDF</button>' : ''}
 ${data.pricing_review_required ? '<p role="alert">Historical pricing needs review. Contact support.</p>' : ''}
-${data.collection_due != null ? `<p><strong>COD due: ${money(data.collection_due)}</strong></p>` : ''}${(data.seller_orders||[]).map(s=>`<article><h3>${esc(s.seller_order_number)} — ${esc(s.status)}</h3>
-${data.histories?.some(h => h.to_status === 'confirmed') && !data.pricing_review_required ? `<button class="button" data-document data-group="${Number(s.id)}">Seller invoice PDF</button>` : ''}
-${(s.adjustments || []).filter(row => ['refunded','adjusted'].includes(row.status)).map(row => `<button class="button" data-document data-group="${Number(s.id)}" data-credit="${Number(row.id)}">Credit note · ${money(row.amount)}</button>`).join('')}
+${data.collection_due != null ? `<p><strong>COD due: ${money(data.collection_due)}</strong></p>` : ''}${(data.seller_orders||[]).map(s=>`<article class="shopping-panel"><h3>${esc(s.items[0]?.seller_name || "")} · ${esc(s.seller_order_number)} — ${esc(s.status)}</h3>
+${data.histories?.some(h => h.to_status === 'confirmed') && !data.pricing_review_required ? `<button class="button" data-document data-group="${Number(s.id)}">${download} Seller invoice PDF</button>` : ''}
+${(s.adjustments || []).filter(row => ['refunded','adjusted'].includes(row.status)).map(row => `<button class="button" data-document data-group="${Number(s.id)}" data-credit="${Number(row.id)}">${download} Credit note · ${money(row.amount)}</button>`).join('')}
 ${s.collection_due != null ? `<p>Group COD due: ${money(s.collection_due)}</p>` : ''}
-${(s.adjustments || []).map(row => `<p>${esc(row.kind)} · ${esc(row.status)} · ${money(row.amount)}</p>${row.events.map(entry=>`<p>${esc(entry.created_at)} · ${esc(entry.status)} · ${esc(entry.reason)}</p>`).join('')}`).join('')}
+${(s.adjustments || []).map(row => `<p>${esc(row.kind)} · ${esc(row.status)} · ${money(row.amount)}</p>${row.events.map(entry=>`<p>${date(entry.created_at)} · ${esc(entry.status)} · ${esc(entry.reason || "")}</p>`).join('')}`).join('')}
 ${s.can_cancel ? `<form data-cancel-group="${Number(s.id)}" class="flex flex-wrap gap-3 items-end">
 <fieldset class="w-full"><legend>Units to cancel · enter zero to keep a line</legend>
 ${s.items.filter(item => item.remaining_quantity > 0).map(item => `<label class="block py-2">${esc(item.product_name)} ${esc(item.variant_name || '')}
@@ -688,8 +776,9 @@ ${s.items.filter(item => item.remaining_quantity > 0).map(item => `<label class=
 </fieldset><label>Reason for cancelling this seller’s items
 <input class="block rounded border p-2" name="reason" required maxlength="500"></label>
 <button type="submit" class="button">Request cancellation</button>
-<span role="alert"></span></form>` : ''}${(s.items||[]).map(i=>`<p>${esc(i.product_name)} ${esc(i.variant_name||"")} · ${money(i.unit_price)} × ${Number(i.quantity)} — ${money(i.line_total)}</p>
-${i.replacement ? `<p class="break-words">${esc(i.replacement.label)} / ${Number(i.replacement.quantity)} units / ${esc(i.replacement.updated_at)} ${esc(i.replacement.reference || '')}</p>` : ''}
+<span role="alert"></span></form>` : ''}${(s.items||[]).map(i=>`<div class="order-product border-t pt-4">${thumbnail(i)}<div><strong>${esc(i.product_name)}</strong> ${esc(i.variant_name||"")}
+${i.seller_sku ? 'SKU '+esc(i.seller_sku) : ''}<p>${['discount','taxable_amount','cgst','sgst','utgst','igst'].filter(k=>i.tax_snapshot?.[k]!=null).map(k=>k.toUpperCase().replace('_',' ')+' '+money(i.tax_snapshot[k])).join(' · ')}</p></div></div><p>Unit price · ${money(i.unit_price)} × ${Number(i.quantity)} — ${money(i.line_total)}</p>
+${i.replacement ? `<p class="break-words">${esc(i.replacement.label)} / ${Number(i.replacement.quantity)} units / ${date(i.replacement.updated_at)} ${esc(i.replacement.reference || '')}</p>` : ''}
 ${i.can_request_replacement ? `<form class="flex flex-wrap items-end gap-3" data-replacement-item="${Number(i.id)}">
 <label>Replacement quantity<input class="w-20 rounded border p-2" type="number" name="quantity" required min="1" max="${Number(i.returnable_quantity)}" value="1"></label>
 <button class="button">Request replacement</button><p>Simulation only. This will block returns for this item.</p><p role="alert"></p></form>` : ''}
@@ -697,8 +786,24 @@ ${returnForm(i)}${i.seller_offer_id ? `<form data-reorder="${Number(i.id)}" clas
 <label>Quantity <input class="w-20 rounded border p-2" name="quantity" type="number" min="1" max="1000" value="${Number(i.quantity)}" required></label>
 <button class="button" type="submit">Buy again at current price</button>
 <span role="status"></span></form>` : '<p>Original offer unavailable</p>'}`).join('')}${(s.shipments||[]).map(t=>`<p>Parcel #${Number(t.id)} / ${esc(t.carrier_name)} · ${esc(t.tracking_number || 'Tracking pending')} · ${esc(t.status)} ${t.items?.length ? ' / Units '+t.items.reduce((sum,item)=>sum+Number(item.quantity),0) : ''}
-${t.shipped_at?' / Dispatched '+esc(t.shipped_at):''}${t.delivered_at?' / Delivered '+esc(t.delivered_at):''} ${t.tracking_url?'<a class="underline" rel="noreferrer noopener" href="'+esc(t.tracking_url)+'">Track with courier</a>':''}</p>`).join('')}</article>`).join('')}<h3>Order history</h3>${(data.histories||[]).map(h=>`<p>${esc(data.seller_orders.find(group=>group.id===h.seller_order_id)?.seller_order_number || "")} ${esc(h.to_status)} ${esc(h.reason || "")} · ${esc(h.created_at)}</p>`).join('')}`;return;}
- root.innerHTML=(data.data||[]).map(o=>`<article><h3><a href="/account/orders/${Number(o.id)}">${esc(o.order_number)}</a></h3><p>${displayStatus(o.status)} · ${money(o.grand_total)}</p></article>`).join('')||'<p>No orders yet.</p>';const nav=document.createElement('div');for(const [label,target] of [['Previous',n-1],['Next',n+1]]){if(target<1||target>Number(data.last_page))continue;const b=document.createElement('button');b.textContent=label;b.className='button';b.onclick=()=>page(target);nav.append(b);}root.append(nav);
+${t.shipped_at?' / Dispatched '+date(t.shipped_at):''}${t.delivered_at?' / Delivered '+date(t.delivered_at):''} ${t.tracking_url?'<a class="underline" rel="noreferrer noopener" href="'+esc(t.tracking_url)+'">Track with courier</a>':''}</p>`).join('')}</article>`).join('')}<h3>Order history</h3>
+${data.placed_at ? '<p>Placed · '+date(data.placed_at)+'</p>' : ''}
+${data.payment_intents.filter(p=>p.captured_at).map(p=>'<p>Payment captured · '+date(p.captured_at)+'</p>').join('')}
+${(data.histories||[]).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).map(h=>`<p>${esc(data.seller_orders.find(group=>group.id===h.seller_order_id)?.seller_order_number || "")} ${esc(h.to_status)} · ${date(h.created_at)}</p>`).join('')}`;return;}
+ root.innerHTML = data.data.map(order => {
+    const items = order.seller_orders.flatMap(group => group.items);
+    const count = items.reduce((sum, item) => sum + Number(item.quantity), 0);
+    const url = orderUrl(order.id);
+    return `<article class="shopping-panel order-row">
+        <div><h3><a href="${url}">${esc(order.order_number)}</a></h3>${date(order.placed_at)}
+        <p>${count} item${count===1?'':'s'} · ${order.seller_orders.length} seller${order.seller_orders.length===1?'':'s'}</p></div>
+        <div>${items.slice(0, 3).map(item => `<div class="order-product">${thumbnail(item)}${esc(item.product_name)}</div>`).join('')}
+        ${items.length > 3 ? '+' + (items.length - 3) + ' more products' : ''}</div>
+        <div>${badges(order)}</div>
+        <div><strong>${money(order.grand_total)}</strong><a class="button button-primary" href="${url}">${$('#view-order').innerHTML}</a></div>
+    </article>`;
+ }).join('') || (params.get('q') || params.get('status') ? '<p>No matching orders. Try clearing your filters.</p>' : '<p>No orders yet.</p>');
+ const nav=document.createElement('div');for(const [label,target] of [['Previous',n-1],['Next',n+1]]){if(target<1||target>Number(data.last_page))continue;const b=document.createElement('button');b.textContent=label;b.className='button';b.onclick=()=>page(target);nav.append(b);}root.append(nav);
  }catch(error){if(current===latest)root.textContent=error.message;}}
  await page();
 }

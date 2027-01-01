@@ -18,8 +18,10 @@
         <label>{{ $kind==='faq'?'Question':'Title' }}<input name="title" required maxlength="160" value="{{ old('title',$current?->title) }}"></label>
         <label class="sm:col-span-2">Plain text<textarea name="body" required maxlength="12000" rows="6">{{ old('body',$current?->body) }}</textarea></label>
         @if($kind==='banner')
+            @inject('mediaPolicy', 'App\Support\CatalogueMedia')
+            <p class="sm:col-span-2">JPEG, PNG or WebP up to {{ $mediaPolicy->mib }} MiB each and 4096 pixels per side. PHP allows {{ ini_get('upload_max_filesize') }} per file and {{ ini_get('post_max_size') ?: 'unlimited' }} per request.</p>
             @foreach(['desktop','mobile'] as $field)
-                <label>{{ ucfirst($field) }} image<input type="file" name="{{ $field }}" accept="image/jpeg,image/png,image/webp" @required(!$current)></label>
+                <label>{{ ucfirst($field) }} image<input type="file" data-file-limit="{{ $mediaPolicy->fileBytes }}" name="{{ $field }}" accept="image/jpeg,image/png,image/webp" @required(!$current)></label>
             @endforeach
             <label>Local destination such as /products<input name="destination" required maxlength="255" value="{{ old('destination',$current?->destination) }}"></label>
         @elseif($kind==='page')

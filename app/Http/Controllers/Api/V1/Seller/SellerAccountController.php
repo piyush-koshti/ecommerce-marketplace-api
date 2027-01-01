@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class SellerAccountController extends Controller
 {
@@ -43,6 +44,18 @@ class SellerAccountController extends Controller
         ]);
 
         $account = DB::transaction(function () use ($request, $validated): SellerAccount {
+            $owner = User::lockForUpdate()->findOrFail($request->user()->id);
+            abort_unless($owner->hasVerifiedEmail(), 403);
+            $name = Str::lower(Str::squish($validated['legal_business_name']));
+            $duplicate = $owner->sellerAccounts()->wherePivot('membership_role', 'owner')
+                ->pluck('legal_business_name')
+                ->contains(fn (string $existing): bool => Str::lower(Str::squish($existing)) === $name);
+            if ($duplicate) {
+                throw ValidationException::withMessages([
+                    'legal_business_name' => 'You have already registered this business. Select it in your workspace.',
+                ]);
+            }
+
             $slug = Str::slug(($validated['display_name'] ?? null) ?: $validated['legal_business_name']);
             $slug = $slug.'-'.Str::lower(Str::random(8));
 

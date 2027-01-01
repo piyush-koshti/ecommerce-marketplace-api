@@ -94,6 +94,12 @@ class ProductOfferInventoryTest extends TestCase
         $this->putJson($media, ['ids' => [$first, 999999]])->assertUnprocessable();
         $this->putJson($media, ['ids' => [$second, $first]])->assertOk()->assertJsonPath('data.0.id', $second);
         $this->deleteJson($media.'/'.$first)->assertOk();
+        $this->postJson($media, ['file' => UploadedFile::fake()->image('large.jpg')->size(5121)])->assertUnprocessable();
+        for ($index = 1; $index <= 9; $index++) {
+            $this->postJson($media, ['file' => UploadedFile::fake()->image('photo.jpg')->size(5120)])->assertCreated();
+        }
+        $this->postJson($media, ['file' => UploadedFile::fake()->image('extra.png')])->assertUnprocessable();
+        $this->assertCount(10, Storage::disk('public')->allFiles());
         $this->postJson("/api/v1/seller/accounts/{$seller->id}/products/{$productId}/submit")
             ->assertOk()->assertJsonPath('data.status', 'pending_review');
     }

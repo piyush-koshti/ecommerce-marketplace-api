@@ -26,7 +26,9 @@ class ProductModerationController extends Controller
     {
         $media = $product->media()->where('disk', 'public')->whereIn('mime_type', ['image/webp', 'image/png', 'image/jpeg'])->findOrFail($image);
 
-        return Storage::disk('public')->response($media->path, null, ['Content-Type' => $media->mime_type]);
+        abort_unless($media->hasPreview(), 404);
+
+        return Storage::disk('public')->response($media->path, null, ['Content-Type' => $media->mime_type, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function approve(Request $request, Product $product): JsonResponse

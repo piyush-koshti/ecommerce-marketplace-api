@@ -65,7 +65,7 @@ class HomeController extends Controller
         $cards->load([
             'category:id,name,slug',
             'brand:id,name,slug',
-            'media:id,product_id,disk,path,alt_text,sort_order',
+            'media:id,product_id,disk,path,mime_type,alt_text,sort_order',
             'variants' => fn ($variant) => $variant
                 ->select('id', 'product_id')->where('is_active', true)
                 ->with(['offers' => fn ($offer) => $offer

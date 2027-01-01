@@ -1,4 +1,4 @@
-<x-admin-shell :title="['shipping'=>'Shipping rules','coupon'=>'Coupons','tax'=>'GST rules'][$type]">
+<x-admin-shell :title="['shipping'=>'Shipping rules','coupon'=>($editing ? 'Edit marketplace coupon' : (request()->routeIs('admin.checkout.create') ? 'Add marketplace coupon' : 'Coupons')),'tax'=>'GST rules'][$type]">
     @if($type === 'shipping')
         <p class="mb-4">Use a six-digit PIN or * for all other destinations. Marketplace delivery restrictions apply to every seller. Within each scope an exact PIN takes priority. A seller rule sets the charge for that seller only. Free shipping starts at the threshold after discounts.</p>
     @elseif($type === 'tax')
@@ -11,6 +11,7 @@
                 'shipping'=>['charge'=>'Shipping charge','free_above'=>'Free from INR (optional)','state_code'=>'State code (optional)','gst_rate'=>'GST rate (%)'],
                 'coupon'=>['value'=>'Discount value','maximum_discount'=>'Maximum discount','minimum'=>'Minimum subtotal','usage_limit'=>'Total usage limit','customer_limit'=>'Per-customer limit','starts_at'=>'Start with UTC offset','ends_at'=>'End with UTC offset','product_ids'=>'Product IDs, comma separated','customer_ids'=>'Customer IDs, comma separated','customer_group_ids'=>'Active customer group IDs, comma separated','category_ids'=>'Category IDs, comma separated','offer_ids'=>'Seller offer IDs, comma separated'],
             };
+            $money=fn ($value)=>$value===null?'—':'₹'.number_format((float)$value,2);
             $boolean = [1=>'Yes',0=>'No'];
             $modes = ['inclusive'=>'Inclusive','exclusive'=>'Exclusive'];
             $options = match ($type) {
@@ -20,9 +21,9 @@
             };
         @endphp
     @if($editing || $source || request()->routeIs('admin.checkout.create'))
-        <h2 class="my-4 text-xl font-semibold">{{ $editing ? 'Edit '.$editing->code : 'New marketplace rule' }}</h2>
+        <h2 class="my-4 text-xl font-semibold">{{ $editing ? 'Edit '.$editing->code : ($type==='coupon'?'New coupon':'New marketplace rule') }}</h2>
         <x-slot:actions>
-            <x-admin-form-actions :cancel="route('admin.checkout',$type)">Save marketplace rule</x-admin-form-actions>
+            <x-admin-form-actions :cancel="route('admin.checkout',$type)">{{ $type==='coupon'?'Save':'Save marketplace rule' }}</x-admin-form-actions>
         </x-slot:actions>
         @if($source)
             <p>Copied from offer #{{ $source->code }}. Review all terms and enter a new offer ID. Changes to this copy will not affect the source.</p>
@@ -61,7 +62,7 @@
     @else
     <x-admin-filters>
         <x-slot:create>
-            <a class="primary" href="{{ route('admin.checkout.create',$type) }}"><x-admin-icon name="plus" /> New marketplace rule</a>
+            <a class="primary" href="{{ route('admin.checkout.create',$type) }}"><x-admin-icon name="plus" /> {{ $type==='coupon'?'Add Coupon':'New marketplace rule' }}</a>
         </x-slot:create>
     <form class="mb-5 grid gap-4 sm:grid-cols-3">
         <x-admin-size :chronological="true" />
@@ -70,12 +71,60 @@
             <label>Filter by tax class<input name="tax_class" maxlength="80" value="{{ request('tax_class') }}"></label>
         @endif
         <label>Seller ID (0 for marketplace)<input type="number" name="seller" min="0" value="{{ request('seller') }}"></label>
+        @if($type==='coupon')
+            @foreach(['scope'=>['marketplace','seller'],'status'=>['active','inactive'],'kind'=>['percentage','fixed']] as $field=>$choices)
+                <label>{{ $field==='kind'?'Discount type':ucfirst($field) }}
+                    <select name="{{ $field }}"><option value="">All</option>
+                        @foreach($choices as $choice)
+                            <option value="{{ $choice }}" @selected(request($field)===$choice)>{{ ucfirst($choice) }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            @endforeach
+        @endif
         <button>Filter rules</button>
         <a class="underline" href="{{ route('admin.checkout',$type) }}">Reset filters</a>
     </form>
     </x-admin-filters>
 
-    <x-admin-table label="Rule" :headings="['Rule', 'Configuration', 'Actions']">
+    @if($type==='coupon')
+        <div class="coupon-list">
+        <x-admin-table label="Coupon" :headings="['Code / scope','Discount','Order limits','Usage limits','Validity','Actions']">
+            @forelse($rules as $rule)
+                @php($terms=$rule->settings)
+                <tr>
+                    <td><strong>{{ $rule->code }}</strong>
+                        <small>{{ $rule->scope?'Seller #'.$rule->scope:'Marketplace' }}</small>
+                    </td>
+                    <td>{{ $terms['kind']==='fixed'?$money($terms['value']):(float)$terms['value'].'%' }}
+                        <small>{{ ucfirst($terms['kind']) }}</small>
+                    </td>
+                    <td>Min {{ $money($terms['minimum']??null) }}
+                        <small>Max discount {{ $money($terms['maximum_discount']??null) }}</small>
+                    </td>
+                    <td>Total {{ $terms['usage_limit']??'Unlimited' }}
+                        <small>Per customer {{ $terms['customer_limit']??'Unlimited' }}</small>
+                    </td>
+                    <td>{{ $terms['active']?'Active':'Inactive' }}
+                        @foreach(['starts_at'=>'Start','ends_at'=>'End'] as $date=>$label)
+                            <small>{{ $label }} {{ \Illuminate\Support\Carbon::parse($terms[$date])->format('d M Y, H:i P') }}</small>
+                        @endforeach
+                    </td>
+                    <td>
+                        @if(!$rule->scope)
+                            <a href="{{ route('admin.checkout.edit',[$type,$rule->id]) }}" aria-label="Edit {{ $rule->code }}"><x-admin-icon name="edit" /> Edit</a>
+                        @else
+                            Seller managed
+                        @endif
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="6">No coupons found.</td></tr>
+            @endforelse
+        </x-admin-table>
+        </div>
+    @else
+    <x-admin-table label="Rule"  :headings="['Rule', 'Configuration', 'Actions']">
         @forelse($rules as $rule)
             <tr><td>
             <h2 class="font-semibold">{{ $rule->code }} · {{ $rule->scope ? 'Seller #'.$rule->scope : 'Marketplace' }}</h2>
@@ -99,6 +148,7 @@
             <tr><td colspan="3"><p>No rules found.</p></td></tr>
         @endforelse
     </x-admin-table>
+    @endif
     <x-admin-pages :records="$rules" />
     @if($redemptions)
         <h2 class="mt-6 font-semibold">Redemptions for coupons on this page</h2>
@@ -107,7 +157,7 @@
             <tr><td>
                 <p>{{ $usage->code }}</p>
                 </td><td>
-                <p>Order #{{ $usage->order_id }} · {{ $usage->created_at }}</p>
+                <p>Order #{{ $usage->order_id }} · {{ \Illuminate\Support\Carbon::parse($usage->created_at)->format('d M Y, H:i') }}</p>
             </td></tr>
         @empty
             <tr><td colspan="2"><p>No recorded redemptions.</p></td></tr>

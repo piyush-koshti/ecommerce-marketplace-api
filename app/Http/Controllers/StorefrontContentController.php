@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\StorefrontContent;
 use App\Support\AdminPagination;
+use App\Support\CatalogueMedia;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +36,7 @@ class StorefrontContentController extends Controller
     public function save(Request $request, ?int $content = null): RedirectResponse
     {
         $banner = $request->input('kind') === 'banner';
-        $image = [Rule::requiredIf($banner && ! $content), 'nullable', 'image', 'mimes:jpeg,png,webp', 'max:2048', 'dimensions:max_width=4096,max_height=4096'];
+        $image = app(CatalogueMedia::class)->rules(! $banner || $content !== null);
         $data = $request->validate([
             'version' => 'required|integer|min:0', 'kind' => 'required|in:page,faq,banner',
             'slug' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', Rule::unique('storefront_content')->ignore($content), $request->input('kind') === 'page' ? Rule::in(array_keys(StorefrontContent::PAGES)) : Rule::notIn(array_keys(StorefrontContent::PAGES))],
