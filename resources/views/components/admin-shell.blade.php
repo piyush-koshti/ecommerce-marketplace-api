@@ -13,7 +13,7 @@
 <aside class="bg-brand p-6 text-white lg:w-64 lg:shrink-0">
     <div class="text-xl font-semibold">Marketplace <span class="text-teal-300">Admin</span></div>
     @unless(request()->routeIs('admin.login'))
-        <button type="button" id="toggle-navigation" class="mt-3 rounded border px-3 py-2" aria-expanded="true" aria-controls="administration">Menu</button>
+        <button type="button" id="toggle-navigation" class="lg:hidden mt-3 rounded border px-3 py-2" aria-expanded="true" aria-controls="administration">Menu</button>
         <nav id="administration" class="mt-6 space-y-3 [&_a]:block [&_a]:rounded [&_a]:p-2 [&_a:hover]:underline [&_summary]:cursor-pointer [&_summary]:py-2" aria-label="Administration">
             <a href="{{ route('admin.home') }}">Overview</a>
             @if(auth()->user()->hasAdminPermission('categories.update') && (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('operations_admin')))
@@ -73,6 +73,9 @@
                 <a href="{{ route('admin.ratings') }}">Product Reviews</a>
             @endif
         </nav>
+        <button type="button" id="sidebar-size" aria-controls="administration" aria-expanded="true" class="hidden lg:flex">
+            <x-admin-icon name="back" /> <span>Collapse sidebar</span>
+        </button>
         <dialog id="navigation-drawer" aria-label="Administration menu" class="bg-brand p-5 text-white">
             <button type="button" data-close aria-label="Close menu" class="float-right p-2">&times;</button>
         </dialog>

@@ -567,6 +567,7 @@ $('[data-orders]')?.addEventListener('submit', async event => {
         const item = await api('/order-items/' + form.dataset.reorder + '/reorder', {
             method: 'POST', body: JSON.stringify({ quantity: Number(form.elements.quantity.value) }),
         });
+        showToast('Added to your bag at the current price.');
         status.textContent = 'In your bag: ' + item.quantity + ' at ' + money(item.offer.price) + ' each.';
         await refreshCartCount();
         openPanel('cart', true);
@@ -720,6 +721,14 @@ async function loadOrders(){
     dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Kolkata',
     })) + ' IST';
  };
+ const orderProduct = (i, detail = false) => {
+    const description = `${thumbnail(i)}<span><strong>${esc(i.product_name)}</strong> ${esc(i.variant_name || '')}</span>`;
+    const product = i.product_url ? `<a class="order-product" href="${esc(i.product_url)}">${description}</a>` : `<div class="order-product">${description}</div>`;
+    return `<div class="order-line">${product}${i.seller_offer_id ? `<form data-reorder="${Number(i.id)}" class="flex flex-wrap items-center gap-3">
+<label>Qty <input class="w-20 rounded border p-2" name="quantity" type="number" min="1" max="1000" value="${detail ? Number(i.quantity) : 1}" required></label>
+<button class="button button-secondary" type="submit">${$('#buy-again').innerHTML}</button>
+<small>At current price</small><span role="status"></span></form>` : '<p>Original offer unavailable</p>'}</div>`;
+ };
  const thumbnail = item => item.thumbnail_url ? `<img width="56" height="64" loading="lazy" alt="" src="${esc(item.thumbnail_url)}">` : '';
  const badges = order => `<span class="order-badge">Order · ${displayStatus(order.status)}</span>
     <span class="order-badge">Payment · ${esc(order.payment_status)}</span>`;
@@ -776,16 +785,13 @@ ${s.items.filter(item => item.remaining_quantity > 0).map(item => `<label class=
 </fieldset><label>Reason for cancelling this seller’s items
 <input class="block rounded border p-2" name="reason" required maxlength="500"></label>
 <button type="submit" class="button">Request cancellation</button>
-<span role="alert"></span></form>` : ''}${(s.items||[]).map(i=>`<div class="order-product border-t pt-4">${thumbnail(i)}<div><strong>${esc(i.product_name)}</strong> ${esc(i.variant_name||"")}
+<span role="alert"></span></form>` : ''}${(s.items||[]).map(i=>`<div class="border-t pt-4">${orderProduct(i, true)}<div>
 ${i.seller_sku ? 'SKU '+esc(i.seller_sku) : ''}<p>${['discount','taxable_amount','cgst','sgst','utgst','igst'].filter(k=>i.tax_snapshot?.[k]!=null).map(k=>k.toUpperCase().replace('_',' ')+' '+money(i.tax_snapshot[k])).join(' · ')}</p></div></div><p>Unit price · ${money(i.unit_price)} × ${Number(i.quantity)} — ${money(i.line_total)}</p>
 ${i.replacement ? `<p class="break-words">${esc(i.replacement.label)} / ${Number(i.replacement.quantity)} units / ${date(i.replacement.updated_at)} ${esc(i.replacement.reference || '')}</p>` : ''}
 ${i.can_request_replacement ? `<form class="flex flex-wrap items-end gap-3" data-replacement-item="${Number(i.id)}">
 <label>Replacement quantity<input class="w-20 rounded border p-2" type="number" name="quantity" required min="1" max="${Number(i.returnable_quantity)}" value="1"></label>
 <button class="button">Request replacement</button><p>Simulation only. This will block returns for this item.</p><p role="alert"></p></form>` : ''}
-${returnForm(i)}${i.seller_offer_id ? `<form data-reorder="${Number(i.id)}" class="flex flex-wrap items-center gap-3">
-<label>Quantity <input class="w-20 rounded border p-2" name="quantity" type="number" min="1" max="1000" value="${Number(i.quantity)}" required></label>
-<button class="button" type="submit">Buy again at current price</button>
-<span role="status"></span></form>` : '<p>Original offer unavailable</p>'}`).join('')}${(s.shipments||[]).map(t=>`<p>Parcel #${Number(t.id)} / ${esc(t.carrier_name)} · ${esc(t.tracking_number || 'Tracking pending')} · ${esc(t.status)} ${t.items?.length ? ' / Units '+t.items.reduce((sum,item)=>sum+Number(item.quantity),0) : ''}
+${returnForm(i)}`).join('')}${(s.shipments||[]).map(t=>`<p>Parcel #${Number(t.id)} / ${esc(t.carrier_name)} · ${esc(t.tracking_number || 'Tracking pending')} · ${esc(t.status)} ${t.items?.length ? ' / Units '+t.items.reduce((sum,item)=>sum+Number(item.quantity),0) : ''}
 ${t.shipped_at?' / Dispatched '+date(t.shipped_at):''}${t.delivered_at?' / Delivered '+date(t.delivered_at):''} ${t.tracking_url?'<a class="underline" rel="noreferrer noopener" href="'+esc(t.tracking_url)+'">Track with courier</a>':''}</p>`).join('')}</article>`).join('')}<h3>Order history</h3>
 ${data.placed_at ? '<p>Placed · '+date(data.placed_at)+'</p>' : ''}
 ${data.payment_intents.filter(p=>p.captured_at).map(p=>'<p>Payment captured · '+date(p.captured_at)+'</p>').join('')}
@@ -797,8 +803,7 @@ ${(data.histories||[]).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)
     return `<article class="shopping-panel order-row">
         <div><h3><a href="${url}">${esc(order.order_number)}</a></h3>${date(order.placed_at)}
         <p>${count} item${count===1?'':'s'} · ${order.seller_orders.length} seller${order.seller_orders.length===1?'':'s'}</p></div>
-        <div>${items.slice(0, 3).map(item => `<div class="order-product">${thumbnail(item)}${esc(item.product_name)}</div>`).join('')}
-        ${items.length > 3 ? '+' + (items.length - 3) + ' more products' : ''}</div>
+        <div>${items.map(item => orderProduct(item)).join('')}</div>
         <div>${badges(order)}</div>
         <div><strong>${money(order.grand_total)}</strong><a class="button button-primary" href="${url}">${$('#view-order').innerHTML}</a></div>
     </article>`;

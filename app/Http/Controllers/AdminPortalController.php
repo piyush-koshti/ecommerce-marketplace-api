@@ -14,6 +14,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -171,23 +172,67 @@ class AdminPortalController extends Controller
             return app(MarketplaceExport::class)->download(DB::query()->fromSub($summary, 'group_totals'), ['id', 'group_name', 'customers', 'suspended'], 'customer-group-counts', $groupFilter['format']);
         }
 
-        $customers = $accounts->with('addresses:id,user_id,city,state,country_code,postal_code')->orderBy('id', AdminPagination::direction())->paginate(AdminPagination::size(), ['id', 'name', 'membership.group_id', 'email_verified_at', 'suspended_at', 'created_at'])->withQueryString();
-        $notes = DB::table('admin_notes')->whereIn('customer_id', $customers->getCollection()->modelKeys())->latest('id')->get()->groupBy('customer_id');
+        $canSeeContact = $this->canSeeCustomerContact($request);
+        $columns = ['users.id', 'name', 'membership.group_id', 'email_verified_at', 'suspended_at', 'created_at'];
+        if ($canSeeContact) {
+            $columns[] = 'email';
+        }
+        $customers = $accounts->orderBy('users.id', AdminPagination::direction())->paginate(AdminPagination::size(), $columns)->withQueryString();
 
-        return view('admin.portal', compact('customers', 'notes', 'groups', 'defaultGroup'));
+        return view('admin.portal', compact('customers', 'groups', 'defaultGroup', 'canSeeContact'));
+    }
+
+    private function canSeeCustomerContact(Request $request): bool
+    {
+        return $request->user()->hasRole('super_admin') && $request->user()->hasAdminPermission('orders.manage');
+    }
+
+    public function customer(Request $request, int $customer): View
+    {
+        $editing = $request->routeIs('admin.customers.edit');
+        $staff = $request->user();
+        $canSeeContact = $this->canSeeCustomerContact($request);
+        $account = User::customerAccounts()->select(['id', 'name', 'created_at', 'email_verified_at', 'suspended_at'])
+            ->when($canSeeContact, fn ($query) => $query->addSelect(['email', 'mobile']))
+            ->with('addresses:id,user_id,city,state,country_code,postal_code,is_default,is_default_billing')->findOrFail($customer);
+        $groups = DB::table('customer_groups')->orderBy('name')->get()->keyBy('id');
+        $assigned = DB::table('customer_memberships')->where('user_id', $customer)->value('group_id');
+        $group = $assigned ? $groups->get($assigned) : $groups->firstWhere('default_slot', true);
+        $answers = $canSeeContact ? DB::table('customer_field_answers as answers')
+            ->join('customer_fields as fields', 'fields.id', '=', 'answers.field_id')
+            ->where('answers.user_id', $customer)->where('fields.active', true)
+            ->orderBy('fields.position')->get(['answers.address_key', 'fields.label', 'answers.answer'])->groupBy('address_key') : collect();
+        $events = ! $editing && $staff->hasAdminPermission('orders.view') ? $this->customerEvents($customer) : null;
+        $tickets = ! $editing && $staff->hasAdminPermission('support.view') && ($staff->hasRole('super_admin') || $staff->hasRole('support_agent'))
+            ? DB::table('support_tickets')->where('customer_id', $customer)->latest('id')->paginate(5, ['id', 'subject', 'status'], 'tickets')->withQueryString() : null;
+        $notes = ! $editing && ($staff->hasRole('super_admin') || $staff->hasRole('operations_admin') || $staff->hasRole('support_agent'))
+            ? DB::table('admin_notes')->where('customer_id', $customer)->latest('id')->paginate(10, ['author_id', 'created_at', 'body'], 'notes')->withQueryString() : null;
+
+        return view('admin.customer', compact('editing', 'account', 'groups', 'assigned', 'group', 'answers', 'events', 'tickets', 'notes', 'canSeeContact'));
     }
 
     public function customerHistory(int $customer): View
     {
         $account = User::customerAccounts()->select(['id', 'name', 'created_at', 'email_verified_at', 'suspended_at'])->findOrFail($customer);
-        $placed = DB::table('orders')->where('user_id', $customer)
-            ->selectRaw("created_at, order_number, 'order' as kind, status");
-        $cases = DB::table('order_adjustments as cases')->join('seller_orders as groups_for_customer', 'groups_for_customer.id', '=', 'cases.seller_order_id')
-            ->join('orders', 'orders.id', '=', 'groups_for_customer.order_id')->where('orders.user_id', $customer)
-            ->select(['cases.created_at', 'orders.order_number', 'cases.kind', 'cases.status']);
-        $events = DB::query()->fromSub($placed->unionAll($cases), 'customer_events')->orderBy('created_at', AdminPagination::direction())->orderBy('order_number')->orderBy('kind')->paginate(AdminPagination::size())->withQueryString();
+        $events = $this->customerEvents($customer);
 
         return view('admin.portal', compact('account', 'events'));
+    }
+
+    private function customerEvents(int $customer): LengthAwarePaginator
+    {
+        $placed = DB::table('orders')->where('user_id', $customer)
+            ->selectRaw("id as order_id, created_at, order_number, 'order' as kind, status");
+        $cases = DB::table('order_adjustments as cases')->join('seller_orders as groups_for_customer', 'groups_for_customer.id', '=', 'cases.seller_order_id')
+            ->join('orders', 'orders.id', '=', 'groups_for_customer.order_id')->where('orders.user_id', $customer)
+            ->select(['orders.id as order_id', 'cases.created_at', 'orders.order_number', 'cases.kind', 'cases.status']);
+        $refunds = DB::table('refund_submissions as refunds')
+            ->join('order_adjustments as cases', 'cases.id', '=', 'refunds.order_adjustment_id')
+            ->join('seller_orders as sellers', 'sellers.id', '=', 'cases.seller_order_id')
+            ->join('orders', 'orders.id', '=', 'sellers.order_id')->where('orders.user_id', $customer)
+            ->selectRaw("orders.id as order_id, refunds.created_at, orders.order_number, 'refund' as kind, refunds.status");
+
+        return DB::query()->fromSub($placed->unionAll($cases)->unionAll($refunds), 'customer_events')->orderBy('created_at', AdminPagination::direction())->orderBy('order_number')->orderBy('kind')->paginate(AdminPagination::size())->withQueryString();
     }
 
     public function note(Request $request, string $subject, int $record): RedirectResponse
@@ -237,15 +282,22 @@ class AdminPortalController extends Controller
             return app(MarketplaceExport::class)->stream($rows, 'conversion', $request->input('conversion'));
         }
         $metrics = [];
+        $links = [];
+        $super = $user->hasRole('super_admin');
+        $operations = $super || $user->hasRole('operations_admin');
         $recent = [];
         $registrations = [];
         $activity = [];
         $finance = null;
         if ($user->hasAdminPermission('inventory.view')) {
+            if ($super || $user->hasRole('warehouse_fulfilment')) {
+                $links['Low-stock offers'] = route('admin.inventory', ['state' => 'threshold']);
+            }
             $metrics['Low-stock offers'] = DB::table('inventory_items')
                 ->whereRaw('quantity_on_hand <= quantity_reserved + quantity_damaged + low_stock_threshold')->count();
         }
         if ($user->hasAdminPermission('orders.view')) {
+            $links['Open returns'] = route('admin.orders', ['returns' => 'open']);
             $metrics['Open returns'] = DB::table('order_adjustments')->where('kind', 'return')
                 ->whereNotIn('status', ['declined', 'refunded', 'adjusted'])->count();
         }
@@ -258,12 +310,19 @@ class AdminPortalController extends Controller
             })->latest('id')->limit(5)->get(['actor_id', 'action', 'created_at']);
         }
         if ($user->hasAdminPermission('finance.view')) {
+            if ($super || $user->hasRole('finance_admin')) {
+                if ($user->hasAdminPermission('payouts.view')) {
+                    $links['Requested payouts'] = route('admin.finance', ['section' => 'payouts', 'status' => 'requested']);
+                }
+                $links['Settlements awaiting approval'] = route('admin.finance', ['section' => 'settlements', 'status' => 'pending']);
+            }
             $metrics['Requested payouts'] = DB::table('seller_payouts')->where('status', 'requested')->count();
             $metrics['Settlements awaiting approval'] = DB::table('seller_settlements')->where('status', 'pending')->count();
             $finance = $this->financialOverview($request);
         }
         if ($user->hasAdminPermission('customers.view')) {
-            $metrics['Customers'] = User::whereHas('roles', fn ($query) => $query->where('roles.name', 'customer'))->count();
+            $metrics['Customers'] = User::customerAccounts()->count();
+            $links['Customers'] = route('admin.customers');
         }
         foreach (['sellers' => 'seller_accounts', 'products' => 'products', 'orders' => 'orders'] as $module => $table) {
             if (! $user->hasAdminPermission($module.'.view')) {
@@ -275,13 +334,22 @@ class AdminPortalController extends Controller
                 $recent = (clone $query)->latest('id')->limit(6)->get(['order_number', 'status', 'created_at']);
             }
             $counts = $query->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
+            $parameters = $module === 'orders' ? $request->only(['from', 'until', 'seller_account_id']) : [];
+            $canOpen = $module === 'orders' || $operations;
+            if ($canOpen) {
+                $links[ucfirst($module)] = route('admin.'.$module, $parameters);
+            }
             $metrics[ucfirst($module)] = $counts->sum();
-            foreach ($module === 'orders' ? $counts->keys() : ['approved', 'pending_review'] as $status) {
-                $metrics[ucfirst($module).' / '.str_replace('_', ' ', $status)] = $counts->get($status, 0);
+            foreach ($module === 'orders' ? $counts->keys()->push('confirmed')->unique() : ['approved', 'pending_review'] as $status) {
+                $label = ucfirst($module).' / '.str_replace('_', ' ', $status);
+                if ($canOpen && ($module !== 'orders' || in_array($status, AdminOrderStatusController::STATES, true))) {
+                    $links[$label] = route('admin.'.$module, $parameters + ['status' => $status]);
+                }
+                $metrics[$label] = $counts->get($status, 0);
             }
         }
 
-        return view('admin.portal', compact('metrics', 'recent', 'registrations', 'activity', 'finance'));
+        return view('admin.portal', compact('metrics', 'links', 'recent', 'registrations', 'activity', 'finance'));
     }
 
     private function ledgerSummary(Builder $orders): Collection

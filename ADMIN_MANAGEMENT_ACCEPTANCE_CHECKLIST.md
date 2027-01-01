@@ -1,3 +1,15 @@
+## 2 January 2027 | Final local checks on development
+
+- [x] Search, clear, pagination, responsive order controls and historical product descriptions.
+- [x] Compact desktop navigation, reload persistence, focus and hover labels, current groups and mobile navigation.
+- [x] Linked dashboard totals compared with authorized result totals, including exclusive seller filtering.
+- [x] Product links, both reorder entry points, double-click prevention, cart feedback and changed or unavailable offer checks.
+- [x] Synthetic seller isolation, missing commission and hold fields, on-demand invoice versions and repeat download checks.
+- [ ] Reconcile actual seller agreements and historical document obligations with authorized owners.
+- [ ] Complete remaining manual accessibility, owner, external integration and deployment evidence. Retain 43/44 and 359/366.
+
+See the latest section of ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md for test scope and limitations.
+
 ## 1 January 2027 owner requirements | Local QA through 2 January 2027
 
 - [x] 1. Catalogue now opens on Overview with Categories, Products, Brands, Attributes, Inventory and Storefront content in that order. The shared script sorts only links already permitted by Blade.
@@ -513,3 +525,12 @@ Local ecommerce_marketplace now contains the approved update to products 1, 4, 5
 - [x] Reconcile all selected SKUs and the 75 untouched products, historical orders and financial rows.
 - [x] Check storefront, filters, galleries, zoom, pricing, stock, cart, wishlist, quote, admin edit and seller product retrieval. Capture responsive screenshots.
 - [ ] Obtain separate authorization before any staging release. Production tax classification and physical stock verification remain outside this demo.
+
+
+## Customer management | 2 January 2027
+
+- [x] Customer list excludes notes, addresses and forms. View and Edit use labelled icons.
+- [x] Chromium checked list, View, Edit, sidebar and account menu at 390, 768, 1024, 1440 and 1920 px. Local evidence is in storage/app/customer-management-qa.
+- [x] Synthetic searches, pagination, default and inactive assignments, CSV and XLSX totals, private notes, order links, returns, refund status, support ticket visibility, address privacy, inline password errors, suspension and activation passed.
+- [x] Feature checks cover denied access, customer-only scope, escaped notes and audited activity.
+- [ ] Future scope requires explicit authority before profile, custom answer or address editing.

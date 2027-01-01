@@ -1,3 +1,46 @@
+## 2 January 2027 | Customer reorders and admin navigation
+
+Branch development, starting checkpoint 7b1ce22. All verification used local, synthetic data. No real transactions, catalogue generation, financial backfill, dependency change, commit, push or deployment.
+
+### Changes and defects
+
+- Find orders and Clear filters share a 48 px height. Search and status retain their original query and reset behavior. The order list now shows every line, including lines previously hidden after the third product.
+- Both order views link current storefront products through the same availability query used for discovery. Names, variant descriptions, tax, quantities and prices still come from the order. Unavailable products keep their history without a dead link. Images are current previews when available.
+- Buy again starts at one unit on the list and the original quantity on details. It uses the existing authenticated cart endpoint. It locks the cart and inventory, checks total quantity including existing units, rejects changed SKU or variant name, inactive or unavailable stock and nonpositive prices, and keeps seller and variant identity checks. A renamed variant requires manual review even if its ID is unchanged. The order has no independent immutable colour and size fields beyond the saved variant description and identifiers. The button locks during submission. Successful adds refresh the count, show a notification and open the bag.
+- The desktop sidebar keeps server-authorized links in their original groups. Its bottom control stores the preference in local browser storage. Collapsed navigation keeps icons, active styling and hover and focus labels. The mobile drawer remains independent.
+- Dashboard destinations respect the route roles and permissions. Counts without a permitted destination stay plain. The customer metric now excludes staff and seller accounts just like Customers. The new inventory threshold option includes depleted stock while preserving the prior positive-only Low stock filter. Open returns lists individual cases so two cases against one order count twice. Payouts use requested and settlements use pending. Only order links inherit overview dates and exclusive seller scope. Confirmed orders remain visible at zero.
+
+### Files
+
+- Controllers under app/Http/Controllers — AdminPortalController, AdminReviewController, AdminInventoryController, Storefront/DiscoveryController, Api/V1/Orders/OrderController and Api/V1/Shopping/CartController. The shared product query is in app/Models/Product.php.
+- Views under resources/views — admin/portal, admin/review, admin/inventory, components/admin-shell, components/admin-icon and storefront/account/orders. Assets are resources/css/app.css, resources/css/storefront.css, resources/js/admin.js and resources/js/app.js.
+- Tests — tests/Feature/Api/V1/ShoppingCheckoutOrdersTest.php, tests/admin_browser.py and tests/visit_browser.py.
+- Documentation — this report, ADMIN_MANAGEMENT_ACCEPTANCE_CHECKLIST.md, PHASE_15_FINAL_QA_REPORT.md, ADMIN_PANEL_USER_GUIDE.md, DEVELOPMENT_PROGRESS.md and CODEX_HANDOVER.txt.
+
+### Evidence
+
+Sequential PHPUnit passed 237 tests and 4,302 assertions in 333.724 seconds. The focused multi-seller case passed 397 assertions, included in that total. It compares each linked destination's paginator total with its card and checks exclusion of a shared order from an exclusive seller filter. Tests include denied access, ownership, changed variant and SKU, unavailable listing, price changes, invalid quantities and insufficient inventory. Pint, node --check on all six resources/js modules, the Vite production build and git diff --check passed. Vite warned that optional fontaine is absent.
+
+Authenticated Chromium workspace checks passed at 390, 768, 1024 and 1440 px. See storage/app/admin-qa/final-ui/before (40 PNGs) and after (41 PNGs including compact.png). Each width includes the same ten page suffixes as jan01. The after fixture uses an approved product and confirmed order with an active offer to exercise links and reorders. The before fixture lacked a live offer. The after fixture adds a temporary journal cover. Both views exposed a linked thumbnail and the list image decoded successfully. The run checked permitted dashboard destinations without redirects, menu ordering, compact persistence and tooltips, responsive overflow, search and reset, linked titles, cart counts of one then two, duplicate click protection, notifications, seller registration and staff pagination.
+
+The HTTPS browser journeys seller, address, multi, quote, no-tax, no-shipping and storefront completed against temporary fixtures. Coverage included profile rejection and approval, synthetic payout reservation, staff access, inventory, cross-seller isolation, account and address flows, guest and member checkout, pending rules, coupons, network failure, stale responses, quote expiry and shared-order isolation. The storefront run also checked navigation, filters, pagination, gallery, comparison, wishlist and cart. An initial combined staff visit assertion and a subsequent gallery selection failed intermittently. The rerun passed after separating status and count assertions, waiting for the signed-in page to settle and verifying both viewer thumbnails before selection. The original causes remain unconfirmed.
+
+The authenticated admin matrix passed 87 route entries at 390, 768, 1024, 1440 and 1920 px, including filter expansion, active navigation and horizontal overflow checks.
+
+The full admin browser journey passed at 390, 768 and 1440 px, including the sign-in and sign-out session checks, review decisions, filters, exports, notes and customer groups. The tests now distinguish the sidebar Products link from its dashboard counterpart, open the outer customer notes section, verify the default Catalogue group before closing it and test the compact desktop control. They retain checks for zero open groups after keyboard closure. The catalogue and gallery journey passed at the same three widths, including image management, five-image navigation, comparison, cart and seller email settings. The clothing fixture verified colour, size, unavailable combinations and exact cart offer selection. The native media test accepted 5 and 10 MiB uploads, rejected each one-byte overflow and verified that changing limits preserved saved media.
+
+Reproduce locally from the project directory using php vendor/bin/phpunit sequentially. For Chromium run py -3.13 -B tests/admin_browser.py both with QA_STAGE=workspace and without that variable. For tests/visit_browser.py set QA_OPENSSL to the working Git OpenSSL executable and run one QA_JOURNEY at a time. Use matrix with QA_STAGE=media for the media limit test and clear QA_STAGE for the other journeys. These harnesses provision temporary data. The local archive storage/app/admin-qa/final-ui/screenshots.zip contains 81 PNGs and is outside Git tracking.
+
+### Finance investigation
+
+The synthetic two-seller COD test reproduced null commission_minor and hold_days when no applicable rule covered a sale. SellerFinance checks active rules, effective dates, seller and category. A single uncovered line leaves both group terms unknown. Existing tests verify priority, a disabled rule falling back to another rule, unchanged prior entries and balance withholding. This explains one reproducible cause. It cannot establish which historical agreements applied. Obtain approved terms and reconcile affected balances before payment.
+
+The same fixture had zero invoice versions after placement. A confirmed order's first authorized summary request created a summary. The selected seller's first document request created its own invoice. Repeated requests reused the version and a separate credit brought the total to three. Unauthorized seller access was denied. InvoiceController requires placement and confirmed history. Confirm whether on-demand issuance meets the business requirement and reconcile any missing historical documents separately. No historical data was changed.
+
+### Open checks
+
+Reviewed docs/implementation/MANUAL_QA_CHECKLIST.md and the admin, phase 9 to 12 and phase 13 to 15 registers. This pass does not certify every manual combination. Owner visual review, physical-device and screen-reader checks, exhaustive permissions, large datasets and media boundary checks remain open. Preserve original 43/44 and supplementary 359/366. Partial IDs are 10.20, 10.21, 11.23, 11.24, 11.25 and 17.3. External 6.34 and deployment and recovery 15.12 remain open. Production integrations, monitoring, off-site recovery and release authorization require separate evidence. The 311 deferred catalogue images remain untouched.
+
 ## 1 January 2027 owner requirements | Local QA through 2 January 2027
 
 Local verification covers eight requested changes on development at a959d77. Existing application routes and role checks remain in place.
@@ -1541,3 +1584,12 @@ The package is incomplete. No stock, tax, mapping, final artwork or import appro
 Local ecommerce_marketplace now contains the approved update to products 1, 4, 5 and 7 through 28. The 250 selected variants hold 1,790 units and the remaining 75 products hold 4,922. Total inventory is unchanged at 6,712. The limited package uses 136 of 447 images. The remaining 311 are deferred.
 
 The approved command checked local MySQL on 127.0.0.1 port 3309, revalidated the pinned package, checked source state under product locks and reconciled before commit. The audit action is limited.ed0335d689df0e2a8a771aaef19f1f74fa92a967900a1c0957c1882c9fd0f1f3. Four brands, 12 categories, 10 attributes and 110 category links were inserted. Size M retained the original 50 variants, SKUs, offers and inventory identifiers. The other sizes added 200 variants, offers, inventory rows and synthetic tax rules each. The 250 movement records transfer 1,244 units out and 1,244 in. The 25 placeholder associations were replaced by 124 product images. All 12 category images were associated. All 107 original public files remain byte-identical.
+
+
+## Customer management | 2 January 2027
+
+The Customers branch of resources/views/admin/portal.blade.php uses the shared filters, table, badges, icons and pagination. List queries omit notes and addresses. The new admin/customer.blade.php uses Product form actions and separate account controls. admin/customer-events.blade.php shares order links, adjustments and refund submission statuses with the history page.
+
+routes/web.php and AdminPortalController add admin.customers.show and admin.customers.edit. RequireAdminSession records successful access by customer ID. User::customerAccounts excludes seller and staff identities. Membership, private notes and status still use the existing CSRF-protected handlers and audit records. The detail query batches saved locations and answers. Orders, tickets and notes paginate independently. No payment references are selected.
+
+Contact and active answer visibility is limited to super administrators with orders.manage. Street lines stay private. Editing personal information, addresses or custom answers requires a separate permission decision and validation workflow. No customer role, password or email verification changes were introduced.

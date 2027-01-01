@@ -108,6 +108,7 @@ def storefront_checks(browser, buyer, data, directory, origin, responsive):
     buyer.get_by_text("Specifications for Paperback").click()
     expect(buyer.get_by_text("Soft cover")).to_be_visible()
     snapshots("product")
+    expect(buyer.locator("[data-viewer-thumbs] button")).to_have_count(2)
     buyer.locator("[data-gallery-item]").last.click()
     expect(buyer.locator("[data-gallery-main]")).to_have_attribute("alt","Second cover")
     buyer.locator(".detail-info [data-compare]").click()
@@ -752,6 +753,8 @@ def verify(directory, address, db, password, fixture_env):
                     if width < 1024:
                         page.locator('#toggle-navigation').click()
                     nav = page.locator('#administration')
+                    expect(nav.locator('details[open] summary')).to_have_text('Catalogue')
+                    nav.locator('details[open] summary').press('Enter')
                     expect(nav.locator('details[open]')).to_have_count(0)
                     shot('collapsed')
                     for label in ['Administration','Catalogue']:
@@ -1011,7 +1014,11 @@ def verify(directory, address, db, password, fixture_env):
         page.get_by_label("Password", exact=True).fill(password)
         page.get_by_role("button", name="Sign in").click()
         expect(page.get_by_role("heading", name="Overview")).to_be_visible()
-        assert page.goto(origin).ok and count() == 3
+        page.wait_for_load_state("networkidle")
+        storefront = page.goto(origin)
+        assert storefront.ok, storefront.status
+        visits = count()
+        assert visits == 3, visits
         def responsive(current):
             for width in (390,768,1440):
                 current.set_viewport_size({"width":width,"height":850})
@@ -2050,8 +2057,12 @@ def verify(directory, address, db, password, fixture_env):
             page.locator("[data-filter-toggle]").click()
             page.locator("[name=customer_id]").fill("2")
             page.get_by_role("button", name="Apply Filters",exact=True).click()
+            expect(main).not_to_contain_text("Ahmedabad")
+            expect(main).not_to_contain_text("Private Lane")
+            page.get_by_role("link", name="View customer #2").click()
             expect(main).to_contain_text("Ahmedabad")
             expect(main).not_to_contain_text("Private Lane")
+            page.go_back()
             assert "customer_id=2" in main.get_by_text("CSV",exact=True).first.get_attribute("href")
             responsive(page)
             page.locator("[data-filter-toggle]").click()

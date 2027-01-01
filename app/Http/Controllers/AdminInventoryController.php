@@ -30,7 +30,7 @@ class AdminInventoryController extends Controller
 
     public function index(Request $request): View|StreamedResponse
     {
-        $filters = $request->validate([...ReportFilters::dates($request), 'category_id' => 'nullable|integer|min:1|exists:categories,id', 'seller_account_id' => 'nullable|integer|min:1', 'product_id' => 'nullable|integer|min:1', 'product_variant_id' => 'nullable|integer|min:1', 'seller_offer_id' => 'nullable|integer|min:1', 'state' => 'nullable|in:low,empty,available,review', 'movements' => 'nullable|boolean', 'format' => 'nullable|in:csv,xlsx']);
+        $filters = $request->validate([...ReportFilters::dates($request), 'category_id' => 'nullable|integer|min:1|exists:categories,id', 'seller_account_id' => 'nullable|integer|min:1', 'product_id' => 'nullable|integer|min:1', 'product_variant_id' => 'nullable|integer|min:1', 'seller_offer_id' => 'nullable|integer|min:1', 'state' => 'nullable|in:threshold,low,empty,available,review', 'movements' => 'nullable|boolean', 'format' => 'nullable|in:csv,xlsx']);
         $stock = InventoryItem::query()->join('seller_offers as o', 'o.id', '=', 'inventory_items.seller_offer_id')
             ->join('product_variants as v', 'v.id', '=', 'o.product_variant_id')
             ->leftJoin('products as p', 'p.id', '=', 'v.product_id')
@@ -52,6 +52,7 @@ class AdminInventoryController extends Controller
             }
         }
         match ($filters['state'] ?? null) {
+            'threshold' => $query->whereColumn('available', '<=', 'low_stock_threshold'),
             'low' => $query->where('available', '>', 0)->whereColumn('available', '<=', 'low_stock_threshold'),
             'available' => $query->where('available', '>', 0),
             'empty' => $query->where('available', 0),

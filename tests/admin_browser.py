@@ -101,7 +101,13 @@ def check_admin_navigation(page):
 
 
 def check_workspace(browser, origin, password, db):
-    output = Path('storage/app/admin-qa/jan01/after')
+    cover = Path(db).parent / 'storage/app/public/products/1/journal.png'
+    cover.parent.mkdir(parents=True, exist_ok=True)
+    art = browser.new_page(viewport={'width': 180, 'height': 220})
+    art.set_content('<body style="margin:0;background:#15415b;color:#fff3cd;text-align:center;border-left:10px solid #09253e;padding-top:35px;font:22px Georgia">TRAVEL<br>JOURNAL<div style="margin:22px auto;width:68px;height:68px;background:#eeac55;border-radius:50%"></div></body>')
+    art.screenshot(path=cover)
+    art.close()
+    output = Path('storage/app/admin-qa/final-ui/after')
     output.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(db)) as connection, connection:
         connection.execute(
@@ -109,6 +115,14 @@ def check_workspace(browser, origin, password, db):
             "seller_sku,quantity,unit_price,line_total,tax_snapshot) values(1,1,'Travel journal','Blue / A5',"
             "'Sample Books','JOURNAL-A5',1,10,10,'{}')"
         )
+
+        connection.execute("insert into product_media(product_id,path,mime_type,size_bytes,alt_text) values(1,'products/1/journal.png','image/png',?,'Journal cover')", (cover.stat().st_size,))
+        connection.execute("update orders set status='confirmed' where id=1")
+        connection.execute("update products set status='approved' where id=1")
+        connection.execute("update product_variants set name='Blue / A5',is_active=1 where id=1")
+        connection.execute("insert into seller_offers(seller_account_id,product_variant_id,seller_sku,price,status) values(1,1,'JOURNAL-A5',15,'active')")
+        connection.execute("insert into inventory_items(seller_offer_id,quantity_on_hand,low_stock_threshold) values(1,3,4)")
+        connection.execute("update order_items set seller_offer_id=1 where id=1")
 
     def capture(page, name):
         for width in (1440, 1024, 768, 390):
@@ -150,6 +164,25 @@ def check_workspace(browser, origin, password, db):
     page.get_by_role('button', name='Sign in').click()
     expect(page.get_by_role('heading', name='Overview')).to_be_visible(timeout=30000)
     check_admin_navigation(page)
+    expect(page.locator('#toggle-navigation')).to_be_hidden()
+    sidebar = page.locator('aside').first
+    expanded = sidebar.bounding_box()['width']
+    page.locator('#sidebar-size').click()
+    assert sidebar.bounding_box()['width'] < expanded
+    page.reload(wait_until='networkidle')
+    expect(page.locator('#sidebar-size')).to_have_attribute('aria-expanded', 'false')
+    page.locator('#administration a').first.focus()
+    expect(page.locator('#sidebar-tip')).to_have_text('Overview')
+    page.locator('#administration a').filter(has_text='Products').first.hover()
+    expect(page.locator('#sidebar-tip')).to_have_text('Products')
+    page.screenshot(path=output / 'compact.png')
+    page.locator('#sidebar-size').click()
+    cards = page.locator('dt a')
+    assert cards.count() >= 13
+    expect(cards.filter(has_text='Orders / confirmed')).to_have_attribute('href', origin + '/admin/orders?status=confirmed')
+    for card in cards.all():
+        destination = page.context.request.get(card.get_attribute('href'), max_redirects=0)
+        assert destination.status == 200, (card.inner_text(), destination.status)
     for section in ('Catalogue', 'Operations', 'account'):
         capture(page, section)
     page.goto(origin + '/admin/orders/1', wait_until='networkidle')
@@ -175,10 +208,22 @@ def check_workspace(browser, origin, password, db):
     page.wait_for_selector('text=No matching orders')
     page.get_by_text('Clear filters', exact=True).click()
     expect(page.locator('.order-row')).to_contain_text('Travel journal')
+    expect(page.locator('a.order-product img')).to_be_visible()
+    assert page.locator('a.order-product img').evaluate('image => image.decode().then(() => image.naturalWidth > 0)')
     capture(page, 'orders')
+    expect(page.locator('.order-product')).to_have_attribute('href', origin + '/products/browser-fixture')
+    page.locator('[data-reorder] button').dblclick()
+    expect(page.locator('[data-reorder] [role=status]')).to_contain_text('In your bag: 1')
+    expect(page.locator('#toast-region')).to_contain_text('Added to your bag')
+    expect(page.locator('[data-cart-count]').first).to_have_text('1')
+    page.keyboard.press('Escape')
     page.locator('.order-row a.button').click()
     expect(page.locator('[data-orders]')).to_contain_text('JOURNAL-A5')
+    expect(page.locator('a.order-product img')).to_be_visible()
     capture(page, 'detail')
+    expect(page.locator('.order-product')).to_have_attribute('href', origin + '/products/browser-fixture')
+    page.locator('[data-reorder] button').click()
+    expect(page.locator('[data-cart-count]').first).to_have_text('2')
     page.goto(origin + '/seller', wait_until='networkidle')
     expect(page.locator('[data-register]')).to_be_visible()
     capture(page, 'registration')
@@ -253,17 +298,23 @@ def check(page, origin, password, width, env):
         target.click()
 
     if width >= 1024:
-        menu.click()
-        expect(page.locator("#administration")).to_be_hidden()
+        expect(page.locator('#toggle-navigation')).to_be_hidden()
+        page.locator('#sidebar-size').click()
+        expect(page.locator('aside.compact')).to_be_visible()
+        expect(page.locator('#administration')).to_be_visible()
+        page.locator('#sidebar-size').click()
+        expect(page.locator('#sidebar-size')).to_have_attribute('aria-expanded', 'true')
     open_navigation()
     expect(page.locator('#administration [aria-current="page"]')).to_have_text("Overview")
     group = page.locator("#administration summary").filter(has_text="Catalogue")
+    expect(page.locator('#administration details[open]')).to_have_count(1)
+    group.press("Enter")
     expect(page.locator('#administration details[open]')).to_have_count(0)
     group.press("Enter")
     if width == 390:
         result = page.context.request.post(origin + "/admin/products/1/review", form={"decision": "approved"})
         assert result.status == 419, result.status
-        page.get_by_role("link", name="Products", exact=True).click()
+        page.locator("#administration").get_by_role("link", name="Products", exact=True).click()
         page.locator("[data-review]").first.click()
         page.get_by_text("Approval and History").click()
         page.get_by_label("Decision").select_option("approved")
@@ -335,12 +386,14 @@ def check(page, origin, password, width, env):
             expect(page.get_by_text("No marketing email records for these dates.")).to_be_visible()
         if link == "Orders" and width == 390:
             page.locator("tbody tr").filter(has_text="QA-MESSAGE").get_by_text("View order").click()
+            page.get_by_text("Customer-visible notes", exact=True).click()
             page.get_by_text("Publish a customer-visible note", exact=True).click()
             page.get_by_label("Message for QA-MESSAGE").fill("<b>Collection ready</b>")
             page.get_by_label("Show permanently").check()
             page.get_by_role("button", name="Publish to customer").click()
             page.get_by_role("button", name="Confirm", exact=True).click()
             expect(page.get_by_role("status")).to_have_text("Note published to the customer account.")
+            page.get_by_text("Customer-visible notes", exact=True).click()
             expect(page.get_by_text("<b>Collection ready</b>")).to_be_visible()
         if link == "Customers":
             if width == 390:
@@ -352,11 +405,13 @@ def check(page, origin, password, width, env):
                 page.get_by_role("button", name="Create group").click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
                 page.get_by_role("link", name="Back to customers").click()
-                expect(page.get_by_text("Group Readers (automatic)", exact=True)).to_be_visible()
+                expect(page.get_by_text("Readers (automatic)", exact=True)).to_be_visible()
+                page.get_by_role("link", name="Edit customer #2").click()
                 page.get_by_label("Assignment for #2").select_option(label="Readers")
-                page.get_by_role("button", name="Update assignment").click()
+                page.get_by_role("button", name="Save changes").click()
                 page.get_by_role("button", name="Confirm", exact=True).click()
-            expect(page.get_by_text("Group Readers (assigned)", exact=True)).to_be_visible()
+                page.get_by_role("link", name="Back to customers").click()
+            expect(page.get_by_text("Readers (assigned)", exact=True)).to_be_visible()
             if width == 768:
                 page.get_by_text("Manage customer groups", exact=True).click()
                 page.locator("tbody tr").filter(has_text="Readers").get_by_role("link", name="Edit").click()
@@ -366,7 +421,9 @@ def check(page, origin, password, width, env):
                 page.get_by_role("button", name="Confirm", exact=True).click()
                 expect(page.get_by_role("status")).to_have_text("Customer group saved.")
                 page.get_by_role("link", name="Back to customers").click()
+                page.get_by_role("link", name="Edit customer #2").click()
                 expect(page.get_by_label("Assignment for #2").locator("option:checked")).to_have_text("Readers (inactive)")
+                page.get_by_role("link", name="Back to customers").click()
 
             group_select = page.locator('main select[name="group"]')
             page.locator("[data-filter-toggle]").click()
@@ -575,6 +632,7 @@ def check(page, origin, password, width, env):
             assert buyer.evaluate("document.documentElement.scrollWidth <= innerWidth")
             buyer.close()
         if link == "Customers":
+            page.get_by_role("link", name="View customer #2").click()
             page.get_by_text("Suspend account", exact=True).click()
             page.get_by_label("Your password").fill(password)
             page.get_by_role("button", name="Confirm suspension for #2").click()

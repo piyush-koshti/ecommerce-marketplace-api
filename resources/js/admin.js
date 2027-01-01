@@ -90,9 +90,75 @@ if (navigation) {
         if (groups.has(label)) navigation.append(groups.get(label));
     }
     if (!navigation.querySelector('details[open]') && groups.has('Catalogue')) groups.get('Catalogue').open = true;
+    const sidebar = toggle.closest('aside');
+    const resize = document.querySelector('#sidebar-size');
+    const icons = {
+        Overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+        Categories: 'M3 5h7l2 3h9v12H3z',
+        Products: 'M4 7h16l1 14H3zM8 10V6a4 4 0 0 1 8 0v4',
+        Brands: 'M3 3h9l9 9-9 9-9-9zM7 7h2v2H7z',
+        Attributes: 'M3 6h18M3 12h18M3 18h18M7 3v6M16 9v6M10 15v6',
+        Inventory: 'M3 4h18v5H3zM5 9v12h14V9M9 13h6',
+        'Storefront content': 'M3 4h18v16H3zM3 9h18M10 9v11',
+        Customers: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
+        Orders: 'M4 3h16v18l-4-2-4 2-4-2-4 2zM8 8h8M8 13h6',
+        Sellers: 'M3 10l2-7h14l2 7H3M5 10v11h14V10M10 21v-6h4v6',
+        'Order Statuses': 'M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9',
+        'Shipping rules': 'M3 5h12v12H3zM15 10h4l3 4v3h-7M5 20h4M16 20h4',
+        'GST rules': 'M4 20L20 4M4 4h5v5H4zM15 15h5v5h-5z',
+        Support: 'M3 15v-3a9 9 0 0 1 18 0v6q0 3-4 3h-4M3 12h4v6H3zM17 12h4v6h-4z',
+        Coupons: 'M2 5h20v5a2 2 0 0 0 0 4v5H2v-5a2 2 0 0 0 0-4zM15 5v14',
+        Marketing: 'M3 9l17-6v16L3 13zM6 14l2 7h4l-2-6',
+        Notifications: 'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0',
+        'Email Templates': 'M2 5h20v14H2zM2 5l10 8 10-8',
+        Settings: 'M12 4a8 8 0 1 0 .1 0M12 9a3 3 0 1 0 .1 0M12 1v4M12 19v4M1 12h4M19 12h4',
+        'System health': 'M2 12h5l3-8 4 16 3-8h5',
+        'Sales reports': 'M3 3v18h18M8 17v-5M13 17V5M18 17V9',
+        Activity: 'M12 2a10 10 0 1 0 .1 0M12 6v6l5 3',
+        'Staff access': 'M3 4l9-2 9 2v8q0 6-9 10-9-4-9-10zM8 12l3 3 5-6',
+        'Product Reviews': 'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
+        Finance: 'M3 5h18v14H3zM3 9h18M14 14h5',
+    };
+    for (const link of links) {
+        const path = icons[link.textContent.trim()] || icons.Overview;
+        link.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="${path}"/></svg>`);
+    }
+    const tooltip = document.createElement('div');
+    tooltip.id = 'sidebar-tip';
+    tooltip.hidden = true;
+    tooltip.setAttribute('aria-hidden', 'true');
+    document.body.append(tooltip);
+    const hideTip = () => tooltip.hidden = true;
+    for (const item of [...navigation.querySelectorAll('a,summary'), resize]) {
+        const showTip = () => {
+            if (!sidebar.classList.contains('compact') || mobile.matches) return;
+            const rect = item.getBoundingClientRect();
+            tooltip.textContent = item.textContent.trim();
+            tooltip.hidden = false;
+            tooltip.style.top = Math.max(4, Math.min(innerHeight - tooltip.offsetHeight - 4, rect.top)) + 'px';
+        };
+        item.addEventListener('mouseenter', showTip);
+        item.addEventListener('focus', showTip);
+        item.addEventListener('mouseleave', hideTip);
+        item.addEventListener('blur', hideTip);
+    }
+    navigation.addEventListener('scroll', hideTip);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') hideTip(); });
+    const setCompact = compact => {
+        hideTip();
+        sidebar.classList.toggle('compact', compact);
+        resize.setAttribute('aria-expanded', String(!compact));
+        resize.querySelector('span').textContent = compact ? 'Expand sidebar' : 'Collapse sidebar';
+    };
+    try { setCompact(localStorage.getItem('admin.compact') === 'true'); } catch { setCompact(false); }
+    resize.addEventListener('click', () => {
+        setCompact(!sidebar.classList.contains('compact'));
+        try { localStorage.setItem('admin.compact', String(sidebar.classList.contains('compact'))); } catch { /* Storage disabled */ }
+    });
     const drawer = document.querySelector('#navigation-drawer');
     const mobile = matchMedia('(width < 64rem)');
     const syncMenu = () => {
+        hideTip();
         if (drawer.open) drawer.close();
         navigation.hidden = false;
         if (mobile.matches) drawer.append(navigation);
@@ -103,9 +169,9 @@ if (navigation) {
     syncMenu();
     drawer.addEventListener('close', () => toggle.setAttribute('aria-expanded', String(!mobile.matches)));
     toggle.addEventListener('click', () => {
-        if (mobile.matches) drawer.showModal();
-        else navigation.hidden = !navigation.hidden;
-        toggle.setAttribute('aria-expanded', String(!navigation.hidden));
+        if (!mobile.matches) return;
+        drawer.showModal();
+        toggle.setAttribute('aria-expanded', 'true');
     });
 }
 

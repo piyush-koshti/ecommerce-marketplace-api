@@ -1,3 +1,11 @@
+2 January 2027 | Local work on development from 7b1ce22
+
+The order filter, linked line items, single-item Buy again, persistent desktop sidebar and authorized dashboard links are implemented. The sequential SQLite regression passed 237 tests and 4,302 assertions. Pint, JavaScript syntax, Vite and Git whitespace checks passed. Four-width Chromium screenshots are in storage/app/admin-qa/final-ui. The final implementation report lists changed files, browser scope and remaining risks.
+
+Synthetic orders reproduced missing commission and hold values without a matching rule. Summaries and seller invoice versions appeared on separate authorized requests after confirmation. Do not infer historical financial terms or backfill documents. Owner review, production integrations and recovery evidence remain open. Acceptance stays at 43/44 and 359/366. No real payments, refunds, payouts, catalogue generation, development data updates, commit, push or deployment. Keep all 311 deferred images on hold.
+
+Read the latest ADMIN_MANAGEMENT_IMPLEMENTATION_REPORT.md and PHASE_15_FINAL_QA_REPORT.md before resuming. Use the temporary SQLite browser harness with QA_STAGE=workspace for a repeat of the four-width screenshots. For HTTPS journeys clear QA_STAGE, use Python 3.13 and set QA_OPENSSL to the Git installation's mingw64/bin/openssl.exe. Never point these fixtures at development data.
+
 1 January 2027 owner requirements | Local QA through 2 January 2027
 
 Local verification covers eight requested changes on development at a959d77. Existing application routes and role checks remain in place.
@@ -1311,3 +1319,10 @@ Limited catalogue imported locally - 1 January 2027
 Local ecommerce_marketplace now contains the approved update to products 1, 4, 5 and 7 through 28. The 250 selected variants hold 1,790 units and the remaining 75 products hold 4,922. Total inventory is unchanged at 6,712. The limited package uses 136 of 447 images. The remaining 311 are deferred.
 
 This checkpoint supersedes all earlier import holds and generation instructions. Do not resume generation or rerun the bare catalogue command. The master plan describes the pre-import database. Use the existing receipt and storage/app/catalogue-refresh/reconciliation.json to identify the completed import. Local backup and isolated restore are under storage/app/private/catalogue_qa_20270101215514 and MySQL catalogue_qa_20270101215514. Retain them privately. Any rollback needs a separate authorization and a review of intervening writes. No staging or production release is authorized.
+
+
+Customer management | 2 January 2027
+
+Uncommitted development work preserved. Customers now uses admin.customers.show and admin.customers.edit with the existing membership, status and note endpoints. See AdminPortalController, RequireAdminSession, routes/web.php, resources/views/admin/{portal,customer,customer-events}.blade.php, resources/css/app.css and the tests listed in DEVELOPMENT_PROGRESS.md. Personal data and address writes need an explicit permission decision. Contact and custom answers require super_admin and orders.manage. Street lines remain hidden.
+
+Sequential SQLite regression passed 238 tests and 4,326 assertions. Pint, JS checks, Vite, diff checks and targeted Chromium journeys passed. The 20 local screenshots are in storage/app/customer-management-qa and ignored by Git. No development customer or historical finance data was changed. No commit, push or deployment.

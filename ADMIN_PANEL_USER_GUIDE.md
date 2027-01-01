@@ -1,3 +1,11 @@
+## 2 January 2027 | Navigation, dashboard and repeat purchases
+
+On a desktop, use Collapse sidebar at the bottom of the navigation. Hover over an icon or focus it with Tab to read its label. Press Escape to dismiss the label. Choose Expand sidebar to show text. The preference applies to this browser when local storage is available. On smaller screens, Menu opens the drawer and Escape closes it.
+
+On Overview, select a linked count to inspect its records. Access depends on your role and permissions. Low-stock offers includes sold-out inventory. Open returns lists each case with a link to the associated order. Customer counts exclude staff and seller accounts. Orders and their statuses follow the selected period and exclusive seller. Other cards show their own totals across all dates.
+
+For customer support, use My orders to search by order number or product and filter by status. Clear filters restores the list. A linked image or name opens the current product. Each available line has its own quantity and Buy again action. Check the price in the bag. A changed or unavailable original offer requires a new choice on the storefront. No payment starts when an item is added.
+
 ## 1 January 2027 owner requirements | Local QA through 2 January 2027
 
 Use the following paths to review the updated marketplace. Visibility depends on the signed-in role.
@@ -102,7 +110,7 @@ The campaign page groups simulated provider outcomes without recipient details. 
 
 A synthetic voucher preview belongs to the administrator who requested it. If another administrator receives a conflict, check the original delivery and audit record. A preview neither issues a voucher nor sends a redeemable code.
 
-Use Menu to collapse or expand navigation. Tab to a section and press Enter to toggle it. Account opens My profile and Sign out. A missing section can reflect your role. Access checks also run on the server.
+Use the bottom sidebar control on desktop or Menu on mobile. Tab to a section and press Enter to toggle it. Account opens My profile and Sign out. A missing section can reflect your role. Access checks also run on the server.
 
 Finance users can filter Overview by order creation dates. The comparison defaults to seven calendar days ending today, including the partial current day. A custom range compares with an equally long immediately preceding range in the displayed application timezone. Other cards retain their own labels and filters.
 
@@ -456,3 +464,12 @@ Compare the five product 001 WebPs and category photo in storage/app/catalogue-r
 Local ecommerce_marketplace now contains the approved update to products 1, 4, 5 and 7 through 28. The 250 selected variants hold 1,790 units and the remaining 75 products hold 4,922. Total inventory is unchanged at 6,712. The limited package uses 136 of 447 images. The remaining 311 are deferred.
 
 Open Products and search for Harbour Cotton Round Neck T-Shirt. The edit form shows the Veylan Loom product in Round Neck T-Shirts. Select Midnight Navy or Rust and S, M, L, XL or XXL on the storefront. Each colour has its own price and stock per size. Product 28 intentionally has three Burgundy views and one Ivory front. Do not add duplicate images or reallocate the source quantities. HSN 0000 and the retained test rates are synthetic. Do not use them for real sales.
+
+
+## Customer management | 2 January 2027
+
+Open Operations > Customers. Filter by ID, name, group or status. Apply filters before downloading CSV or XLSX group totals. On small screens, scroll inside the table to reach the eye and pencil buttons.
+
+Choose View to see registration, verification, group and saved shipping or billing locations. Street lines stay hidden. Super administrators with order management access can see contact details and active custom answers. Order history and support links depend on separate permissions. Private staff notes are internal. Never enter passwords, payment details or tokens.
+
+Choose Edit to change the group. Pick an active group or Follow default, then Save changes and confirm. An inactive assignment remains until you replace it. Cancel returns to View. Profile, address and custom answers are read-only. To suspend or activate separately, open Account access, enter your own password and confirm the customer ID. This does not save a pending group selection.

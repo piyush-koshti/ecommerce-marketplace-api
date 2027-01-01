@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Orders\OrderHistoryRequest;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
+use App\Models\Product;
 use App\Models\SellerOrder;
 use App\Services\Checkout\CheckoutPricing;
 use App\Services\Checkout\HistoricalPricing;
@@ -40,18 +41,20 @@ class OrderController extends Controller
         }
 
         $results = $orders->latest()->orderByDesc('id')->paginate(20)->appends($request->safe()->only(['q', 'status']));
-        $results->getCollection()->each($this->attachThumbnails(...));
+        $this->attachProducts($results->items());
 
         return ApiResponse::success($results)->header('Cache-Control', 'private, no-store');
     }
 
-    private function attachThumbnails(Order $order): void
+    private function attachProducts(array $orders): void
     {
-        foreach ($order->sellerOrders as $group) {
-            foreach ($group->items as $item) {
-                $item->setAttribute('thumbnail_url', $item->thumbnailUrl());
-                $item->unsetRelation('variant');
-            }
+        $items = collect($orders)->pluck('sellerOrders')->collapse()->pluck('items')->collapse();
+        $slugs = Product::storefrontQuery()->whereKey($items->pluck('variant.product_id')->filter()->unique()->all())->pluck('slug', 'id');
+        foreach ($items as $item) {
+            $slug = $slugs->get($item->variant?->product_id);
+            $item->setAttribute('product_url', $slug ? route('storefront.product', $slug) : null);
+            $item->setAttribute('thumbnail_url', $item->thumbnailUrl());
+            $item->unsetRelation('variant');
         }
     }
 
@@ -61,7 +64,7 @@ class OrderController extends Controller
 
         $order->load(['sellerOrders.items.variant.product.media', 'sellerOrders.shipments.items', 'histories',
             'paymentIntents:id,order_id,method,status,amount,currency,created_at,captured_at,provider_payment_id']);
-        $this->attachThumbnails($order);
+        $this->attachProducts([$order]);
         $order->histories->each->setVisible(['seller_order_id', 'from_status', 'to_status', 'created_at']);
         $order->setAttribute('included_gst', $order->includedGst());
         $this->adjustments->describe($order);

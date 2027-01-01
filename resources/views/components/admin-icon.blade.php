@@ -1,6 +1,7 @@
 @props(['name'])
 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="{{ match($name) {
+        'search'=>'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
         'headset'=>'M3 15v-3a9 9 0 0 1 18 0v6q0 3-4 3h-4 M3 12h4v6H3z M17 12h4v6h-4z',
         'store'=>'M3 10l2-7h14l2 7q-2 4-6 1-3 3-6 0-4 3-6-1 M5 13v8h14v-8 M10 21v-6h4v6',
         'bell'=>'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 3 4 0',

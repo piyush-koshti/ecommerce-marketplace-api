@@ -20,6 +20,7 @@ use App\Services\Checkout\Replacements;
 use App\Services\MarketplaceExport;
 use App\Services\Payments\RazorpayGateway;
 use App\Services\Payments\RazorpayWebhooks;
+use App\Services\ReportFilters;
 use App\Services\SellerFinance;
 use App\Support\AdminPagination;
 use Illuminate\Database\Eloquent\Builder;
@@ -321,10 +322,21 @@ class AdminReviewController extends Controller
 
     public function orders(Request $request): View|StreamedResponse
     {
-        $request->validate(['status' => ['nullable', Rule::in(AdminOrderStatusController::STATES)]]);
+        if ($request->query('returns') === 'open') {
+            $records = DB::table('order_adjustments as cases')
+                ->join('seller_orders as sales', 'sales.id', '=', 'cases.seller_order_id')
+                ->where('cases.kind', 'return')->whereNotIn('cases.status', ['declined', 'refunded', 'adjusted'])
+                ->latest('cases.id')->paginate(AdminPagination::size(), ['cases.id', 'cases.status', 'sales.order_id', 'sales.seller_order_number'])->withQueryString();
+
+            return view('admin.review', ['section' => 'returns', 'records' => $records]);
+        }
+        $request->validate(['seller_account_id' => 'nullable|integer|min:1', 'status' => ['nullable', Rule::in(AdminOrderStatusController::STATES)]]);
         $filters = $request->validate(['search' => 'nullable|string|max:100', 'customer' => 'nullable|integer|min:1', 'seller' => 'nullable|integer|min:1', 'tracking' => 'nullable|string|max:150', 'split' => 'nullable|string|max:50', 'payment' => 'nullable|string|max:40', 'from' => 'nullable|date_format:Y-m-d', 'until' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')]]);
         $request->validate(['sort' => 'nullable|in:newest,oldest,total,number']);
         $query = Order::with('user:id,name')->withCount('sellerOrders');
+        if ($request->filled('seller_account_id')) {
+            $query->whereIn('id', ReportFilters::exclusiveOrders($request->integer('seller_account_id')));
+        }
         match ($request->input('sort')) {
             'oldest' => $query->orderBy('id'),
             'total' => $query->orderByDesc('grand_total'),

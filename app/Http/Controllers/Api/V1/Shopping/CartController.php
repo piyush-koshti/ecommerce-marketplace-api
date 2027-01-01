@@ -75,8 +75,12 @@ class CartController extends Controller
         $cart = $this->resolveCart($request, true);
         $item = DB::transaction(function () use ($cart, $offerId, $quantity, $original): CartItem {
             Cart::active()->lockForUpdate()->findOrFail($cart->id);
-            $offer = SellerOffer::with(['variant.product', 'sellerAccount'])->lockForUpdate()->findOrFail($offerId);
+            $offer = SellerOffer::with(['variant.product', 'sellerAccount'])->lockForUpdate()->find($offerId);
+            abort_unless($offer, $original ? 422 : 404, 'This offer is no longer available.');
             if ($original) {
+                abort_if($offer->price <= 0 || ! Product::storefrontQuery()->whereKey($offer->variant?->product_id)->exists(), 422, 'This product is currently unavailable.');
+                abort_if($original->variant_name !== null && $original->variant_name !== $offer->variant?->name, 422, 'The original variant has changed.');
+                abort_if($original->seller_sku !== null && $original->seller_sku !== $offer->seller_sku, 422, 'The original SKU is no longer available.');
                 abort_unless((int) $offer->seller_account_id === (int) $original->sellerOrder->seller_account_id
                     && (int) $offer->product_variant_id === (int) $original->product_variant_id, 422, 'The original offer has changed.');
             }

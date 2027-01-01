@@ -2088,6 +2088,24 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->postJson($reorder, ['quantity' => 1], $other)->assertNotFound();
         $this->postJson($reorder, ['quantity' => 0], $buyer)->assertUnprocessable();
         $this->postJson($reorder, ['quantity' => 18], $buyer)->assertUnprocessable();
+        $this->assertDatabaseHas('seller_ledger', [
+            'seller_order_id' => $line['seller_order_id'], 'commission_minor' => null, 'hold_days' => null,
+        ]);
+        $this->assertDatabaseCount('invoice_versions', 0);
+        $offer->variant()->update(['name' => 'Changed size']);
+        $this->postJson($reorder, ['quantity' => 1], $buyer)->assertUnprocessable();
+        $offer->variant()->update(['name' => $line['variant_name']]);
+        $product->update(['status' => 'pending_review']);
+        $this->getJson('/api/v1/orders/'.$receipt->json('data.id'), $buyer)
+            ->assertOk()->assertJsonMissing(['product_url' => route('storefront.product', $product->slug)])
+            ->assertJsonFragment(['product_name' => $line['product_name']]);
+        $this->postJson($reorder, ['quantity' => 1], $buyer)->assertUnprocessable();
+        $product->update(['status' => 'approved']);
+        $originalSku = $offer->seller_sku;
+        $offer->update(['seller_sku' => 'CHANGED-SKU']);
+        $this->postJson($reorder, ['quantity' => 1], $buyer)->assertUnprocessable();
+        $offer->update(['seller_sku' => $originalSku, 'price' => 0]);
+        $this->postJson($reorder, ['quantity' => 1], $buyer)->assertUnprocessable();
         $offer->update(['price' => '175.25']);
         $this->postJson($reorder, ['quantity' => 1, 'seller_offer_id' => 999999], $buyer)
             ->assertCreated()->assertJsonPath('data.quantity', 4)->assertJsonPath('data.offer.price', '175.25');
@@ -2163,7 +2181,9 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->postJson($documents, [], $other)->assertNotFound();
         $this->postJson($documents, $selection, $owner)->assertNotFound();
         $this->postJson($documents, [], $buyer)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertDatabaseCount('invoice_versions', 1);
         $file = $this->postJson($documents, $selection, $buyer)->assertOk();
+        $this->assertDatabaseHas('invoice_versions', ['document_key' => 'invoice-'.$first['seller_order_id']]);
         $this->assertStringStartsWith('%PDF-', $file->getContent());
         $this->postJson($documents, $selection, $buyer)->assertOk()->assertHeader('Content-Disposition', $file->headers->get('Content-Disposition'));
         $adjustmentId = DB::table('order_adjustments')->where('seller_order_id', $first['seller_order_id'])->where('status', 'adjusted')->value('id');
@@ -2288,6 +2308,21 @@ class ShoppingCheckoutOrdersTest extends TestCase
         $this->assertStringStartsWith('PK', $this->get($url.'xlsx')->assertOk()->streamedContent());
         $this->assertCount(1, explode("\n", trim($this->get($url.'csv&until=2000-01-01')->assertOk()->streamedContent())));
         $this->assertDatabaseHas('marketplace_audits', ['actor_id' => $super->id, 'action' => 'admin.orders.export']);
+        $overview = $this->get('/admin')->assertOk();
+        $metrics = $overview->viewData('metrics');
+        $links = $overview->viewData('links');
+        $this->assertCount(count($metrics), $links);
+        foreach ($links as $label => $destination) {
+            $key = match ($label) {
+                'Customers' => 'customers',
+                'Low-stock offers' => 'items',
+                default => 'records',
+            };
+            $this->assertSame($metrics[$label], $this->get($destination)->assertOk()->viewData($key)->total(), $label);
+        }
+        $filtered = $this->get('/admin?seller_account_id='.$issuer->id)->assertOk();
+        $this->assertSame(0, $filtered->viewData('metrics')['Orders']);
+        $this->assertSame(0, $this->get($filtered->viewData('links')['Orders'])->assertOk()->viewData('records')->total());
         $id = $receipt->json('data.id');
         $this->actingAs($operator, 'web')->get('/admin/finance/credit-notes')->assertForbidden();
         $this->actingAs($finance, 'web');

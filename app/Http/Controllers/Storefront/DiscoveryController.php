@@ -22,12 +22,7 @@ class DiscoveryController extends Controller
 {
     private function available(): Builder
     {
-        return Product::query()->where('status', 'approved')
-            ->whereHas('category', fn (Builder $category) => $category->where('is_active', true))
-            ->where(fn (Builder $q) => $q->whereNull('brand_id')->orWhereHas('brand', fn (Builder $brand) => $brand->where('is_active', true)))
-            ->whereHas('variants', fn ($v) => $v->where('is_active', true)->whereHas('offers', fn ($o) => $o->where('status', 'active')
-                ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))
-                ->whereHas('inventory', fn ($i) => $i->whereRaw('quantity_on_hand > quantity_reserved + quantity_damaged'))))
+        return Product::storefrontQuery()
             ->with(['category:id,name,slug', 'brand:id,name,slug', 'media' => fn ($media) => $media->where('disk', 'public')->whereIn('mime_type', ['image/jpeg', 'image/webp', 'image/png'])->select('id', 'product_id', 'disk', 'path', 'mime_type', 'alt_text', 'sort_order'),
                 'variants' => fn ($v) => $v->where('is_active', true)->with(['offers' => fn ($o) => $o->where('status', 'active')
                     ->whereHas('sellerAccount', fn ($s) => $s->where('status', 'approved'))

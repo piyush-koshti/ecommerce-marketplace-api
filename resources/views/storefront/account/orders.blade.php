@@ -34,10 +34,11 @@
                     @endforeach
                 </select>
             </label>
-            <button class="button" type="submit">Find orders</button>
+            <button class="button button-primary" type="submit"><x-admin-icon name="search" /> Find orders</button>
             <button class="button button-secondary" type="reset">Clear filters</button>
         </form>
     @endunless
+    <template id="buy-again"><x-admin-icon name="reset" /> Buy again</template>
     <template id="order-download"><x-admin-icon name="download" /></template>
     <template id="view-order"><x-admin-icon name="view" /> View order</template>
     <div class="order-workspace" data-order-route="{{ route('storefront.order', 0) }}" data-orders data-order-labels="{{ json_encode($orderLabels, JSON_THROW_ON_ERROR) }}" data-return-reasons="{{ json_encode(\App\Support\ReturnReasons::active(), JSON_THROW_ON_ERROR) }}" data-order-id="{{ request()->route('order') }}" aria-live="polite"><p>Loading orders…</p></div>

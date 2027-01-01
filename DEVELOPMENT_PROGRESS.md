@@ -1,3 +1,9 @@
+## 2 January 2027 | Final local UI pass from 7b1ce22
+
+The order filter, linked line items, single-item Buy again, persistent desktop sidebar and authorized dashboard links are implemented. The sequential SQLite regression passed 237 tests and 4,302 assertions. Pint, JavaScript syntax, Vite and Git whitespace checks passed. Four-width Chromium screenshots are in storage/app/admin-qa/final-ui. The final implementation report lists changed files, browser scope and remaining risks.
+
+Synthetic orders reproduced missing commission and hold values without a matching rule. Summaries and seller invoice versions appeared on separate authorized requests after confirmation. Do not infer historical financial terms or backfill documents. Owner review, production integrations and recovery evidence remain open. Acceptance stays at 43/44 and 359/366. No real payments, refunds, payouts, catalogue generation, development data updates, commit, push or deployment. Keep all 311 deferred images on hold.
+
 ## 1 January 2027 owner requirements | Local QA through 2 January 2027
 
 Local verification covers eight requested changes on development at a959d77. Existing application routes and role checks remain in place.
@@ -1074,3 +1080,8 @@ After 447 files, validate the complete package, prepare mapping and inventory re
 Local ecommerce_marketplace now contains the approved update to products 1, 4, 5 and 7 through 28. The 250 selected variants hold 1,790 units and the remaining 75 products hold 4,922. Total inventory is unchanged at 6,712. The limited package uses 136 of 447 images. The remaining 311 are deferred.
 
 The original combined run failed one gallery assertion while a second PHPUnit process ran. The standalone test base now assigns a process-specific Laravel parallel testing token when no token exists. No assertions were changed. The single-process rerun passed 124 tests with 3,004 assertions. Only a tooling cache entry differed from the restored baseline before import. The verified 96-table backup, incoming hashes and public files matched. One receipt records the import. The 75 outside products and all historical and financial rows matched again after QA.
+
+
+## Customer management | 2 January 2027
+
+Customers now has a compact list, dedicated View and Edit pages and linked order, adjustment and refund history. Group and status changes remain separate. Feature coverage in tests/Feature/AdminPortalTest.php checks authorization, mixed-role rejection, privacy, escaped notes and access audits. tests/admin_browser.py and tests/visit_browser.py now follow the new page boundaries. See PHASE_15_FINAL_QA_REPORT.md for verification and local screenshot locations.

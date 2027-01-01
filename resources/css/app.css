@@ -513,3 +513,27 @@ dialog::backdrop { background: rgb(2 12 30 / 75%); }
 #main .admin-more summary { cursor: pointer; font-weight: 600; }
 #main .admin-more > button { margin-block: .5rem; }
 #main .admin-more + dialog { text-align: left; color: #132b40; white-space: normal; overflow-wrap: anywhere; }
+
+#administration a { display: flex; align-items: center; gap: .65rem; }
+#administration svg { flex: none; }
+#administration details:has([aria-current]) summary { color: #5eead4; }
+#sidebar-tip { position: fixed; z-index: 100; left: 5.25rem; background: #10243b; color: white; padding: .6rem .85rem; border-radius: .5rem; pointer-events: none; }
+@media (width >= 64rem) {
+    aside:has(#administration) { display: flex; flex-direction: column; padding: 1rem; }
+    #administration { flex: 1; overflow-y: auto; padding: .4rem; scrollbar-width: thin; }
+    #sidebar-size { justify-content: center; align-items: center; gap: .7rem; padding: .85rem; margin-top: .75rem; border-radius: .75rem; background: #ffffff19; }
+    #sidebar-size:hover { background: #115e59; }
+    aside.compact { width: 5rem; padding: .75rem .4rem; }
+    aside.compact > div:first-child { display: none; }
+    .compact #administration { margin-top: 0; }
+    .compact #administration :is(summary,a), .compact #sidebar-size { font-size: 0; gap: 0; padding: 0; justify-content: center; min-height: 44px; }
+    .compact #administration summary::after { display: none; }
+    .compact #administration [open] summary { background: #ffffff19; border-radius: .6rem; }
+    .compact #sidebar-size svg { transform: rotate(180deg); }
+}
+
+#main .customer-list .admin-records td { min-width: 7rem; padding: .65rem .75rem; vertical-align: middle; }
+#main .customer-list .admin-records td:first-child { min-width: 4rem; }
+#main .customer-list .admin-records td:nth-child(2) { min-width: 9rem; }
+#main .customer-list .admin-actions { flex-wrap: nowrap; }
+#main .customer-list .admin-actions a { justify-content: center; width: 2.5rem; height: 2.5rem; padding: 0; }

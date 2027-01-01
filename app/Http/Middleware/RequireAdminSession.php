@@ -18,7 +18,7 @@ class RequireAdminSession
         abort_unless($request->user()->canEnterAdministration(), 403);
         abort_unless($request->session()->get('admin_session_version', 0) === (int) $request->user()->admin_session_version, 403);
         $response = $next($request);
-        if ($response->isSuccessful() && $request->routeIs('admin.case.evidence', 'admin.document', 'admin.seller.file', 'admin.balance', 'admin.staff', 'admin.activity', 'admin.customers', 'admin.customer.history', 'admin.orders', 'admin.sellers')) {
+        if ($response->isSuccessful() && $request->routeIs('admin.case.evidence', 'admin.document', 'admin.seller.file', 'admin.balance', 'admin.staff', 'admin.activity', 'admin.customers', 'admin.customers.show', 'admin.customers.edit', 'admin.customer.history', 'admin.orders', 'admin.sellers')) {
             $entities = [];
             foreach (['adjustment', 'seller', 'sellerAccount', 'profile', 'order', 'customer'] as $key) {
                 $value = $request->route($key);

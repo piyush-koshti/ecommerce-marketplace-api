@@ -992,6 +992,26 @@ Two'])->assertSessionHas('status');
         $this->assertDatabaseHas('marketplace_audits', ['actor_id' => $staff->id, 'action' => 'admin.groups.assign']);
     }
 
+    public function test_customer_pages_limit_contact_data_and_reject_non_customer_targets(): void
+    {
+        $customer = $this->account('customer');
+        $path = '/admin/customers/'.$customer->id;
+        $staff = $this->account('operations_admin');
+        $this->actingAs($this->account('warehouse_fulfilment'))->get($path)->assertForbidden();
+        $this->actingAs($this->account('support_agent'))->get($path.'/edit')->assertForbidden();
+        $this->get($path)->assertOk()->assertDontSee($customer->email)->assertDontSee('Edit customer')->assertSee('Support tickets');
+        $this->actingAs($staff)->get($path)->assertOk()->assertSee('Edit customer')->assertDontSee('Support tickets');
+        $this->get($path.'/edit')->assertOk()->assertDontSee($customer->email)->assertSee('Save changes');
+        $this->patch($path, ['status' => 'suspended', 'current_password' => 'incorrect'])->assertSessionHasErrors('current_password');
+        $this->assertNull($customer->refresh()->suspended_at);
+        $this->get('/admin/customers/'.$staff->id.'/edit')->assertNotFound();
+        $this->actingAs($this->account('super_admin'))->get($path)->assertOk()->assertSee($customer->email);
+        $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.customers.show.access', 'entities' => json_encode(['customer' => $customer->id])]);
+        $customer->roles()->attach(Role::where('name', 'operations_admin')->firstOrFail());
+        $this->get($path)->assertNotFound();
+        $this->get($path.'/edit')->assertNotFound();
+    }
+
     public function test_customer_status_is_restricted_and_audited(): void
     {
         $customer = $this->account('customer');
@@ -1205,7 +1225,8 @@ Two'])->assertSessionHas('status');
         $note = ['body' => '<b>Follow up</b>'];
         $this->actingAs($this->account('warehouse_fulfilment'))->post($url, $note)->assertForbidden();
         $this->actingAs($this->account('support_agent'))->post($url, $note)->assertSessionHas('status');
-        $this->get('/admin/customers')->assertOk()->assertSee($note['body'])->assertDontSee($note['body'], false);
+        $this->get('/admin/customers')->assertOk()->assertDontSee($note['body'])->assertDontSee($note['body'], false);
+        $this->get('/admin/customers/'.$customer->id)->assertOk()->assertSee($note['body'])->assertDontSee($note['body'], false);
         $this->assertDatabaseCount('admin_notes', 1);
         $this->get('/admin/customers/'.$customer->id.'/history')->assertOk()->assertSee('No order activity.')->assertDontSee($customer->email);
         $this->assertDatabaseHas('marketplace_audits', ['action' => 'admin.customer.history.access', 'entities' => json_encode(['customer' => $customer->id])]);

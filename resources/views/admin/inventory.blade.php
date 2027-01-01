@@ -18,7 +18,7 @@
                 @php $state = $code === 'in_stock' ? 'available' : 'empty'; @endphp
                 <option value="{{ $state }}" @selected(request('state') === $state)>{{ $status['label'] }}</option>
             @endforeach
-            @foreach(['low'=>'Low stock','review'=>'Discrepancies'] as $key=>$label)
+            @foreach(['threshold'=>'Low or out of stock','low'=>'Low stock','review'=>'Discrepancies'] as $key=>$label)
                 <option value="{{ $key }}" @selected(request('state')===$key)>{{ $label }}</option>
             @endforeach
         </select></label>

@@ -38,15 +38,7 @@
             <button>Apply filters</button>
         </form>
     </x-admin-filters>
-    <x-admin-table label="Customer history" :headings="['Recorded','Order','Event','Status']">
-    @forelse($events as $event)
-        <tr><td>{{ $event->created_at }}</td><td>{{ $event->order_number }}</td>
-            <td>{{ $event->kind }}</td><td><x-admin-badge :state="$event->status" /></td></tr>
-    @empty
-        <tr><td colspan="4">No order activity.</td></tr>
-    @endforelse
-    </x-admin-table>
-    <x-admin-pages :records="$events" />
+    @include('admin.customer-events')
 @elseif(isset($customers))
     <p>Only accounts without staff or seller access appear here.</p>
     <p>Matching customers {{ $customers->total() }}. Unassigned accounts follow the current default. Inactive groups retain existing assignments. Groups do not change prices.</p>
@@ -81,53 +73,35 @@
     </form>
     </x-admin-filters>
     @php($canUpdate = auth()->user()->hasAdminPermission('customers.update'))
-    <x-admin-table label="Customer" :headings="['Customer', 'Group', 'Account and actions']">
-        @forelse($customers as $customer)
-            <tr><td>
-            <h2 class="break-words font-semibold">#{{ $customer->id }} · {{ $customer->name }}</h2>
-                </td><td>
-                <p>Group {{ $groups->get($customer->group_id ?? $defaultGroup)?->name ?? 'None' }} {{ $customer->group_id ? '(assigned)' : '(automatic)' }}</p>
-                @if($canUpdate)
-                    <form method="post" action="{{ route('admin.groups.assign',$customer->id) }}" class="my-3 flex flex-wrap items-end gap-3">
-                        @csrf
-                        @method('PATCH')
-                        <input type="hidden" name="previous" value="{{ $customer->group_id ?? 0 }}">
-                        <label>Assignment for #{{ $customer->id }}<select name="group_id" class="block rounded border p-3">
-                            <option value="">Follow default</option>
-                            @foreach($groups as $group)
-                                @if($group->active || $customer->group_id===$group->id)
-                                    <option value="{{ $group->id }}" @selected($customer->group_id===$group->id)>{{ $group->name }}{{ $group->active ? '' : ' (inactive)' }}</option>
+    <div class="customer-list">
+        <x-admin-table label="Customer" :headings="['ID', 'Customer', ...($canSeeContact ? ['Email'] : []), 'Group', 'Account', 'Email verification', 'Registered', 'Actions']">
+            @forelse($customers as $customer)
+                <tr>
+                    <td>#{{ $customer->id }}</td>
+                    <td class="font-semibold">{{ $customer->name }}</td>
+                    @if($canSeeContact)<td>{{ $customer->email }}</td>@endif
+                    <td>{{ $groups->get($customer->group_id ?? $defaultGroup)?->name ?? 'None' }} {{ $customer->group_id ? '(assigned)' : '(automatic)' }}</td>
+                    <td><x-admin-badge :state="$customer->suspended_at ? 'suspended' : 'active'" /></td>
+                    <td><x-admin-badge :state="$customer->email_verified_at ? 'verified' : 'unverified'" /></td>
+                    <td>{{ $customer->created_at?->timezone('Asia/Kolkata')->format('d M Y') }}</td>
+                    <td>
+                        <div class="admin-actions">
+                            @foreach(['show'=>'View', 'edit'=>'Edit'] as $action=>$label)
+                                @if($action==='show' || $canUpdate)
+                                    <a data-action-icon="{{ strtolower($label) }}" href="{{ route('admin.customers.'.$action,$customer) }}"
+                                       title="{{ $label }} customer #{{ $customer->id }}" aria-label="{{ $label }} customer #{{ $customer->id }}">
+                                        <x-admin-icon :name="strtolower($label)" />
+                                    </a>
                                 @endif
                             @endforeach
-                        </select></label>
-                        <button>Update assignment</button>
-                    </form>
-                @endif
-                </td><td>
-                <p><span class="admin-badge">{{ $customer->suspended_at ? 'Suspended' : 'Active' }}</span> · {{ $customer->email_verified_at ? 'Email verified' : 'Email unverified' }}</p>
-                    <p>Registered {{ $customer->created_at }}</p>
-                    @foreach($customer->addresses as $address)
-                        <p>{{ $address->city }}, {{ $address->state }} · {{ $address->postal_code }} · {{ $address->country_code }}</p>
-                    @endforeach
-                    <a class="underline" href="{{ route('admin.customer.history',$customer) }}">Order and return history</a>
-                    <x-admin-notes subject="customer" :record="$customer->id" :notes="$notes->get($customer->id, [])" />
-                @if($canUpdate)
-                    <details class="mt-3">
-                        <summary class="cursor-pointer">{{ $customer->suspended_at ? 'Activate' : 'Suspend' }} account</summary>
-                        <form class="mt-4 grid max-w-md gap-3" method="post" action="{{ route('admin.customers.update', $customer) }}">
-                            @csrf
-                            @method('PATCH')
-                            <input type="hidden" name="status" value="{{ $customer->suspended_at ? 'active' : 'suspended' }}">
-                            <label>Your password<input name="current_password" type="password" autocomplete="current-password" required></label>
-                            <button>Confirm {{ $customer->suspended_at ? 'activation' : 'suspension' }} for #{{ $customer->id }}</button>
-                        </form>
-                    </details>
-                @endif
-            </td></tr>
-        @empty
-            <tr><td colspan="3"><p>No matching customers.</p></td></tr>
-        @endforelse
-    </x-admin-table>
+                        </div>
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="{{ $canSeeContact ? 8 : 7 }}">No matching customers.</td></tr>
+            @endforelse
+        </x-admin-table>
+    </div>
     <x-admin-pages :records="$customers" />
 @elseif(isset($audits))
     <x-admin-filters>
@@ -179,8 +153,8 @@
     @endif
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         @foreach($metrics as $label=>$count)
-            <div class="rounded-xl border border-line bg-white p-5">
-                <dt class="text-sm text-slate-600">{{ $label }}</dt>
+            <div class="relative rounded-xl border border-line bg-white p-5 has-[a]:hover:border-teal-600 has-[a]:hover:shadow-md">
+                <dt class="text-sm text-slate-600">@isset($links[$label])<a class="font-semibold text-teal-800 after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2" href="{{ $links[$label] }}">{{ $label }}</a>@else{{ $label }}@endisset</dt>
                 <dd class="mt-2 text-3xl font-semibold tabular-nums">{{ number_format($count) }}</dd>
             </div>
         @endforeach

@@ -1,3 +1,19 @@
+@if($section === 'returns')
+    <x-admin-shell title="Open returns">
+        <a class="underline" href="{{ route('admin.orders') }}">All orders</a>
+        <ul class="my-5 divide-y rounded-xl bg-white">
+            @forelse($records as $case)
+                <li class="flex flex-wrap items-center justify-between gap-3 p-4">
+                    <a class="underline" href="{{ route('admin.orders.show', $case->order_id) }}">Return #{{ $case->id }} / {{ $case->seller_order_number }}</a>
+                    <x-admin-badge :state="$case->status" />
+                </li>
+            @empty
+                <li class="p-4">No open returns.</li>
+            @endforelse
+        </ul>
+        {{ $records->links() }}
+    </x-admin-shell>
+@else
 <x-admin-shell :title="ucfirst($section)">
     @if($section === 'products' && $canReview)
         <dialog id="metadata-import" aria-labelledby="import-title" class="m-auto w-lg max-w-[92vw] p-6" @if($errors->hasAny(['sheet','rows','rows.*'])) data-auto-open @endif>
@@ -21,7 +37,7 @@
         <x-slot:exports>
             @if($section==='orders' && auth()->user()->hasAdminPermission('finance.view') && auth()->user()->hasAdminPermission('reports.view'))
             @foreach(['csv','xlsx'] as $format)
-                <a href="{{ route('admin.orders', request()->only(['search','customer','seller','split','tracking','payment','status','from','until','sort'])+['format'=>$format]) }}"><x-admin-icon name="download" /> {{ strtoupper($format) }}</a>
+                <a href="{{ route('admin.orders', request()->only(['search','customer','seller_account_id','seller','split','tracking','payment','status','from','until','sort'])+['format'=>$format]) }}"><x-admin-icon name="download" /> {{ strtoupper($format) }}</a>
             @endforeach
             @endif
             @if($section==='products' && $canReview)
@@ -53,6 +69,9 @@
         @endif
         <label>{{ $section === 'orders' ? 'Order number or customer name' : 'Name' }}<input name="search" value="{{ request('search') }}"></label>
         @if($section==='orders')
+            @if(request()->filled('seller_account_id'))
+                <label>Exclusive seller ID<input type="number" min="1" name="seller_account_id" value="{{ request('seller_account_id') }}"></label>
+            @endif
         <label>Status<select name="status"><option value="">All Statuses</option>
         @foreach($orderLabels as $key=>$row)
             <option value="{{ $key }}" @selected(request('status')===$key)>{{ $row['active']?$row['label']:str($key)->headline() }}</option>
@@ -266,3 +285,5 @@
     @endif
     <x-admin-pages :records="$records" />
 </x-admin-shell>
+
+@endif

@@ -170,6 +170,8 @@ Route::prefix('admin')->name('admin.')->controller(AdminPortalController::class)
         Route::post('customer-groups/{group?}', 'saveCustomerGroup')->whereNumber('group')->middleware(['role:super_admin', 'permission:customers.view,customers.update', 'throttle:20,1'])->name('groups.save');
         Route::patch('customers/{customer}/membership', 'assignCustomerGroup')->whereNumber('customer')->middleware(['permission:customers.view,customers.update', 'throttle:20,1'])->name('groups.assign');
         Route::get('customers', 'customers')->middleware('permission:customers.view')->name('customers');
+        Route::get('customers/{customer}', 'customer')->whereNumber('customer')->middleware('permission:customers.view')->name('customers.show');
+        Route::get('customers/{customer}/edit', 'customer')->whereNumber('customer')->middleware('permission:customers.view,customers.update')->name('customers.edit');
         Route::get('customers/{customer}/history', 'customerHistory')->whereNumber('customer')->middleware('permission:customers.view,orders.view')->name('customer.history');
         Route::post('notes/{subject}/{record}', 'note')->whereIn('subject', ['customer', 'order'])->whereNumber('record')
             ->middleware(['role:super_admin,operations_admin,support_agent', 'throttle:30,1,staff-notes'])->name('notes');
